@@ -1,0 +1,66 @@
+<div id="audit-feed" hx-get="{% url 'core:audit_log' %}{% if query %}?q={{ query|urlencode }}{% endif %}{% if action_filter %}{% if query %}&{% else %}?{% endif %}action={{ action_filter|urlencode }}{% endif %}{% if page_obj.number > 1 %}{% if query or action_filter %}&{% else %}?{% endif %}page={{ page_obj.number }}{% endif %}" hx-trigger="every 30s" hx-swap="outerHTML">
+    <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+            <thead class="bg-slate-100/70 text-slate-600 text-xs uppercase tracking-wider">
+                <tr>
+                    <th class="p-3.5">Timestamp</th>
+                    <th class="p-3.5">Actor / User</th>
+                    <th class="p-3.5">Action Type</th>
+                    <th class="p-3.5">Event Description & Changes</th>
+                    <th class="p-3.5">Target</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 text-sm">
+                {% for log in logs %}
+                    <tr class="hover:bg-slate-50/80 transition">
+                        <td class="p-3.5 text-xs text-slate-500 font-medium whitespace-nowrap">{{ log.created_at|date:"Y-m-d H:i:s" }}</td>
+                        <td class="p-3.5 font-bold text-slate-900">
+                            {% if log.actor_name %} {{ log.actor_name }}
+                                {% if log.actor_employee_id %}<span class="block text-[11px] font-normal text-slate-500 font-mono">{{ log.actor_employee_id }}</span>{% endif %}
+                            {% else %}
+                                <span class="text-slate-400 italic">System / Anonymous</span>
+                            {% endif %}
+                        </td>
+                        <td class="p-3.5">
+                            {% if "delete" in log.action or "declined" in log.action or "revoked" in log.action or "deactivated" in log.action %}
+                                <span class="bg-red-100 text-red-800 text-xs px-2.5 py-1 rounded-full font-bold">{{ log.action }}</span>
+                            {% elif "approved" in log.action or "created" in log.action or "granted" in log.action or "clock_in" in log.action %}
+                                <span class="bg-emerald-100 text-emerald-800 text-xs px-2.5 py-1 rounded-full font-bold">{{ log.action }}</span>
+                            {% elif "auto_closed" in log.action or "flag" in log.action or "window" in log.action %}
+                                <span class="bg-amber-100 text-amber-800 text-xs px-2.5 py-1 rounded-full font-bold">{{ log.action }}</span>
+                            {% elif "updated" in log.action or "saved" in log.action or "move" in log.action or "reactivated" in log.action %}
+                                <span class="bg-blue-100 text-blue-800 text-xs px-2.5 py-1 rounded-full font-bold">{{ log.action }}</span>
+                            {% else %}
+                                <span class="bg-slate-100 text-slate-800 text-xs px-2.5 py-1 rounded-full font-semibold">{{ log.action }}</span>
+                            {% endif %}
+                        </td>
+                        <td class="p-3.5 text-slate-700 text-xs max-w-md leading-relaxed">{{ log.description }}</td>
+                        <td class="p-3.5 text-xs text-slate-500 font-mono">{% if log.target_type %}{{ log.target_type }}{% else %}N/A{% endif %}</td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="5"
+                            class="p-8 text-center text-slate-500">No audit logs recorded matching your filter criteria.</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if page_obj.has_other_pages %}
+        <div class="p-4 bg-slate-50/50 border-t border-slate-200 flex justify-between items-center text-sm">
+            <span class="text-slate-500 text-xs">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+            <div class="flex space-x-2">
+                {% if page_obj.has_previous %}
+                    <button hx-get="?page={{ page_obj.previous_page_number }}{% if query %}&q={{ query|urlencode }}{% endif %}{% if action_filter %}&action={{ action_filter|urlencode }}{% endif %}"
+                            hx-target="#audit-feed" hx-swap="outerHTML"
+                            class="bg-white border border-slate-200 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-semibold hover:bg-slate-100 cursor-pointer">Previous</button>
+                {% endif %}
+                {% if page_obj.has_next %}
+                    <button hx-get="?page={{ page_obj.next_page_number }}{% if query %}&q={{ query|urlencode }}{% endif %}{% if action_filter %}&action={{ action_filter|urlencode }}{% endif %}"
+                            hx-target="#audit-feed" hx-swap="outerHTML"
+                            class="bg-white border border-slate-200 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-semibold hover:bg-slate-100 cursor-pointer">Next</button>
+                {% endif %}
+            </div>
+        </div>
+    {% endif %}
+</div>

@@ -1,0 +1,20 @@
+{% extends "base.html" %} {% block title %}Overview - HCMS{% endblock %} {% block content %}
+<div class="space-y-8">
+    <div class="rounded-3xl bg-gradient-to-r from-teal-600 to-teal-800 text-white p-6 md:p-8 shadow-lg">
+        <p class="text-teal-100 text-sm">{{ today_label }}</p>
+        <h1 class="text-2xl md:text-3xl font-bold mt-1">{{ greeting }}</h1>
+        <p class="text-teal-100 text-sm mt-2">{% if admin %}Live summary of the whole system.{% else %}Your shifts and hours at a glance.{% endif %}</p>
+        {% if admin %}<a href="{% url 'dashboards:admin' %}" class="inline-block mt-4 bg-white/15 hover:bg-white/25 text-white text-xs font-bold px-3 py-2 rounded-xl">Open the admin dashboard →</a>{% endif %}
+    </div>
+    <div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
+        {% for card in cards %}
+        <a href="{{ card.url }}" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 hover:shadow-md transition">
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">{{ card.label }}</p>
+            <p class="text-3xl font-extrabold text-slate-900 mt-2">{{ card.value }}</p>
+            <p class="text-xs text-slate-500 mt-1">{{ card.detail }}</p>
+            <p class="text-xs font-bold text-teal-700 mt-3">{{ card.cta }} →</p>
+        </a>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

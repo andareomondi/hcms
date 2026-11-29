@@ -1,0 +1,32 @@
+{% load static %}
+{% for group, items in layout %}
+<section class="space-y-3">
+    <h2 class="text-sm font-bold uppercase tracking-wider text-slate-500">{{ group }}</h2>
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {% for item in items %}
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+            <h3 class="font-bold text-slate-900 mb-3">{{ item.title }}</h3>
+            <div class="relative h-64"><canvas id="c-{{ item.id }}"></canvas></div>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+{% endfor %}
+{{ chart_data|json_script:"chart-data" }}
+<script src="{% static 'js/chart.js' %}"></script>
+<script>
+(function () {
+    var charts = JSON.parse(document.getElementById("chart-data").textContent);
+    var palette = ["#0d9488", "#0ea5e9", "#f59e0b", "#8b5cf6", "#ef4444", "#10b981", "#64748b"];
+    Object.keys(charts).forEach(function (id) {
+        var spec = charts[id];
+        var el = document.getElementById("c-" + id);
+        if (!el || typeof Chart === "undefined") { return; }
+        spec.data.datasets.forEach(function (ds, i) {
+            ds.backgroundColor = ds.backgroundColor || palette[i % palette.length];
+            ds.borderColor = ds.borderColor || palette[i % palette.length];
+        });
+        new Chart(el, { type: spec.type, data: spec.data, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: spec.data.datasets.length > 1 } } } });
+    });
+})();
+</script>

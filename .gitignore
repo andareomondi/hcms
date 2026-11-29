@@ -1,0 +1,10 @@
+venv/
+.env
+__pycache__/
+*.pyc
+staticfiles/
+data_backups/
+*.psql.bin
+*.tar
+media/
+db.sqlite3

@@ -1,0 +1,301 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <link rel="manifest" href="{% static 'manifest.json' %}">
+        <meta name="theme-color" content="#0d9488">
+        <meta name="apple-mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-title" content="HCMS">
+        <link rel="apple-touch-icon"
+              href="{% static 'icons/apple-touch-icon.png' %}">
+        <title>{% block title %}HCMS - Hospital Clinical Management System{% endblock %}</title>
+        <script src="{% static 'js/tailwind.js' %}"></script>
+        <script src="{% static 'js/htmx.min.js' %}"></script>
+                <script src="{% static 'js/chart.js' %}"></script>
+        <script>
+  // Count visits once per browser session, for the "second visit" rule.
+  if (!sessionStorage.getItem("hcms-visit-counted")) {
+    sessionStorage.setItem("hcms-visit-counted", "1");
+    localStorage.setItem("hcms-visits",
+      String(Number(localStorage.getItem("hcms-visits") || 0) + 1));
+  }
+
+  // Keep the install event so the banner can use it later, even if it fires early.
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    window.__hcmsInstallEvent = e;
+    window.dispatchEvent(new CustomEvent("hcms:installable"));
+  });
+
+  window.addEventListener("appinstalled", () => {
+    window.__hcmsInstallEvent = null;
+    localStorage.setItem("hcms-installed", "1");
+    window.dispatchEvent(new CustomEvent("hcms:installed"));
+  });
+
+  function hcmsInstallPrompt() {
+    const DISMISS_KEY = "hcms-install-dismissed-at";
+    const DAYS_BETWEEN_PROMPTS = 30;
+    const MIN_VISITS = 2;
+
+    return {
+      visible: false,
+
+      isInstalled() {
+        return window.matchMedia("(display-mode: standalone)").matches
+          || window.navigator.standalone === true
+          || localStorage.getItem("hcms-installed") === "1";
+      },
+
+      eligible() {
+        if (!window.__hcmsInstallEvent || this.isInstalled()) return false;
+        const visits = Number(localStorage.getItem("hcms-visits") || 0);
+        if (visits < MIN_VISITS) return false;
+        const dismissedAt = Number(localStorage.getItem(DISMISS_KEY) || 0);
+        return Date.now() - dismissedAt > DAYS_BETWEEN_PROMPTS * 24 * 60 * 60 * 1000;
+      },
+
+      init() {
+        if (this.eligible()) this.visible = true;
+      },
+
+      onInstallable() {
+        if (this.eligible()) this.visible = true;
+      },
+
+      install() {
+        const e = window.__hcmsInstallEvent;
+        if (!e) return;
+        e.prompt();
+        e.userChoice.then((choice) => {
+          window.__hcmsInstallEvent = null;
+          this.visible = false;
+          if (choice.outcome !== "accepted") this.remember();
+        });
+      },
+
+      dismiss() {
+        this.visible = false;
+        this.remember();
+      },
+
+      remember() {
+        localStorage.setItem(DISMISS_KEY, String(Date.now()));
+      }
+    };
+  }
+        </script>
+        <style>
+            [x-cloak] { display: none !important; }
+            @media print {
+                .no-print { display: none !important; }
+                body { background: #fff !important; }
+                main { padding: 0 !important; max-width: none !important; }
+            }
+        </style>
+    </head>
+    <body class="bg-slate-50 text-slate-900 min-h-screen antialiased"
+          x-data="{ menuOpen: false }"
+          @keydown.escape.window="menuOpen = false"
+          @resize.window="if (window.innerWidth >= 1024) menuOpen = false"
+          x-effect="document.body.classList.toggle('overflow-hidden', menuOpen)">
+        {% if request.user.is_authenticated %}
+            <!-- Header -->
+            <header class="no-print sticky top-0 z-40 bg-white border-b border-slate-200 h-16">
+                <div class="h-full flex items-center justify-between px-4 md:px-6">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <button type="button"
+                                @click="menuOpen = !menuOpen"
+                                :aria-expanded="menuOpen.toString()"
+                                aria-controls="main-menu"
+                                aria-label="Toggle menu"
+                                class="lg:hidden inline-flex items-center justify-center w-10 h-10 rounded-xl text-slate-700 hover:bg-slate-100">
+                            <svg x-show="!menuOpen"
+                                 xmlns="http://www.w3.org/2000/svg"
+                                 class="h-6 w-6"
+                                 fill="none"
+                                 viewBox="0 0 24 24"
+                                 stroke="currentColor"
+                                 stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+                            </svg>
+                            <svg x-show="menuOpen"
+                                 x-cloak
+                                 xmlns="http://www.w3.org/2000/svg"
+                                 class="h-6 w-6"
+                                 fill="none"
+                                 viewBox="0 0 24 24"
+                                 stroke="currentColor"
+                                 stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
+                        <div class="bg-teal-600 text-white w-10 h-10 rounded-xl flex items-center justify-center font-bold shadow-sm shrink-0">🏥</div>
+                        <div class="min-w-0">
+                            <span class="block font-bold text-base text-slate-900 tracking-tight leading-tight">HCMS</span>
+                            <span class="hidden sm:block text-xs text-slate-500 leading-tight truncate">Hospital clinical system</span>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2 md:gap-4">
+                        {% if show_trusted_device %}<div class="hidden md:flex items-center gap-1.5 bg-emerald-50 text-emerald-700 px-3 py-1.5 rounded-full text-xs font-medium border border-emerald-200">
+                            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                            <span>Trusted device</span>
+                        </div>{% endif %}
+                        <div class="relative" x-data="{ open: false }">
+                            <button type="button"
+                                    @click="open = !open"
+                                    aria-label="Notifications"
+                                    class="relative w-10 h-10 inline-flex items-center justify-center rounded-full text-slate-500 hover:text-slate-800 hover:bg-slate-100">
+                                🔔
+                                {% include "notifications/_badge.html" with count=unread_notification_count %}
+                            </button>
+                            <div x-show="open"
+                                 x-cloak
+                                 @click.away="open = false"
+                                 class="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-xl border border-slate-200 z-50 overflow-hidden">
+                                <div id="notif-panel"
+                                     hx-get="{% url 'notifications:dropdown' %}"
+                                     hx-trigger="load, every 15s"
+                                     hx-swap="innerHTML"></div>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-2 md:gap-3 pl-2 md:pl-3 border-l border-slate-200">
+                            <a href="{% url 'staff:profile' %}"
+                               class="flex items-center gap-2.5 hover:opacity-80">
+                                <div class="w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center font-semibold text-xs shrink-0">
+                                    {% if request.user.first_name %}{{ request.user.first_name|slice:":1" }}{% else %}U{% endif %}
+                                </div>
+                                <div class="hidden sm:block text-left">
+                                    <p class="text-xs font-bold text-slate-800 leading-tight">{{ request.user.get_full_name|default:request.user.email }}</p>
+                                    <p class="text-[10px] text-slate-500 leading-tight">{{ primary_role_label }}</p>
+                                </div>
+                            </a>
+                            <form method="post" action="{% url 'staff:logout' %}">
+                                {% csrf_token %}
+                                <button type="submit"
+                                        class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200">
+                                    <span aria-hidden="true">⏻</span>
+                                    <span class="hidden sm:inline">Log out</span>
+                                    <span class="sr-only sm:hidden">Log out</span>
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </header>
+            <!-- Backdrop for the small-screen menu -->
+            <div x-show="menuOpen"
+                 x-cloak
+                 @click="menuOpen = false"
+                 class="no-print fixed inset-x-0 bottom-0 top-16 z-30 bg-slate-900/40 lg:hidden"></div>
+        {% endif %}
+        <div class="flex min-h-[calc(100vh-4rem)]">
+            {% if request.user.is_authenticated %}
+                <!-- Sidebar: grouped navigation -->
+                <aside id="main-menu"
+                       class="no-print fixed top-16 bottom-0 left-0 z-30 w-72 max-w-[85vw] bg-white border-r border-slate-200 flex flex-col justify-between p-4 overflow-y-auto transform transition-transform duration-200 ease-out lg:sticky lg:top-16 lg:z-auto lg:w-64 lg:max-w-none lg:translate-x-0 lg:h-[calc(100vh-4rem)] lg:shrink-0"
+                       :class="menuOpen ? 'translate-x-0' : '-translate-x-full'">
+                    <nav class="space-y-3 text-sm font-medium" aria-label="Main">
+                        {% for group in nav_groups %}
+                            <div x-data="{ open: {% if group.open %}true{% else %}false{% endif %} }">
+                                <button type="button"
+                                        @click="open = !open"
+                                        :aria-expanded="open.toString()"
+                                        class="w-full flex items-center justify-between px-3 py-1.5 rounded-lg text-[11px] font-bold uppercase tracking-wider text-slate-400 hover:text-slate-600 hover:bg-slate-50">
+                                    <span>{{ group.label }}</span>
+                                    <svg class="w-3.5 h-3.5 transition-transform duration-150"
+                                         :class="open ? 'rotate-180' : ''"
+                                         xmlns="http://www.w3.org/2000/svg"
+                                         fill="none"
+                                         viewBox="0 0 24 24"
+                                         stroke="currentColor"
+                                         stroke-width="2">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                                    </svg>
+                                </button>
+                                <ul x-show="open" x-cloak class="mt-1 space-y-0.5">
+                                    {% for item in group.items %}
+                                        <li>
+                                            <a href="{{ item.href }}"
+                                               @click="menuOpen = false"
+                                               {% if item.active %}aria-current="page"{% endif %}
+                                               class="flex items-center gap-3 px-3 py-2 rounded-xl transition {% if item.active %}bg-teal-50 text-teal-700 font-semibold{% else %}text-slate-700 hover:bg-slate-100{% endif %}">
+                                                <span class="w-5 text-center">{{ item.icon }}</span>
+                                                <span>{{ item.label }}</span>
+                                            </a>
+                                        </li>
+                                    {% endfor %}
+                                </ul>
+                            </div>
+                        {% endfor %}
+                    </nav>
+                    <div class="mt-6 bg-slate-900 text-white p-4 rounded-2xl space-y-2">
+                        <div class="flex items-center gap-2 text-xs font-semibold text-emerald-400">
+                            <span>🛡️</span><span>System protected</span>
+                        </div>
+                        <p class="text-[11px] text-slate-300 leading-relaxed">All patient access is logged and monitored.</p>
+                        {% if can_audit %}
+                        <a href="{% url 'core:audit_log' %}"
+                           class="text-xs text-teal-300 hover:underline block font-semibold pt-1">View audit log →</a>
+                        {% endif %}
+                    </div>
+                </aside>
+            {% endif %}
+            <main class="flex-1 min-w-0 w-full max-w-7xl mx-auto p-4 md:p-6 lg:p-8">
+                {% if messages %}
+                    <div class="no-print space-y-2 mb-4">
+                        {% for message in messages %}
+                            <div class="rounded-xl px-4 py-3 text-sm font-medium {% if message.tags == 'error' %}bg-red-50 text-red-800 border border-red-200{% elif message.tags == 'success' %}bg-emerald-50 text-emerald-800 border border-emerald-200{% else %}bg-blue-50 text-blue-800 border border-blue-200{% endif %}">
+                                {{ message }}
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+                {% block content %}{% endblock %}
+            </main>
+        </div>
+        <script>
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/sw.js");
+  }
+        </script>
+        {% if request.user.is_authenticated %}
+            <div x-data="hcmsInstallPrompt()"
+                 x-init="init()"
+                 x-show="visible"
+                 x-cloak
+                 @hcms:installable.window="onInstallable()"
+                 @hcms:installed.window="visible = false"
+                 role="dialog"
+                 aria-label="Install HCMS"
+                 class="no-print fixed bottom-4 left-4 right-4 md:left-auto md:right-6 md:w-96 z-50 bg-white border border-slate-200 rounded-2xl shadow-xl p-4">
+                <div class="flex items-start gap-3">
+                    <div class="bg-teal-600 text-white w-10 h-10 rounded-xl flex items-center justify-center shrink-0">🏥</div>
+                    <div class="min-w-0 flex-1">
+                        <p class="text-sm font-bold text-slate-900">Install HCMS</p>
+                        <p class="text-xs text-slate-600 mt-0.5">Open it from your home screen in one tap. It needs an internet connection.</p>
+                        <div class="mt-3 flex gap-2">
+                            <button type="button"
+                                    @click="install()"
+                                    class="px-3 py-1.5 rounded-xl text-xs font-bold text-white bg-teal-600 hover:bg-teal-700">
+                                Install
+                            </button>
+                            <button type="button"
+                                    @click="dismiss()"
+                                    class="px-3 py-1.5 rounded-xl text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200">
+                                Not now
+                            </button>
+                        </div>
+                    </div>
+                    <button type="button"
+                            @click="dismiss()"
+                            aria-label="Close"
+                            class="text-slate-400 hover:text-slate-600 text-lg leading-none px-1">×</button>
+                </div>
+            </div>
+        {% endif %}
+    </body>
+    <script src="{% static 'js/alpine.min.js' %}"></script>
+</html>

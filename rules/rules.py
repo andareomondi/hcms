@@ -1,0 +1,305 @@
+"""
+THE single source of truth for HCMS rules.
+
+Data only. No logic, no imports, no functions. Other code reads these values
+through rules/__init__.py and never hard-codes a role name, capability, number
+or switch. A test (tests/test_principles.py) fails if that happens.
+
+Sections marked SUPERUSER_ONLY may only be changed by a superuser.
+Values here are a DRAFT where the design says "to be reviewed" (see the
+role matrix review in the staff decisions document).
+"""
+
+# ---------------------------------------------------------------------------
+# Identifiers. Code refers to these constants, never to raw strings.
+# ---------------------------------------------------------------------------
+
+class Role:
+    RECEPTION = "RECEPTION"
+    TRIAGE_NURSE = "TRIAGE_NURSE"
+    DOCTOR = "DOCTOR"
+    NURSE = "NURSE"
+    PHARMACIST = "PHARMACIST"
+    RADIOLOGIST = "RADIOLOGIST"
+    BILLING = "BILLING"
+    LAB_TECHNICIAN = "LAB_TECHNICIAN"
+    LAB_SUPERVISOR = "LAB_SUPERVISOR"
+    ADMIN = "ADMIN"
+
+
+class Cap:
+    SHIFT_CLOCK = "shift.clock"
+    PATIENT_REGISTER = "patient.register"
+    PATIENT_VIEW = "patient.view"
+    CLINICAL_CONSULT = "clinical.consult"
+    CLINICAL_ADMIT = "admission.decide"
+    NURSE_ADMINISTER = "clinical.administer"
+    TRIAGE_RECORD = "triage.record"
+    PHARMACY_DISPENSE = "pharmacy.dispense"
+    RADIOLOGY_REPORT = "radiology.report"
+    BILLING_POST = "billing.post"
+    LAB_RECEIVE = "lab.receive"
+    LAB_ENTER_RESULT = "lab.enter_result"
+    LAB_VERIFY = "lab.verify"
+    LAB_AMEND = "lab.amend"
+    STAFF_APPROVE = "staff.approve_registration"
+    STAFF_ASSIGN_ROLES = "staff.assign_roles"
+    STAFF_DEACTIVATE = "staff.deactivate"
+    STAFF_REACTIVATE = "staff.reactivate"
+    LOCATIONS_MANAGE = "locations.manage"
+    DASHBOARD_ADMIN = "dashboard.admin"
+    AUDIT_VIEW = "audit.view"
+    RULES_VIEW = "rules.view"
+    RULES_EDIT = "rules.edit"
+
+
+class DeptKind:
+    CLINICAL = "CLINICAL"
+    DIAGNOSTIC = "DIAGNOSTIC"
+    PHARMACY = "PHARMACY"
+    WARD = "WARD"
+    BILLING = "BILLING"
+    ADMIN = "ADMIN"
+
+
+class NotifKind:
+    SHIFT_AUTO_CLOSED = "SHIFT_AUTO_CLOSED"
+    CAPACITY_FLAG = "CAPACITY_FLAG"
+    REGISTRATION_PENDING = "REGISTRATION_PENDING"
+    REGISTRATION_WINDOW_CLOSED = "REGISTRATION_WINDOW_CLOSED"
+    SHIFT_SUMMARY = "SHIFT_SUMMARY"
+    BACKUP_FAILED = "BACKUP_FAILED"
+    ACCOUNT_APPROVED = "ACCOUNT_APPROVED"
+    ACCOUNT_DECLINED = "ACCOUNT_DECLINED"
+
+
+class LocKind:
+    ROOM = "ROOM"
+    DESK = "DESK"
+    BAY = "BAY"
+    LAB_BENCH = "LAB_BENCH"
+    ANALYSER = "ANALYSER"
+    SAMPLE_STORE = "SAMPLE_STORE"
+    THEATRE = "THEATRE"
+    STATION = "STATION"
+    WAITING_AREA = "WAITING_AREA"
+    ROAMING = "ROAMING"
+
+
+# ---------------------------------------------------------------------------
+# Roles. The code appears in employee IDs and is FIXED: never rename a code.
+# ---------------------------------------------------------------------------
+
+ROLES = {
+    Role.RECEPTION:      {"code": "REC", "label": "Reception / Registry",   "requestable": True},
+    Role.TRIAGE_NURSE:   {"code": "TRI", "label": "Triage Nurse",           "requestable": True},
+    Role.DOCTOR:         {"code": "DOC", "label": "Physician",              "requestable": True},
+    Role.NURSE:          {"code": "NUR", "label": "Ward / Injection Nurse", "requestable": True},
+    Role.PHARMACIST:     {"code": "PHA", "label": "Pharmacist",             "requestable": True},
+    Role.RADIOLOGIST:    {"code": "RAD", "label": "Radiologist",            "requestable": True},
+    Role.BILLING:        {"code": "BIL", "label": "Billing Officer",        "requestable": True},
+    Role.LAB_TECHNICIAN: {"code": "LAB", "label": "Laboratory technician",  "requestable": False},
+    Role.LAB_SUPERVISOR: {"code": "LSU", "label": "Laboratory supervisor",  "requestable": False},
+    Role.ADMIN:          {"code": "ADM", "label": "System Administrator",   "requestable": False},
+}
+
+# ---------------------------------------------------------------------------
+# Capabilities per role. The only place a role is linked to what it may do.
+# ---------------------------------------------------------------------------
+
+CAPABILITIES = {
+    Role.RECEPTION: [Cap.SHIFT_CLOCK, Cap.PATIENT_REGISTER, Cap.PATIENT_VIEW],
+    Role.TRIAGE_NURSE: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.TRIAGE_RECORD],
+    Role.DOCTOR: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.CLINICAL_CONSULT, Cap.CLINICAL_ADMIT],
+    Role.NURSE: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.NURSE_ADMINISTER],
+    Role.PHARMACIST: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.PHARMACY_DISPENSE],
+    Role.RADIOLOGIST: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.RADIOLOGY_REPORT],
+    Role.BILLING: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.BILLING_POST],
+    Role.LAB_TECHNICIAN: [Cap.SHIFT_CLOCK, Cap.LAB_RECEIVE, Cap.LAB_ENTER_RESULT],
+    Role.LAB_SUPERVISOR: [Cap.SHIFT_CLOCK, Cap.LAB_RECEIVE, Cap.LAB_ENTER_RESULT,
+                          Cap.LAB_VERIFY, Cap.LAB_AMEND],
+    Role.ADMIN: [Cap.STAFF_APPROVE, Cap.STAFF_ASSIGN_ROLES, Cap.STAFF_DEACTIVATE,
+                 Cap.STAFF_REACTIVATE, Cap.LOCATIONS_MANAGE, Cap.DASHBOARD_ADMIN,
+                 Cap.AUDIT_VIEW, Cap.RULES_VIEW, Cap.RULES_EDIT],
+}
+
+# ---------------------------------------------------------------------------
+# Which department kinds each role may be placed in. Stops Reception being
+# placed in a diagnostic laboratory, for example.   (DRAFT: to be reviewed)
+# ---------------------------------------------------------------------------
+
+ROLE_DEPARTMENT_KINDS = {
+    Role.RECEPTION: [DeptKind.CLINICAL, DeptKind.ADMIN],
+    Role.TRIAGE_NURSE: [DeptKind.CLINICAL],
+    Role.DOCTOR: [DeptKind.CLINICAL, DeptKind.WARD, DeptKind.DIAGNOSTIC],
+    Role.NURSE: [DeptKind.WARD, DeptKind.CLINICAL],
+    Role.PHARMACIST: [DeptKind.PHARMACY],
+    Role.RADIOLOGIST: [DeptKind.DIAGNOSTIC],
+    Role.BILLING: [DeptKind.BILLING, DeptKind.ADMIN],
+    Role.LAB_TECHNICIAN: [DeptKind.DIAGNOSTIC],
+    Role.LAB_SUPERVISOR: [DeptKind.DIAGNOSTIC],
+    Role.ADMIN: [DeptKind.ADMIN],
+}
+
+DEPARTMENT_KINDS = {
+    DeptKind.CLINICAL: "Clinical",
+    DeptKind.DIAGNOSTIC: "Diagnostic",
+    DeptKind.PHARMACY: "Pharmacy",
+    DeptKind.WARD: "Ward",
+    DeptKind.BILLING: "Billing",
+    DeptKind.ADMIN: "Administration",
+}
+
+# ---------------------------------------------------------------------------
+# Location kinds. Capacity is set per location in the database; this only
+# gives the suggested starting value shown in the admin form.
+# ---------------------------------------------------------------------------
+
+LOCATION_KINDS = {
+    LocKind.ROOM:         {"label": "Room",          "suggested_capacity": 1},
+    LocKind.DESK:         {"label": "Desk",          "suggested_capacity": 1},
+    LocKind.BAY:          {"label": "Bay",           "suggested_capacity": 1},
+    LocKind.LAB_BENCH:    {"label": "Lab bench",     "suggested_capacity": 1},
+    LocKind.ANALYSER:     {"label": "Analyser",      "suggested_capacity": 1},
+    LocKind.SAMPLE_STORE: {"label": "Sample store",  "suggested_capacity": 2},
+    LocKind.THEATRE:      {"label": "Theatre",       "suggested_capacity": 1},
+    LocKind.STATION:      {"label": "Station",       "suggested_capacity": 1},
+    LocKind.WAITING_AREA: {"label": "Waiting area",  "suggested_capacity": 6},
+    LocKind.ROAMING:      {"label": "Roaming (site-wide)", "suggested_capacity": 1},
+}
+
+# ---------------------------------------------------------------------------
+# Shifts and clocking
+# ---------------------------------------------------------------------------
+
+SHIFT = {
+    "max_hours": 15,  # auto-close cap, measured from clock-in
+    "min_rest_hours": 9,  # clock-out to next clock-in
+    "max_locations_at_once": 1,
+}
+
+# ---------------------------------------------------------------------------
+# Registration. SUPERUSER_ONLY.
+# "open" and "opened_at" are changed only through the superuser rules editor.
+# Registration closes automatically once opened_at + auto_close_hours has passed.
+# ---------------------------------------------------------------------------
+
+REGISTRATION = {  # SUPERUSER_ONLY
+    "open": False,
+    "opened_at": None,  # ISO datetime string when opened, or None
+    "auto_close_hours": 72,
+}
+
+# ---------------------------------------------------------------------------
+# Email. SUPERUSER_ONLY. "console" prints codes to the server log (development).
+# "smtp" uses the hospital's internal relay. Nothing is sent outside the network.
+# ---------------------------------------------------------------------------
+
+EMAIL = {  # SUPERUSER_ONLY
+    "mode": "console",            # "console" or "smtp"
+    "relay_host": "",
+    "relay_port": 25,
+    "from_address": "hcms@hospital.local",
+    "otp_minutes": 10,
+}
+
+# ---------------------------------------------------------------------------
+# Admin account creation. Only a superuser may create an ADMIN role assignment
+# or an admin account.
+# ---------------------------------------------------------------------------
+
+ADMIN_CREATION = {  # SUPERUSER_ONLY
+    "creatable_by": "superuser",
+}
+
+# Notification kinds shown to users. Labels appear in the notifications bell.
+NOTIFICATION_KINDS = [
+    ("SHIFT_AUTO_CLOSED", "Shift closed automatically"),
+    ("CAPACITY_FLAG", "Location full"),
+    ("REGISTRATION_PENDING", "Registration requests waiting"),
+    ("REGISTRATION_WINDOW_CLOSED", "Registration window closed"),
+    ("SHIFT_SUMMARY", "Shift summary"),
+    ("BACKUP_FAILED", "Database backup failed"),
+    ("ACCOUNT_APPROVED", "Account approved"),
+    ("ACCOUNT_DECLINED", "Account declined"),
+]
+
+# ---------------------------------------------------------------------------
+# Passwords. Applied by the password validators in hospital_system/settings.py.
+# ---------------------------------------------------------------------------
+
+PASSWORD = {  # SUPERUSER_ONLY
+    "min_length": 12,
+}
+
+# ---------------------------------------------------------------------------
+# Scheduled jobs (cron). Times are in the site time zone (Africa/Nairobi).
+# Interval jobs use "every_minutes"; the rest use hour/minute or a weekday.
+# ---------------------------------------------------------------------------
+
+SCHEDULE = {  # SUPERUSER_ONLY
+    "close_overdue_shifts": {"every_minutes": 5},
+    "registration_window_check": {"hour": 0, "minute": 10},
+    "shift_summary_digest": {"hour": 7, "minute": 0},
+    "pending_registrations_digest": {"hour": 8, "minute": 0},
+    "daily_db_backup": {"hour": 2, "minute": 0},
+    "weekly_job_log_cleanup": {"day_of_week": "mon", "hour": 0, "minute": 0},
+    "job_log_max_age_days": 7,
+    "backup_keep": 14,
+}
+
+# ---------------------------------------------------------------------------
+# Editable settings. Read by the settings page and the writer in rules/writer.py.
+# "editable_by": "admin" means admins and superusers; "superuser" means superusers only.
+# Each field: type (int, bool, choice, email, str), label, and limits where they apply.
+# ---------------------------------------------------------------------------
+
+EDITABLE = {
+    "SHIFT": {"editable_by": "admin", "label": "Shifts and clocking", "fields": {
+        "max_hours": {"label": "Maximum shift length (hours)", "type": "int", "min": 1, "max": 24},
+        "min_rest_hours": {"label": "Minimum rest, clock-out to clock-in (hours)", "type": "int", "min": 0, "max": 24},
+        "max_locations_at_once": {"label": "Locations held at once", "type": "int", "min": 1, "max": 5},
+    }},
+    "REGISTRATION": {"editable_by": "superuser", "label": "Staff registration", "fields": {
+        "open": {"label": "Registration open", "type": "bool"},
+        "auto_close_hours": {"label": "Closes automatically after (hours)", "type": "int", "min": 1, "max": 720},
+    }},
+    "EMAIL": {"editable_by": "superuser", "label": "Email", "fields": {
+        "mode": {"label": "Delivery mode", "type": "choice", "choices": ["console", "smtp"]},
+        "relay_host": {"label": "Relay host (needed for smtp)", "type": "str", "max_length": 255, "blank": True},
+        "relay_port": {"label": "Relay port", "type": "int", "min": 1, "max": 65535},
+        "from_address": {"label": "From address", "type": "email"},
+        "otp_minutes": {"label": "Sign-in code valid for (minutes)", "type": "int", "min": 1, "max": 60},
+    }},
+    "PASSWORD": {"editable_by": "superuser", "label": "Passwords", "fields": {
+        "min_length": {"label": "Minimum password length", "type": "int", "min": 8, "max": 128},
+    }},
+    "SCHEDULE": {"editable_by": "superuser", "label": "Scheduled jobs", "fields": {
+        "job_log_max_age_days": {"label": "Keep job logs for (days)", "type": "int", "min": 1, "max": 365},
+        "backup_keep": {"label": "Database backups to keep", "type": "int", "min": 1, "max": 365},
+    }},
+}
+
+# Sections that only a superuser may change. Shown with a badge on the read-only rules page.
+SUPERUSER_ONLY_SECTIONS = ["REGISTRATION", "EMAIL", "ADMIN_CREATION", "PASSWORD", "SCHEDULE"]
+
+# ---------------------------------------------------------------------------
+# Charts. Every feature that has a model declares at least one chart here.
+# The chart ids must have an implementation in dashboards/charts.py.
+# ---------------------------------------------------------------------------
+
+CHART_DECLARATIONS = {
+    "staff.User":                 ["staff_by_role"],
+    "staff.Department":           ["staff_by_department"],
+    "staff.EmployeeIdCounter":    ["employee_ids_by_role_code"],
+    "staff.StaffMember":          ["staff_by_role", "staff_by_department"],
+    "staff.RoleAssignment":       ["roles_over_time"],
+    "staff.RegistrationRequest":  ["registrations_by_status"],
+    "clocking.Site":              ["coverage_by_site"],
+    "clocking.Level":             ["coverage_by_level"],
+    "clocking.Location":          ["coverage_by_location"],
+    "clocking.ShiftSession":      ["hours_per_day", "sessions_by_status"],
+    "clocking.LocationStay":      ["stays_per_location"],
+    "clocking.CapacityFlag":      ["flags_per_location"],
+    "core.AuditEvent":            ["audit_by_action"],
+}

@@ -1,0 +1,34 @@
+:root { --ink:#1d2433; --muted:#5b6578; --line:#d9dee8; --paper:#f6f7fa; --card:#ffffff;
+        --accent:#1f5fbf; --danger:#b3261e; --warn:#8a5a00; --ok:#1e7a3c; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --ink:#e6e9f0; --muted:#9aa3b5; --line:#2e3646; --paper:#12161f; --card:#1a2030; }
+}
+:root[data-theme="dark"] { --ink:#e6e9f0; --muted:#9aa3b5; --line:#2e3646; --paper:#12161f; --card:#1a2030; }
+* { box-sizing: border-box; }
+body { margin:0; font:16px/1.5 system-ui, sans-serif; color:var(--ink); background:var(--paper); }
+.topbar { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between;
+          padding:12px 16px; background:var(--card); border-bottom:1px solid var(--line); }
+.topbar nav { display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+.brand { font-weight:700; color:var(--ink); text-decoration:none; }
+a { color:var(--accent); }
+.wrap { max-width:1100px; margin:0 auto; padding:16px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin:16px 0; }
+.card.narrow { max-width:420px; margin:32px auto; }
+.card.warn { border-color:var(--warn); }
+.muted { color:var(--muted); }
+.inline { display:inline; }
+button { font:inherit; padding:8px 14px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer; }
+button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+button.danger { background:var(--danger); border-color:var(--danger); color:#fff; }
+button.link { border:none; background:none; color:var(--accent); padding:0; }
+input, select, textarea { font:inherit; padding:8px; border:1px solid var(--line); border-radius:6px; width:100%; max-width:360px; background:var(--card); color:var(--ink); }
+label { display:block; margin:8px 0; }
+.flash { padding:10px 14px; border-radius:8px; margin:12px 0; border:1px solid var(--line); }
+.flash.error { border-color:var(--danger); }
+.flash.success { border-color:var(--ok); }
+table.grid { width:100%; border-collapse:collapse; background:var(--card); }
+table.grid th, table.grid td { text-align:left; padding:8px; border-bottom:1px solid var(--line); vertical-align:top; }
+.chart-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:16px; }
+.chart-cell { position:relative; height:260px; }
+.chart-cell canvas { width:100% !important; height:100% !important; }
+@media (max-width: 600px) { .wrap { padding:12px; } .topbar { padding:10px 12px; } }

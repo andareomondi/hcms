@@ -1,0 +1,50 @@
+{% extends "base.html" %} {% block title %}Staff Account Requests - HCMS{% endblock %} {% block content %}
+{% load hcms_tags %}
+<div class="space-y-6">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900">Staff account requests</h1>
+        <p class="text-sm text-slate-500">Review a request to assign the role and department, or decline it with a reason.</p>
+    </div>
+    <div class="flex border-b border-slate-200 space-x-6 text-sm font-bold">
+        {% for code, label in statuses %}
+        <a href="?status={{ code }}"
+           class="pb-3 {% if status == code %}text-teal-600 border-b-2 border-teal-600{% else %}text-slate-500{% endif %}">{{ label }} ({{ counts|get_item:code }})</a>
+        {% endfor %}
+    </div>
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <table class="w-full text-left border-collapse">
+            <thead class="bg-slate-100/70 text-slate-600 text-xs uppercase tracking-wider">
+                <tr>
+                    <th class="p-3.5">Submitted</th>
+                    <th class="p-3.5">Name</th>
+                    <th class="p-3.5">Email</th>
+                    <th class="p-3.5 text-right">Decision</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 text-sm">
+                {% for r in rows %}
+                    <tr class="hover:bg-slate-50 align-top">
+                        <td class="p-3.5 text-xs font-mono text-slate-500">
+                            {{ r.submitted_at|date:"Y-m-d H:i" }}<br />IP {{ r.submitted_ip|default:"unknown" }}
+                        </td>
+                        <td class="p-3.5"><span class="font-bold text-slate-900">{{ r.first_name }} {{ r.last_name }}</span></td>
+                        <td class="p-3.5 text-xs">{{ r.email }}</td>
+                        <td class="p-3.5 text-right">
+                            {% if r.status == "PENDING" %}
+                                <a href="{% url 'staff:review' r.pk %}" class="bg-teal-600 text-white px-3 py-1.5 rounded-xl text-xs font-bold hover:bg-teal-700">Review</a>
+                            {% elif r.status == "APPROVED" %}
+                                <span class="text-xs text-emerald-700 font-bold">Approved {{ r.reviewed_at|date:"Y-m-d" }}</span>
+                            {% else %}
+                                <span class="text-xs text-red-700 font-bold">Declined</span><br />
+                                <span class="text-xs text-slate-500">{{ r.decline_reason }}</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="4" class="p-8 text-center text-slate-500 italic">No requests in this list.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

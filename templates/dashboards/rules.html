@@ -1,0 +1,38 @@
+{% extends "base.html" %} {% block title %}Rules - HCMS{% endblock %} {% block content %}
+<div class="space-y-6">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900">Rules</h1>
+        <p class="text-sm text-slate-500">Read only. Every value is defined in <span class="font-mono">rules/rules.py</span>. To change the settings, use <a href="{% url 'core:settings' %}" class="text-teal-700 font-semibold hover:underline">Settings</a>.</p>
+    </div>
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        {% for section in sections %}
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+            <header class="flex items-center justify-between gap-3 px-5 py-3.5 bg-slate-50/70 border-b border-slate-200">
+                <h2 class="font-bold text-slate-900">{{ section.name }}</h2>
+                {% if section.superuser_only %}
+                    <span class="text-[11px] font-bold uppercase tracking-wide bg-amber-100 text-amber-800 px-2 py-1 rounded-full">Superuser only</span>
+                {% else %}
+                    <span class="text-[11px] font-bold uppercase tracking-wide bg-teal-50 text-teal-800 px-2 py-1 rounded-full">Admins and superusers</span>
+                {% endif %}
+            </header>
+            <dl class="divide-y divide-slate-100">
+                {% for row in section.rows %}
+                <div class="px-5 py-3 grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] gap-1 sm:gap-4 text-sm">
+                    <dt class="font-semibold text-slate-700 break-all">{{ row.label }}</dt>
+                    <dd class="text-slate-600 break-words">
+                        {% if row.chips %}
+                            <div class="flex flex-wrap gap-1.5">
+                                {% for chip in row.chips %}<span class="bg-slate-100 text-slate-700 text-xs px-2 py-0.5 rounded-full">{{ chip }}</span>{% endfor %}
+                            </div>
+                        {% else %}
+                            {{ row.text }}
+                        {% endif %}
+                    </dd>
+                </div>
+                {% endfor %}
+            </dl>
+        </section>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

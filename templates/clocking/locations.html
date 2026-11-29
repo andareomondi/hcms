@@ -1,0 +1,43 @@
+{% extends "base.html" %} {% block title %}Locations - HCMS{% endblock %} {% block content %}
+<div class="space-y-6">
+    <div class="flex flex-wrap gap-3 justify-between items-end">
+        <div>
+            <h1 class="text-2xl font-bold text-slate-900">Locations</h1>
+            <p class="text-sm text-slate-500">Rooms, desks and benches with their capacity. Every change is audited.</p>
+        </div>
+        <a href="{% url 'clocking:location_new' %}" class="bg-teal-600 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-teal-700">Add location</a>
+    </div>
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <table class="w-full text-left border-collapse">
+            <thead class="bg-slate-100/70 text-slate-600 text-xs uppercase tracking-wider">
+                <tr><th class="p-3.5">Code</th><th class="p-3.5">Name</th><th class="p-3.5">Kind</th><th class="p-3.5">Department</th><th class="p-3.5">Capacity</th><th class="p-3.5">Status</th><th class="p-3.5"></th></tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 text-sm">
+                {% for loc in locations %}
+                <tr class="hover:bg-slate-50">
+                    <td class="p-3.5 font-mono text-xs">{{ loc.code }}</td>
+                    <td class="p-3.5 font-semibold">{{ loc.name }}<br><span class="text-xs text-slate-500">{{ loc.site.name }}{% if loc.level %} · {{ loc.level.name }}{% endif %}</span></td>
+                    <td class="p-3.5 text-xs">{{ loc.get_kind_display }}</td>
+                    <td class="p-3.5 text-xs">{{ loc.department.name }}</td>
+                    <td class="p-3.5 text-xs">{{ loc.capacity }}</td>
+                    <td class="p-3.5 text-xs">{% if loc.is_active %}<span class="text-emerald-700 font-bold">Active</span>{% else %}<span class="text-slate-500">Inactive</span>{% endif %}</td>
+                    <td class="p-3.5 text-right"><a href="{% url 'clocking:location_edit' loc.pk %}" class="text-xs font-bold text-teal-700 hover:underline">Edit</a></td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="7" class="p-8 text-center text-slate-500 italic">No locations yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        <h2 class="font-bold text-slate-900 mb-3">Recent full-location flags</h2>
+        <ul class="text-sm space-y-2">
+            {% for f in flags %}
+            <li class="flex flex-wrap gap-2 justify-between"><span>{{ f.location.name }} · {{ f.staff.user.get_full_name }}</span><span class="text-xs text-slate-500">{{ f.raised_at|date:"Y-m-d H:i" }}</span></li>
+            {% empty %}
+            <li class="text-slate-500 italic">No flags.</li>
+            {% endfor %}
+        </ul>
+    </div>
+</div>
+{% endblock %}

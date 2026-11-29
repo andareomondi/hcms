@@ -1,0 +1,20 @@
+{% extends "base.html" %} {% block title %}Staff on duty - HCMS{% endblock %} {% block content %}
+<div class="space-y-6">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900">Staff on duty</h1>
+        <p class="text-sm text-slate-500">Everyone currently on shift and where they are.</p>
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {% for card in cards %}
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+            <p class="font-bold text-slate-900">{{ card.session.staff.user.get_full_name }}</p>
+            <p class="text-xs font-mono text-slate-500">{{ card.session.staff.employee_id }} · {{ card.session.staff.primary_department.name }}</p>
+            <p class="text-sm mt-3">{% if card.stay %}At <span class="font-semibold">{{ card.stay.location.name }}</span>{% else %}No location{% endif %}</p>
+            <p class="text-xs text-slate-500 mt-1">Since {{ card.session.started_at|date:"H:i" }}</p>
+        </div>
+        {% empty %}
+        <div class="md:col-span-2 lg:col-span-3 bg-white rounded-2xl shadow-sm border border-slate-200 p-8 text-center text-slate-500 italic">Nobody is on shift right now.</div>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

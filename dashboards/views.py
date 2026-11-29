@@ -1,0 +1,172 @@
+from datetime import timedelta
+
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+from django.shortcuts import redirect, render
+from django.urls import reverse
+from django.utils import timezone
+
+import rules
+from clocking.models import CapacityFlag, LocationStay, ShiftSession
+from clocking.services import present_count
+from rules import Cap
+from staff.decorators import capability_required
+from staff.models import RegistrationRequest, StaffMember
+from staff.permissions import has_capability
+
+from .charts import BUILDERS, PERSONAL_CHARTS
+
+ADMIN_LAYOUT = [
+    ("Staffing", ["staff_by_role", "staff_by_department", "employee_ids_by_role_code",
+                  "registrations_by_status", "roles_over_time"]),
+    ("Coverage", ["coverage_by_site", "coverage_by_level", "coverage_by_location", "flags_per_location"]),
+    ("Shifts", ["hours_per_day", "sessions_by_status", "stays_per_location"]),
+    ("Audit", ["audit_by_action"]),
+]
+PERSONAL_LAYOUT = [
+    ("My shifts", ["hours_per_day", "sessions_by_status", "stays_per_location"]),
+]
+
+
+def _chart_data(layout, scope):
+    return {cid: BUILDERS[cid](scope) for _, ids in layout for cid in ids}
+
+
+def _layout(layout, data):
+    """[(group label, [{id, title}])] so templates can draw each card without looking anything up."""
+    return [(group, [{"id": cid, "title": data[cid]["title"]} for cid in ids]) for group, ids in layout]
+
+
+def _greeting():
+    hour = timezone.localtime().hour
+    return "Good morning" if hour < 12 else "Good afternoon" if hour < 17 else "Good evening"
+
+
+@login_required(login_url="staff:login")
+def overview(request):
+    """Administrators see the whole system. Everyone else sees their own dashboard."""
+    if request.user.is_superuser or has_capability(request.user, Cap.DASHBOARD_ADMIN):
+        return _admin(request)
+    if hasattr(request.user, "staff_profile"):
+        return _personal(request)
+    return redirect("staff:no_profile")
+
+
+@login_required(login_url="staff:login")
+def personal_view(request):
+    """Always the personal dashboard, for anyone with a staff record."""
+    if not hasattr(request.user, "staff_profile"):
+        return redirect("staff:no_profile")
+    return _personal(request)
+
+
+def _admin(request):
+    """Overview for administrators: live summary cards only. Charts live on the admin dashboard."""
+    since = timezone.now() - timedelta(hours=24)
+    on_shift = ShiftSession.objects.filter(status="OPEN").count()
+    cards = [
+        {"label": "On shift now", "value": on_shift, "detail": "Staff clocked in",
+         "url": reverse("clocking:board"), "cta": "Staff on duty"},
+        {"label": "Active staff", "value": StaffMember.objects.filter(deactivated_at__isnull=True).count(),
+         "detail": "Accounts not deactivated", "url": reverse("staff:list"), "cta": "Staff directory"},
+        {"label": "Pending requests", "value": RegistrationRequest.objects.filter(status="PENDING").count(),
+         "detail": "Waiting for review", "url": reverse("staff:queue"), "cta": "Review requests"},
+        {"label": "Full-location flags", "value": CapacityFlag.objects.filter(raised_at__gte=since).count(),
+         "detail": "Last 24 hours", "url": reverse("clocking:locations"), "cta": "Open locations"},
+        {"label": "Auto-closed shifts", "value": ShiftSession.objects.filter(status="AUTO_CLOSED",
+                                                                          ended_at__gte=since).count(),
+         "detail": "Last 24 hours", "url": reverse("clocking:locations"), "cta": "Review"},
+    ]
+    return render(request, "dashboards/overview.html", {
+        "greeting": _greeting(), "today_label": timezone.localdate().strftime("%A, %d %B %Y"),
+        "cards": cards, "admin": True,
+    })
+
+
+@login_required(login_url="staff:login")
+def admin_view(request):
+    """Administration dashboard: every admin chart, for administrators and superusers only."""
+    if not (request.user.is_superuser or has_capability(request.user, Cap.DASHBOARD_ADMIN)):
+        raise PermissionDenied
+    data = _chart_data(ADMIN_LAYOUT, None)
+    return render(request, "dashboards/admin.html", {
+        "greeting": _greeting(), "today_label": timezone.localdate().strftime("%A, %d %B %Y"),
+        "chart_data": data, "layout": _layout(ADMIN_LAYOUT, data),
+    })
+
+
+def _personal(request):
+    staff = request.user.staff_profile
+    week_start = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
+    week_start -= timedelta(days=week_start.weekday())
+    month_ago = timezone.now() - timedelta(days=30)
+    closed_week = ShiftSession.objects.filter(staff=staff, status__in=["CLOSED", "AUTO_CLOSED"],
+                                              ended_at__gte=week_start)
+    hours_week = round(sum((s.ended_at - s.started_at).total_seconds() for s in closed_week) / 3600, 1)
+    current = ShiftSession.objects.filter(staff=staff, status="OPEN").first()
+    stay = (current.stays.filter(to_at__isnull=True).select_related("location").first() if current else None)
+    cards = [
+        {"label": "Hours this week", "value": hours_week, "detail": "Closed shifts, Monday onward",
+         "url": reverse("dashboards:personal"), "cta": "Open my dashboard"},
+        {"label": "My status", "value": "On shift" if current else "Off shift",
+         "detail": (f"At {stay.location.name}" if stay else "Clock in to start a shift"),
+         "url": reverse("clocking:clock_in"), "cta": "Clock in / out"},
+        {"label": "Shifts, 30 days", "value": ShiftSession.objects.filter(staff=staff, started_at__gte=month_ago).count(),
+         "detail": "Started in the last 30 days", "url": reverse("dashboards:personal"), "cta": "See my shifts"},
+        {"label": "Auto-closed, 30 days", "value": ShiftSession.objects.filter(
+            staff=staff, status="AUTO_CLOSED", started_at__gte=month_ago).count(),
+         "detail": "Closed at the shift limit", "url": reverse("dashboards:personal"), "cta": "Review"},
+    ]
+    data = {cid: BUILDERS[cid](staff) for cid in PERSONAL_CHARTS}
+    return render(request, "dashboards/personal.html", {
+        "greeting": _greeting(), "today_label": timezone.localdate().strftime("%A, %d %B %Y"),
+        "cards": cards, "chart_data": data, "layout": _layout(PERSONAL_LAYOUT, data),
+        "current": current, "stay": stay,
+    })
+
+
+@login_required(login_url="staff:login")
+def role_guide(request):
+    rows = []
+    for role, meta in rules.role_catalogue().items():
+        rows.append({
+            "label": meta["label"], "code": meta["code"], "requestable": meta["requestable"],
+            "caps": sorted(rules.capabilities_for(role)),
+            "kinds": [rules.department_kind_label(k) for k in rules.role_department_kinds(role)],
+        })
+    return render(request, "dashboards/role_guide.html", {"rows": rows})
+
+
+def _label(key):
+    return str(key).replace("_", " ").capitalize()
+
+
+def _plain(value):
+    if isinstance(value, bool):
+        return "Yes" if value else "No"
+    if isinstance(value, dict):
+        return " · ".join(f"{_label(k)}: {_plain(v)}" for k, v in value.items())
+    if isinstance(value, (list, tuple, set)):
+        return ", ".join(_plain(v) for v in value)
+    return str(value)
+
+
+def _rule_rows(value):
+    """Turns one rules section into readable rows. Lists become chips, nested values become text."""
+    items = value.items() if isinstance(value, dict) else [("value", value)]
+    rows = []
+    for key, item in items:
+        chips = [_plain(v) for v in item] if isinstance(item, (list, tuple, set)) else []
+        rows.append({"label": _label(key), "text": "" if chips else _plain(item), "chips": chips})
+    return rows
+
+
+@capability_required(Cap.RULES_VIEW)
+def rules_view(request):
+    sections = []
+    for name, value in rules.snapshot().items():
+        if name in {"Role", "Cap", "DeptKind", "LocKind", "NotifKind", "EDITABLE", "SUPERUSER_ONLY_SECTIONS"}:
+            continue
+        sections.append({"name": _label(name), "rows": _rule_rows(value),
+                         "superuser_only": name in rules.superuser_only_sections()})
+    return render(request, "dashboards/rules.html", {"sections": sections})

@@ -1,0 +1,27 @@
+{% extends "base.html" %} {% block title %}Staff directory - HCMS{% endblock %} {% block content %}
+<div class="space-y-6">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900">Staff directory</h1>
+        <p class="text-sm text-slate-500">Every staff account, with its employee ID and current status.</p>
+    </div>
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <table class="w-full text-left border-collapse">
+            <thead class="bg-slate-100/70 text-slate-600 text-xs uppercase tracking-wider">
+                <tr><th class="p-3.5">Employee ID</th><th class="p-3.5">Name</th><th class="p-3.5">Primary department</th><th class="p-3.5">Status</th></tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 text-sm">
+                {% for s in staff %}
+                <tr class="hover:bg-slate-50">
+                    <td class="p-3.5 font-mono text-xs"><a href="{% url 'staff:detail' s.pk %}" class="text-teal-700 font-bold hover:underline">{{ s.employee_id }}</a></td>
+                    <td class="p-3.5">{{ s.user.get_full_name }}</td>
+                    <td class="p-3.5 text-xs">{{ s.primary_department.name }}</td>
+                    <td class="p-3.5 text-xs">{% if s.deactivated_at %}<span class="text-red-700 font-bold">Deactivated</span>{% else %}<span class="text-emerald-700 font-bold">Active</span>{% endif %}</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="4" class="p-8 text-center text-slate-500 italic">No staff accounts yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

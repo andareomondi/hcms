@@ -1,0 +1,24 @@
+<table class="grid">
+  <thead><tr><th>Location</th><th>Site</th><th>Present</th><th></th></tr></thead>
+  <tbody>
+  {% for row in rows %}
+    <tr>
+      <td>{{ row.location.name }} <span class="muted">{{ row.location.level.name|default:"" }}</span></td>
+      <td>{{ row.location.site.name }}</td>
+      <td>{{ row.present }} / {{ row.location.capacity }}</td>
+      <td>
+        {% if mode == "move" %}
+          <button type="submit" form="move-form" name="location" value="{{ row.location.pk }}">Go here</button>
+        {% else %}
+          <button type="submit" name="location" value="{{ row.location.pk }}" class="primary">Clock in here</button>
+        {% endif %}
+      </td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="4" class="muted">No locations are set up for your department.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% if mode == "move" %}
+<form id="move-form" method="post" class="inline">{% csrf_token %}<input type="hidden" name="action" value="move"></form>
+{% endif %}

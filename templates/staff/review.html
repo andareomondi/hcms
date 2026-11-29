@@ -1,0 +1,30 @@
+{% extends "base.html" %} {% block title %}Review request - HCMS{% endblock %} {% block content %}
+<div class="space-y-6 max-w-3xl">
+    <div>
+        <a href="{% url 'staff:queue' %}" class="text-xs font-semibold text-teal-700 hover:underline">← Back to requests</a>
+        <h1 class="text-2xl font-bold text-slate-900 mt-2">{{ req.first_name }} {{ req.last_name }}</h1>
+        <p class="text-sm text-slate-500">{{ req.email }} · submitted {{ req.submitted_at|date:"Y-m-d H:i" }}</p>
+    </div>
+    {% if approve_form %}
+    <form method="post" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-5">
+        {% csrf_token %}
+        <div>
+            <h2 class="font-bold text-slate-900 text-lg">Approve and create the account</h2>
+            <p class="text-xs text-slate-500">The first role you tick sets the employee ID (for example EMP-DOC-0007). Every role must suit the primary department.</p>
+        </div>
+        {% include "includes/_form_fields.html" with form=approve_form %}
+        <button type="submit" name="approve" value="1" class="bg-emerald-600 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-emerald-700">Approve</button>
+    </form>
+    <form method="post" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-4">
+        {% csrf_token %}
+        <h2 class="font-bold text-slate-900 text-lg">Decline</h2>
+        {% include "includes/_form_fields.html" with form=decline_form %}
+        <button type="submit" name="decline" value="1" class="bg-red-600 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-red-700">Decline request</button>
+    </form>
+    {% else %}
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 text-sm text-slate-600">
+        This request has already been {{ req.get_status_display|lower }}.
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
