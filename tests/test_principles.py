@@ -49,12 +49,18 @@ class RulesLiveInOneFileTests(SimpleTestCase):
                                      "rules/rules.py must contain data only (classes and assignments).")
 
 
+# Configuration rows, not feature records. They hold a secret or a single setting, so they have no chart.
+NOT_FEATURE_MODELS = {"core.MailCredential"}
+
+
 class ChartCoverageTests(SimpleTestCase):
     def test_every_feature_model_has_a_declared_chart(self):
         missing = []
         for label in FEATURE_APPS:
             for model in apps.get_app_config(label).get_models():
                 key = f"{model._meta.app_label}.{model.__name__}"
+                if key in NOT_FEATURE_MODELS:
+                    continue
                 if not rules.charts_for(key):
                     missing.append(key)
         self.assertEqual(missing, [], f"Models without a chart: {missing}")

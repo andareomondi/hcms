@@ -6,8 +6,6 @@ app_name = "staff"
 
 urlpatterns = [
     path("login/", views.login_view, name="login"),
-    path("otp/", views.otp_view, name="otp"),
-    path("otp/resend/", views.otp_resend_view, name="otp_resend"),
     path("profile/", views.profile_view, name="profile"),
     path("logout/", views.logout_view, name="logout"),
     path("no-profile/", views.no_profile, name="no_profile"),

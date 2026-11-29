@@ -1,3 +1,4 @@
+from django.conf import settings
 """
 Every staff rule that changes state lives here. Views call these functions; nothing else
 writes staff records. Each change writes an audit row through core.audit.log_action.
@@ -69,7 +70,7 @@ def submit_registration(*, email, first_name, last_name, password, ip=None):
     Creates a pending request. Returns nothing a caller could use to learn whether
     an email already has an account: the response is the same either way.
     """
-    if not rules.registration_open():
+    if not (settings.ALLOW_STAFF_REGISTRATION and rules.registration_open()):
         raise RegistrationClosed()
     email = email.strip().lower()
     if User.objects.filter(email=email).exists() or \
@@ -212,6 +213,9 @@ def deactivate_staff(staff, *, actor, reason):
         staff.deactivation_reason = reason.strip()
         staff.save(update_fields=["deactivated_at", "deactivation_reason"])
         staff.role_assignments.filter(revoked_at__isnull=True).update(revoked_at=now)
+        from access.models import AuthorisedBrowser
+        AuthorisedBrowser.objects.filter(user=staff.user).exclude(
+            status=AuthorisedBrowser.REVOKED).update(status=AuthorisedBrowser.REVOKED, revoked_at=now)
         close_open_session_for_staff(staff, reason="Account deactivated")
     log_action(actor, "staff.deactivated", staff, {"reason": reason.strip()})
     return staff

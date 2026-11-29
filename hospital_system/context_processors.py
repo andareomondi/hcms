@@ -24,5 +24,5 @@ def permissions(request):
         "can_audit": rules.Cap.AUDIT_VIEW in caps,
         "nav_groups": build_nav(request, caps),
         "primary_role_label": label,
-        "show_trusted_device": False,  # the browser-trust check is not part of this version yet
+        "show_trusted_device": bool(getattr(request, "authorised_browser", None)),
     }

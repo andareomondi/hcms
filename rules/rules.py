@@ -51,6 +51,7 @@ class Cap:
     AUDIT_VIEW = "audit.view"
     RULES_VIEW = "rules.view"
     RULES_EDIT = "rules.edit"
+    BROWSERS_MANAGE = "browsers.manage"
 
 
 class DeptKind:
@@ -71,6 +72,7 @@ class NotifKind:
     BACKUP_FAILED = "BACKUP_FAILED"
     ACCOUNT_APPROVED = "ACCOUNT_APPROVED"
     ACCOUNT_DECLINED = "ACCOUNT_DECLINED"
+    SECURITY_ALERT = "SECURITY_ALERT"
 
 
 class LocKind:
@@ -120,7 +122,7 @@ CAPABILITIES = {
                           Cap.LAB_VERIFY, Cap.LAB_AMEND],
     Role.ADMIN: [Cap.STAFF_APPROVE, Cap.STAFF_ASSIGN_ROLES, Cap.STAFF_DEACTIVATE,
                  Cap.STAFF_REACTIVATE, Cap.LOCATIONS_MANAGE, Cap.DASHBOARD_ADMIN,
-                 Cap.AUDIT_VIEW, Cap.RULES_VIEW, Cap.RULES_EDIT],
+                 Cap.AUDIT_VIEW, Cap.RULES_VIEW, Cap.RULES_EDIT, Cap.BROWSERS_MANAGE],
 }
 
 # ---------------------------------------------------------------------------
@@ -197,10 +199,11 @@ REGISTRATION = {  # SUPERUSER_ONLY
 
 EMAIL = {  # SUPERUSER_ONLY
     "mode": "console",            # "console" or "smtp"
-    "relay_host": "",
-    "relay_port": 25,
-    "from_address": "hcms@hospital.local",
-    "otp_minutes": 10,
+    "username": "",              # Google account address used to sign in to SMTP
+    "relay_host": "smtp.gmail.com",
+    "relay_port": 587,
+    "from_address": "",          # blank means the sign-in address
+    "otp_minutes": 2,
 }
 
 # ---------------------------------------------------------------------------
@@ -266,9 +269,10 @@ EDITABLE = {
     }},
     "EMAIL": {"editable_by": "superuser", "label": "Email", "fields": {
         "mode": {"label": "Delivery mode", "type": "choice", "choices": ["console", "smtp"]},
+        "username": {"label": "Sign-in address (Google account)", "type": "str", "max_length": 254, "blank": True},
         "relay_host": {"label": "Relay host (needed for smtp)", "type": "str", "max_length": 255, "blank": True},
         "relay_port": {"label": "Relay port", "type": "int", "min": 1, "max": 65535},
-        "from_address": {"label": "From address", "type": "email"},
+        "from_address": {"label": "From address (blank uses the sign-in address)", "type": "str", "max_length": 254, "blank": True},
         "otp_minutes": {"label": "Sign-in code valid for (minutes)", "type": "int", "min": 1, "max": 60},
     }},
     "PASSWORD": {"editable_by": "superuser", "label": "Passwords", "fields": {

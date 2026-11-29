@@ -13,7 +13,8 @@
         <title>{% block title %}HCMS - Hospital Clinical Management System{% endblock %}</title>
         <script src="{% static 'js/tailwind.js' %}"></script>
         <script src="{% static 'js/htmx.min.js' %}"></script>
-                <script src="{% static 'js/chart.js' %}"></script>
+        <script src="{% static 'js/hcms_proof.js' %}" defer></script>
+        <script src="{% static 'js/chart.js' %}"></script>
         <script>
   // Count visits once per browser session, for the "second visit" rule.
   if (!sessionStorage.getItem("hcms-visit-counted")) {
@@ -236,10 +237,8 @@
                             <span>🛡️</span><span>System protected</span>
                         </div>
                         <p class="text-[11px] text-slate-300 leading-relaxed">All patient access is logged and monitored.</p>
-                        {% if can_audit %}
-                        <a href="{% url 'core:audit_log' %}"
-                           class="text-xs text-teal-300 hover:underline block font-semibold pt-1">View audit log →</a>
-                        {% endif %}
+                        {% if can_audit %}<a href="{% url 'core:audit_log' %}"
+                           class="text-xs text-teal-300 hover:underline block font-semibold pt-1">View audit log →</a>{% endif %}
                     </div>
                 </aside>
             {% endif %}

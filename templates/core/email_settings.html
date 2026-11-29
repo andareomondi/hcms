@@ -1,0 +1,38 @@
+{% extends "base.html" %} {% block title %}Email account - HCMS{% endblock %} {% block content %}
+<div class="space-y-6 max-w-3xl">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900">Email account</h1>
+        <p class="text-sm text-slate-500">Sign-in codes and security alerts are sent through this Google account. The sign-in address and delivery mode are set on the <a href="{% url 'core:settings' %}" class="text-teal-700 font-semibold hover:underline">Settings</a> page. The app password is kept here.</p>
+    </div>
+    {% if message %}<div class="bg-emerald-50 text-emerald-800 border border-emerald-200 p-3 rounded-xl text-sm font-semibold">{{ message }}</div>{% endif %}
+    {% if error %}<div class="bg-red-50 text-red-800 border border-red-200 p-3 rounded-xl text-sm font-semibold">{{ error }}</div>{% endif %}
+
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-2 text-sm">
+        <h2 class="font-bold text-slate-900">Status</h2>
+        <p>Delivery mode: <span class="font-semibold">{{ cfg.mode }}</span></p>
+        <p>Sign-in address: <span class="font-mono">{{ cfg.username|default:"not set" }}</span></p>
+        <p>Relay: <span class="font-mono">{{ cfg.relay_host|default:"not set" }}:{{ cfg.relay_port }}</span></p>
+        <p>Password saved: {% if has_password %}<span class="font-bold text-emerald-700">yes</span>{% else %}<span class="font-bold text-red-700">no</span>{% endif %}</p>
+        <p>Encryption key on the server ({{ "HCMS_FIELD_KEY" }}): {% if key_set %}<span class="font-bold text-emerald-700">set</span>{% else %}<span class="font-bold text-red-700">not set</span>{% endif %}</p>
+        <p class="pt-2">In effect now: <span class="font-semibold">{{ mode }}</span>. <span class="text-slate-500">{{ reason }}</span></p>
+    </section>
+
+    <form method="post" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="save_password">
+        <h2 class="font-bold text-slate-900">Google app password</h2>
+        <p class="text-xs text-slate-500">Create one in the Google account security settings (2-step verification must be on). Paste it here. It is encrypted before it is saved, and nothing in the code or in rules.py holds it.</p>
+        {% include "includes/_form_fields.html" with form=form %}
+        <div class="text-right">
+            <button type="submit" class="bg-teal-600 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-teal-700">Save password</button>
+        </div>
+    </form>
+
+    <form method="post" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex items-center justify-between gap-4">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="test">
+        <p class="text-sm text-slate-600">Send a test message to your own address to check delivery.</p>
+        <button type="submit" class="bg-white border border-slate-300 text-slate-800 px-4 py-2 rounded-xl text-sm font-bold hover:bg-slate-50">Send test email</button>
+    </form>
+</div>
+{% endblock %}

@@ -1,9 +1,11 @@
 from django.contrib import admin
+from . import views_pwa
 from django.urls import include, path
 
 from core.views import home
 
 urlpatterns = [
+    path("sw.js", views_pwa.service_worker, name="service_worker"),
     path("", home, name="home"),
     path("admin/", admin.site.urls),
     path("staff/", include("staff.urls")),
@@ -11,5 +13,6 @@ urlpatterns = [
     path("dashboard/", include("dashboards.urls")),
     path("notifications/", include("notifications.urls")),
     path("patients/", include("patients.urls")),
+    path("access/", include("access.urls")),
     path("", include("core.urls")),
 ]

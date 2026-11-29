@@ -32,6 +32,13 @@ class Level(models.Model):
         return f"{self.site.code} / {self.name}"
 
 
+class CurrentLocationManager(models.Manager):
+    """Only the versions in use now. Stays and history keep pointing at the old versions."""
+
+    def get_queryset(self):
+        return super().get_queryset().filter(superseded_at__isnull=True)
+
+
 class Location(models.Model):
     """Where a person is. Capacity is set per location in the database."""
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -44,11 +51,19 @@ class Location(models.Model):
     code = models.CharField(max_length=30)
     capacity = models.PositiveSmallIntegerField(default=1)
     is_active = models.BooleanField(default=True)
+    # Corrections add a row, they never change one. The row a correction replaces is marked superseded.
+    supersedes = models.ForeignKey("self", on_delete=models.PROTECT, null=True, blank=True, related_name="replaced_by")
+    superseded_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    objects = models.Manager()
+    current = CurrentLocationManager()
 
     class Meta:
         ordering = ["site__code", "code"]
         constraints = [
-            models.UniqueConstraint(fields=["site", "code"], name="unique_location_code_per_site"),
+            models.UniqueConstraint(fields=["site", "code"], condition=Q(superseded_at__isnull=True),
+                                    name="unique_current_location_code_per_site"),
             models.CheckConstraint(condition=Q(capacity__gte=1), name="location_capacity_at_least_one"),
         ]
 

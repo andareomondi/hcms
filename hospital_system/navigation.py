@@ -24,9 +24,9 @@ GROUPS = [
     {
         "label": "My work",
         "items": [
-            {"label": "My dashboard", "url": "dashboards:personal", "icon": "📈", "caps": [Cap.SHIFT_CLOCK]},
             {"label": "Clock in / out", "url": "clocking:clock_in", "icon": "🕒", "caps": [Cap.SHIFT_CLOCK]},
             {"label": "Staff on duty", "url": "clocking:board", "icon": "🩺"},
+            {"label": "My dashboard", "url": "dashboards:personal", "icon": "📈", "caps": [Cap.SHIFT_CLOCK]},
             {"label": "Role guide", "url": "dashboards:role_guide", "icon": "📘"},
             {"label": "My profile", "url": "staff:profile", "icon": "👤"},
         ],
@@ -39,6 +39,7 @@ GROUPS = [
             {"label": "Staff directory", "url": "staff:list", "icon": "🗂️", "caps": [Cap.STAFF_ASSIGN_ROLES]},
             {"label": "Locations", "url": "clocking:locations", "icon": "🏢", "caps": [Cap.LOCATIONS_MANAGE]},
             {"label": "Settings", "url": "core:settings", "icon": "⚙️", "caps": [Cap.RULES_EDIT]},
+            {"label": "Browsers", "url": "access:browsers", "icon": "🖥️", "caps": [Cap.BROWSERS_MANAGE]},
             {"label": "Rules (read only)", "url": "dashboards:rules", "icon": "⚖️", "caps": [Cap.RULES_VIEW]},
             {"label": "Audit log", "url": "core:audit_log", "icon": "📜", "caps": [Cap.AUDIT_VIEW]},
         ],

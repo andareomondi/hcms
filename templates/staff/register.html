@@ -29,6 +29,10 @@
         {% endif %}
         <form method="post" class="space-y-4">
             {% csrf_token %}
+            <div style="display:none" aria-hidden="true">
+                <label for="website">Leave this empty</label>
+                <input type="text" id="website" name="website" tabindex="-1" autocomplete="off" />
+            </div>
             <div class="grid grid-cols-2 gap-4">
                 <div>
                     <label for="first_name" class="block text-xs font-semibold uppercase text-slate-600 mb-1">First Name</label>

@@ -10,6 +10,10 @@ class LocationForm(TailwindFormMixin, forms.ModelForm):
         model = Location
         fields = ["site", "level", "parent", "department", "kind", "name", "code", "capacity", "is_active"]
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["parent"].queryset = Location.current.all()
+
     def clean_capacity(self):
         value = self.cleaned_data["capacity"]
         if value < 1:

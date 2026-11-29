@@ -14,12 +14,6 @@ class LoginForm(TailwindFormMixin, forms.Form):
     password = forms.CharField(widget=forms.PasswordInput(attrs={"autocomplete": "current-password"}))
 
 
-class OtpForm(TailwindFormMixin, forms.Form):
-    code = forms.CharField(min_length=6, max_length=6, label="Code",
-                           widget=forms.TextInput(attrs={"inputmode": "numeric", "autocomplete": "one-time-code",
-                                                         "autofocus": True}))
-
-
 class RegistrationForm(TailwindFormMixin, forms.Form):
     """Five fields. Role, department and employee ID are assigned by an administrator on approval."""
     first_name = forms.CharField(max_length=150)

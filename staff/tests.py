@@ -44,6 +44,7 @@ class PlacementTests(TestCase):
         validate_role_placement(Role.DOCTOR, department("CLINIC", DeptKind.CLINICAL))
 
 
+@override_settings(ALLOW_STAFF_REGISTRATION=True)
 class RegistrationTests(TestCase):
     def setUp(self):
         ensure_counter()
@@ -74,6 +75,7 @@ class RegistrationTests(TestCase):
                                                   password="correct-horse-9"))
 
 
+@override_settings(ALLOW_STAFF_REGISTRATION=True)
 class ApprovalTests(TestCase):
     def setUp(self):
         ensure_counter()
@@ -158,34 +160,3 @@ class LoginRoutingTests(TestCase):
     def test_admin_without_clinical_role_goes_to_admin_dashboard(self):
         staff = staff_member("adm2@hospital.local", Role.ADMIN)
         self.assertEqual(post_login_destination(staff.user), reverse("dashboards:overview"))
-
-
-@override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
-class OtpSignInTests(TestCase):
-    def setUp(self):
-        ensure_counter()
-        self.staff = staff_member("sign@hospital.local", Role.DOCTOR)
-
-    def test_password_then_email_code_then_clock_in(self):
-        client = Client()
-        response = client.post(reverse("staff:login"), {"email": "sign@hospital.local", "password": "pass-12345-ok"})
-        self.assertRedirects(response, reverse("staff:otp"))
-        self.assertFalse(client.session.get("_auth_user_id"))
-        code = mail.outbox[-1].body.split("code is ")[1][:6]
-        response = client.post(reverse("staff:otp"), {"code": code})
-        self.assertRedirects(response, reverse("clocking:clock_in"))
-        self.assertEqual(int(client.session["_auth_user_id"]), self.staff.user.pk)
-
-    def test_wrong_code_does_not_sign_in(self):
-        client = Client()
-        client.post(reverse("staff:login"), {"email": "sign@hospital.local", "password": "pass-12345-ok"})
-        client.post(reverse("staff:otp"), {"code": "000000"})
-        self.assertNotIn("_auth_user_id", client.session)
-
-    def test_logout_does_not_clock_out(self):
-        from clocking.models import ShiftSession
-        client = Client()
-        client.force_login(self.staff.user)
-        ShiftSession.objects.create(staff=self.staff, role=Role.DOCTOR, started_at=timezone.now())
-        client.post(reverse("staff:logout"))
-        self.assertEqual(ShiftSession.objects.filter(status="OPEN").count(), 1)

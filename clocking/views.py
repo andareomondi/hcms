@@ -68,7 +68,7 @@ def clock_in_view(request):
     open_session = ShiftSession.objects.filter(staff=staff, status="OPEN").first()
     current_stay = (open_session.stays.filter(to_at__isnull=True).select_related("location").first()
                     if open_session else None)
-    locations = (Location.objects.filter(department__in=staff.departments.all(), is_active=True)
+    locations = (Location.current.filter(department__in=staff.departments.all(), is_active=True)
                  .select_related("site", "department", "level").order_by("site__code", "code"))
     rows = [{"location": loc, "present": services.present_count(loc),
              "free": loc.capacity - services.present_count(loc)} for loc in locations]
@@ -94,7 +94,7 @@ def board_view(request):
 
 @capability_required(Cap.LOCATIONS_MANAGE)
 def location_list(request):
-    locations = Location.objects.select_related("site", "department", "level").order_by("site__code", "code")
+    locations = Location.current.select_related("site", "department", "level").order_by("site__code", "code")
     flags = CapacityFlag.objects.select_related("location", "staff__user")[:20]
     return render(request, "clocking/locations.html", {"locations": locations, "flags": flags})
 
@@ -105,8 +105,15 @@ def location_form(request, pk=None):
     instance = get_object_or_404(Location, pk=pk) if pk else None
     form = LocationForm(request.POST or None, instance=instance)
     if request.method == "POST" and form.is_valid():
-        location = form.save()
-        log_action(request.user, "locations.saved", location, {"code": location.code, "capacity": location.capacity})
+        if instance is None:
+            location = form.save()
+            log_action(request.user, "locations.saved", location, {"code": location.code, "capacity": location.capacity})
+        else:
+            try:
+                location = services.revise_location(instance, form.cleaned_data, request.user)
+            except ValidationError as exc:
+                form.add_error(None, " ".join(exc.messages))
+                return render(request, "clocking/location_form.html", {"form": form, "instance": instance})
         messages.success(request, "Location saved.")
         return redirect("clocking:locations")
     return render(request, "clocking/location_form.html", {"form": form, "instance": instance})

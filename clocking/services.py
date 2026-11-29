@@ -41,10 +41,36 @@ def present_count(location):
                                        session__status="OPEN").count()
 
 
+def _refuse_replaced(location):
+    if location.superseded_at is not None:
+        raise ValidationError("That location has been changed. Choose it again from the current list.")
+
+
+@transaction.atomic
+def revise_location(old, data, actor):
+    """
+    A correction to a location. The new details are a new row that supersedes the old one. The old row
+    keeps every field it had and only gets superseded_at, so history still shows what it was.
+    """
+    from core.audit import log_action
+    old = Location.objects.select_for_update().get(pk=old.pk)
+    if old.superseded_at is not None:
+        raise ValidationError("This location was already changed. Open the current version.")
+    fields = ["site", "level", "parent", "department", "kind", "name", "code", "capacity", "is_active"]
+    now = timezone.now()
+    # The old version leaves the current set first, so the new version can take its code.
+    Location.objects.filter(pk=old.pk).update(superseded_at=now)
+    new = Location(supersedes=old, created_at=now, **{name: data[name] for name in fields})
+    new.save()
+    log_action(actor, "locations.revised", new,
+               {"replaces": str(old.pk), "code": new.code, "capacity": new.capacity})
+    return new
+
+
 def alternatives_for(location):
     """Other active locations in the same department that have room."""
     options = []
-    for loc in Location.objects.filter(department=location.department, is_active=True).exclude(pk=location.pk):
+    for loc in Location.current.filter(department=location.department, is_active=True).exclude(pk=location.pk):
         count = present_count(loc)
         if count < loc.capacity:
             options.append({"location": loc, "present": count, "capacity": loc.capacity})
@@ -103,6 +129,7 @@ def clock_in(staff, *, role, location, now=None):
         _check_rest(staff, now)
 
         location = Location.objects.select_for_update().get(pk=location.pk)
+        _refuse_replaced(location)
         present = present_count(location)
         if present >= location.capacity:
             full = (present, _flag_full(location, staff, present))
@@ -128,6 +155,7 @@ def move(session, *, location, now=None):
             raise ValidationError("You are already at that location.")
         _check_placement(session.staff, session.role, location)
         location = Location.objects.select_for_update().get(pk=location.pk)
+        _refuse_replaced(location)
         present = present_count(location)
         if present >= location.capacity:
             full = (present, _flag_full(location, session.staff, present))

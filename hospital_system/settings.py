@@ -3,24 +3,44 @@ Deployment settings only. Behaviour rules (registration, shifts, roles, email re
 live in rules/rules.py and must not be added here.
 """
 import os
+import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
+from django.core.exceptions import ImproperlyConfigured
 
 import rules  # the single rules file; read here for start-up values only
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+# Load .env from the project root, if present. Real environment variables take precedence.
 load_dotenv(BASE_DIR / ".env")
 
 
+def env_required(name):
+    value = os.environ.get(name, "").strip()
+    if not value:
+        raise ImproperlyConfigured(f"Set {name} in your .env file (see .env.example).")
+    return value
+
+
 def env_bool(name, default=False):
-    return os.environ.get(name, str(default)).lower() in ("1", "true", "yes", "on")
+    return os.environ.get(name, str(default)).strip().lower() in ("1", "true", "yes", "on")
 
 
-SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-only-insecure-key-change-me")
+def env_int(name, default=0):
+    return int(os.environ.get(name, str(default)).strip())
+
+
+def env_list(name):
+    return [v.strip() for v in os.environ.get(name, "").split(",") if v.strip()]
+
+
+SECRET_KEY = env_required("DJANGO_SECRET_KEY")
 DEBUG = env_bool("DJANGO_DEBUG", default=False)
-ALLOWED_HOSTS = [h.strip() for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost").split(",") if h.strip()]
-CSRF_TRUSTED_ORIGINS = [o.strip() for o in os.environ.get("DJANGO_CSRF_TRUSTED_ORIGINS", "").split(",") if o.strip()]
+# Hard switch: False on any server real users reach. When True, rules.py (REGISTRATION) still decides.
+ALLOW_STAFF_REGISTRATION = env_bool("ALLOW_STAFF_REGISTRATION", default=False)
+ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS")
+CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -37,6 +57,7 @@ INSTALLED_APPS = [
     "dashboards",
     "notifications",
     "patients",
+    "access",
 ]
 
 MIDDLEWARE = [
@@ -46,6 +67,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "access.middleware.BrowserAuthorisationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -65,26 +87,21 @@ TEMPLATES = [{
 }]
 WSGI_APPLICATION = "hospital_system.wsgi.application"
 
-if os.environ.get("DB_ENGINE", "postgresql") == "sqlite":
-    DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "db.sqlite3"}}
-else:
-    # The rebuild uses its own database. It must never point at the legacy database,
-    # which holds existing records. The guard below refuses that name outright.
-    DB_NAME = os.environ.get("DB_NAME", "hcms_rebuild")
-    LEGACY_DB_NAMES = {"hospital_cms"}
-    if DB_NAME in LEGACY_DB_NAMES:
-        raise RuntimeError(
-            f"DB_NAME={DB_NAME!r} is the legacy database and must not be used by the rebuild. "
-            "Set DB_NAME to a new name, such as hcms_rebuild."
-        )
-    DATABASES = {"default": {
-        "ENGINE": "django.db.backends.postgresql",
-        "NAME": DB_NAME,
-        "USER": os.environ.get("DB_USER", ""),
-        "PASSWORD": os.environ.get("DB_PASSWORD", ""),
-        "HOST": os.environ.get("DB_HOST", "localhost"),
-        "PORT": os.environ.get("DB_PORT", "5432"),
-    }}
+# PostgreSQL only. The rebuild uses its own database and must never point at the legacy one.
+DB_NAME = env_required("DB_NAME")
+LEGACY_DB_NAMES = {"hospital_cms"}
+if DB_NAME in LEGACY_DB_NAMES:
+    raise ImproperlyConfigured(
+        f"DB_NAME={DB_NAME!r} is the legacy database and must not be used by the rebuild. "
+        "Set DB_NAME to a new name, such as hcms_rebuild.")
+DATABASES = {"default": {
+    "ENGINE": "django.db.backends.postgresql",
+    "NAME": DB_NAME,
+    "USER": env_required("DB_USER"),
+    "PASSWORD": env_required("DB_PASSWORD"),
+    "HOST": env_required("DB_HOST"),
+    "PORT": env_required("DB_PORT"),
+}}
 
 AUTH_USER_MODEL = "staff.User"
 AUTH_PASSWORD_VALIDATORS = [
@@ -115,20 +132,20 @@ STORAGES = {
 
 SESSION_COOKIE_SECURE = env_bool("DJANGO_SESSION_COOKIE_SECURE", default=False)
 CSRF_COOKIE_SECURE = env_bool("DJANGO_CSRF_COOKIE_SECURE", default=False)
+# HTTPS and HSTS (see .env.example for the values per environment)
+SECURE_SSL_REDIRECT = env_bool("DJANGO_SECURE_SSL_REDIRECT", default=False)
+SECURE_HSTS_SECONDS = env_int("DJANGO_SECURE_HSTS_SECONDS", default=0)
+SECURE_HSTS_INCLUDE_SUBDOMAINS = env_bool("DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS", default=False)
+SECURE_HSTS_PRELOAD = env_bool("DJANGO_SECURE_HSTS_PRELOAD", default=False)
 SESSION_COOKIE_AGE = 60 * 60 * 8
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True
 
 from rules import email_settings  # noqa: E402
 
-_mail = email_settings()
-if _mail["mode"] == "smtp" and _mail["relay_host"]:
-    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
-    EMAIL_HOST = _mail["relay_host"]
-    EMAIL_PORT = _mail["relay_port"]
-    EMAIL_USE_TLS = False
-else:
-    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
-DEFAULT_FROM_EMAIL = _mail["from_address"]
+# Mail is sent by core/mail.py, which reads the EMAIL rules and the saved credentials at send time.
+# This is Django's default for anything that bypasses it (the console, in development).
+EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+DEFAULT_FROM_EMAIL = email_settings()["from_address"] or "hcms@hospital.local"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
@@ -144,3 +161,8 @@ STORAGES["dbbackup"] = {
 # or on any extra worker that should not run jobs.
 SCHEDULER_ENABLED = env_bool("SCHEDULER_ENABLED", default=True)
 
+
+# Browser authorisation (legacy behaviour). Off only while the test runner is running.
+BROWSER_AUTHORISATION_ENFORCED = not (len(sys.argv) > 1 and sys.argv[1] == "test")
+# Trust X-Forwarded-For only behind a proxy the operator declares with HCMS_TRUST_PROXY=1.
+TRUST_X_FORWARDED_FOR = env_bool("HCMS_TRUST_PROXY", default=False)

@@ -1,12 +1,9 @@
-import secrets
-from datetime import datetime, timedelta
 
 from django.conf import settings
 from django.contrib import messages
-from django.contrib.auth import authenticate, get_user_model, login, logout, update_session_auth_hash
-from django.contrib.auth.hashers import check_password, make_password
+from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.core.mail import send_mail
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
@@ -16,105 +13,53 @@ from core.audit import log_action
 from rules import Cap
 
 from .decorators import capability_required
-from .forms import ApproveForm, GrantRoleForm, LoginForm, OtpForm, ReasonForm, RegistrationForm
+from .ratelimit import too_many_attempts
+
+REGISTER_ATTEMPT_LIMIT = 5  # per address, per hour
+from access.services import AccessError, check_login_browser
+
+from .forms import ApproveForm, GrantRoleForm, LoginForm, ReasonForm, RegistrationForm
 from .models import RegistrationRequest, RoleAssignment, StaffMember
 from .permissions import current_assignments, has_capability
 from .services import (RegistrationClosed, approve_request, decline_request, deactivate_staff, grant_role,
                        post_login_destination, reactivate_staff, revoke_role, submit_registration)
 
-OTP_MAX_ATTEMPTS = 5
-OTP_RESEND_WAIT = timedelta(seconds=30)
+def registration_is_open():
+    """Both must agree: the server switch (ALLOW_STAFF_REGISTRATION) and the rules switch (REGISTRATION)."""
+    return bool(settings.ALLOW_STAFF_REGISTRATION) and rules.registration_open()
 
 
 def _message_text(exc):
     return " ".join(exc.messages) if isinstance(exc, ValidationError) else str(exc)
 
 
-# ---------------------------------------------------------------------------
-# Sign-in: password, then an email code (the second factor stays)
-# ---------------------------------------------------------------------------
-
-def _new_code():
-    return f"{secrets.randbelow(10**6):06d}"
-
-
-def _send_code(request, user):
-    code = _new_code()
-    request.session["otp"] = {
-        "user_id": user.pk,
-        "hash": make_password(code),
-        "expires": (timezone.now() + timedelta(minutes=rules.otp_minutes())).isoformat(),
-        "attempts": 0,
-        "sent_at": timezone.now().isoformat(),
-    }
-    send_mail(
-        subject="Your HCMS sign-in code",
-        message=f"Your sign-in code is {code}. It expires in {rules.otp_minutes()} minutes.",
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        recipient_list=[user.email],
-    )
-
-
 @require_http_methods(["GET", "POST"])
 def login_view(request):
-    if request.user.is_authenticated:
+    """Password, then the browser check. The second factor (email code) is the access app's OTP page."""
+    # A signed-in user who posts here is checked as a new sign-in, so a second person on the same
+    # browser is refused and audited rather than silently redirected.
+    if request.user.is_authenticated and request.method == "GET":
         return redirect(post_login_destination(request.user))
     form = LoginForm(request.POST or None)
     failed = False
+    refused = None
     if request.method == "POST" and form.is_valid():
-        user = authenticate(request, username=form.cleaned_data["email"].lower(),
+        user = authenticate(request, email=form.cleaned_data["email"].lower(),
                             password=form.cleaned_data["password"])
         if user is None:
             failed = True
         else:
-            _send_code(request, user)
-            return redirect("staff:otp")
+            try:
+                check_login_browser(request, user)
+            except AccessError as exc:
+                refused = str(exc)
+            else:
+                login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+                log_action(user, "staff.signed_in")
+                return redirect(post_login_destination(user))
     return render(request, "registration/login.html", {
-        "form": form, "failed": failed, "registration_open": rules.registration_open(),
+        "form": form, "failed": failed, "refused": refused, "registration_open": registration_is_open(),
     })
-
-
-@require_http_methods(["GET", "POST"])
-def otp_view(request):
-    pending = request.session.get("otp")
-    if not pending:
-        return redirect("staff:login")
-    form = OtpForm(request.POST or None)
-    error = None
-    if request.method == "POST" and form.is_valid():
-        if timezone.now().isoformat() > pending["expires"]:
-            request.session.pop("otp", None)
-            messages.error(request, "That code has expired. Sign in again.")
-            return redirect("staff:login")
-        if pending["attempts"] >= OTP_MAX_ATTEMPTS:
-            request.session.pop("otp", None)
-            messages.error(request, "Too many attempts. Sign in again.")
-            return redirect("staff:login")
-        if check_password(form.cleaned_data["code"], pending["hash"]):
-            user = get_user_model().objects.get(pk=pending["user_id"])
-            request.session.pop("otp", None)
-            login(request, user, backend="django.contrib.auth.backends.ModelBackend")
-            log_action(user, "staff.signed_in")
-            return redirect(post_login_destination(user))
-        pending["attempts"] += 1
-        request.session["otp"] = pending
-        error = "That code is not correct."
-    return render(request, "staff/otp.html", {"form": form, "error": error})
-
-
-@require_http_methods(["POST"])
-def otp_resend_view(request):
-    pending = request.session.get("otp")
-    if not pending:
-        return redirect("staff:login")
-    sent_at = datetime.fromisoformat(pending["sent_at"])
-    if timezone.now() - sent_at < OTP_RESEND_WAIT:
-        messages.error(request, "Please wait a moment before asking for a new code.")
-        return redirect("staff:otp")
-    user = get_user_model().objects.get(pk=pending["user_id"])
-    _send_code(request, user)
-    messages.success(request, "A new code has been sent to your email.")
-    return redirect("staff:otp")
 
 
 @require_http_methods(["POST"])
@@ -158,8 +103,18 @@ def profile_view(request):
 
 @require_http_methods(["GET", "POST"])
 def register_view(request):
-    if not rules.registration_open():
+    if not registration_is_open():
         return render(request, "staff/register_closed.html")
+    ip = request.META.get("REMOTE_ADDR") or "unknown"
+    if request.method == "POST":
+        # Honeypot: a hidden field real people never fill. A bot that does gets the same success page
+        # and nothing is created.
+        if request.POST.get("website", ""):
+            log_action(None, "registration.honeypot", detail={"description": f"Hidden field filled from {ip}. Nothing created.", "ip": ip})
+            return redirect("staff:register_done")
+        if too_many_attempts(f"register:{ip}", limit=REGISTER_ATTEMPT_LIMIT, window_seconds=3600):
+            log_action(None, "registration.rate_limited", detail={"description": f"Too many registration attempts from {ip}.", "ip": ip})
+            return HttpResponse("Too many attempts. Please try again later.", status=429, content_type="text/plain")
     form = RegistrationForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         try:
