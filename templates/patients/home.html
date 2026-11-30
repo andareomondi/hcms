@@ -1,6 +1,18 @@
-{% extends "base.html" %} {% block title %}Patients - HCMS{% endblock %} {% block content %}
-<div class="max-w-2xl mx-auto bg-white rounded-2xl shadow-sm border border-slate-200 p-8 text-center space-y-3">
-    <h1 class="text-2xl font-bold text-slate-900">Patients</h1>
-    <p class="text-sm text-slate-500">The patient module is not designed yet. This page is a placeholder so the navigation works.</p>
+{% extends "base.html" %} {% block title %}Patient registry - HCMS{% endblock %} {% block content %}
+<div class="space-y-6">
+    <div class="flex flex-wrap justify-between items-center gap-3">
+        <h1 class="text-2xl font-bold text-slate-900">Patient Registry Search</h1>
+        <p class="w-full text-sm text-slate-500 -mt-4">Every patient is listed. Type to narrow the list by name, hospital number, ID, phone or date of birth.</p>
+        {% if can_register %}
+        <a href="{% url 'patients:register' %}" class="bg-teal-600 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-teal-700">+ Register Patient</a>
+        {% endif %}
+    </div>
+    <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
+        <input type="text" name="q" value="{{ query }}"
+               placeholder="Search by name, hospital number, ID, phone or date of birth..."
+               hx-get="{% url 'patients:home' %}" hx-target="#search-results" hx-trigger="keyup changed delay:300ms" hx-push-url="true"
+               class="w-full border rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+    </div>
+    <div id="search-results">{% include "patients/_results.html" %}</div>
 </div>
 {% endblock %}

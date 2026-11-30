@@ -1,0 +1,30 @@
+{% extends "base.html" %} {% block title %}Patients management - HCMS{% endblock %} {% block content %}
+<div class="space-y-6">
+    <div class="flex flex-wrap gap-3 justify-between items-end">
+        <div>
+            <h1 class="text-2xl font-bold text-slate-900">Patients management</h1>
+            <p class="text-sm text-slate-500">Every record, including deactivated and voided ones. Corrections add a new version; nothing is deleted.</p>
+        </div>
+        <form method="get" class="flex gap-2"><input name="q" value="{{ q }}" placeholder="Name or hospital number" class="border border-slate-300 rounded-xl px-3 py-2 text-sm"><button class="bg-teal-600 text-white px-4 py-2 rounded-xl text-sm font-bold">Find</button></form>
+    </div>
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <table class="w-full text-left border-collapse">
+            <thead class="bg-slate-100/70 text-slate-600 text-xs uppercase tracking-wider">
+                <tr><th class="p-3.5">Hospital no.</th><th class="p-3.5">Name</th><th class="p-3.5">Date of birth</th><th class="p-3.5">Status</th><th class="p-3.5"></th></tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 text-sm">
+                {% for row in rows %}
+                <tr class="hover:bg-slate-50">
+                    <td class="p-3.5 font-mono text-xs">{{ row.patient.hospital_number }}</td>
+                    <td class="p-3.5 font-semibold">{{ row.profile.first_name }} {{ row.profile.last_name }}</td>
+                    <td class="p-3.5 text-xs">{{ row.profile.date_of_birth|date:"d M Y" }}</td>
+                    <td class="p-3.5 text-xs">{{ row.status|capfirst }}</td>
+                    <td class="p-3.5 text-right"><a href="{% url 'patients:detail' row.patient.pk %}" class="text-xs font-bold text-teal-700 hover:underline">Open</a></td>
+                </tr>
+                {% empty %}<tr><td colspan="5" class="p-8 text-center text-slate-500 italic">No patients.</td></tr>{% endfor %}
+            </tbody>
+        </table>
+    {% include "includes/_pagination.html" with page_obj=rows param="page" keep=keep %}
+    </div>
+</div>
+{% endblock %}

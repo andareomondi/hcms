@@ -1,4 +1,5 @@
 
+from core.pagination import keep_query, paginate
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
@@ -145,9 +146,9 @@ def queue_view(request):
     if status not in dict(RegistrationRequest.STATUS):
         status = "PENDING"
     counts = {code: RegistrationRequest.objects.filter(status=code).count() for code, _ in RegistrationRequest.STATUS}
-    rows = RegistrationRequest.objects.filter(status=status)
+    rows = paginate(request, RegistrationRequest.objects.filter(status=status))
     return render(request, "staff/queue.html", {"rows": rows, "status": status, "counts": counts,
-                                                "statuses": RegistrationRequest.STATUS})
+                                                "statuses": RegistrationRequest.STATUS, "keep": keep_query(request)})
 
 
 @capability_required(Cap.STAFF_APPROVE)
@@ -183,8 +184,8 @@ def review_view(request, pk):
 
 @capability_required(Cap.STAFF_ASSIGN_ROLES)
 def staff_list(request):
-    staff = StaffMember.objects.select_related("user", "primary_department").order_by("employee_id")
-    return render(request, "staff/list.html", {"staff": staff})
+    staff = paginate(request, StaffMember.objects.select_related("user", "primary_department").order_by("employee_id"))
+    return render(request, "staff/list.html", {"staff": staff, "keep": keep_query(request)})
 
 
 @capability_required(Cap.STAFF_ASSIGN_ROLES)
@@ -221,7 +222,8 @@ def staff_detail(request, pk):
             messages.error(request, _message_text(exc))
     return render(request, "staff/detail.html", {
         "member": member,
-        "assignments": member.role_assignments.all(),
+        "assignments": paginate(request, member.role_assignments.all(), "assignments_page"),
+        "keep": keep_query(request),
         "grant_form": grant_form,
         "reason_form": reason_form,
         "can_reactivate": has_capability(request.user, Cap.STAFF_REACTIVATE),

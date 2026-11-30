@@ -180,3 +180,19 @@ def role_catalogue():
 def role_department_kinds(role):
     """Department kinds a role may be placed in."""
     return list(_m().ROLE_DEPARTMENT_KINDS.get(role, []))
+
+
+def patient_settings():
+    """The PATIENTS section as a copy, read fresh so a change in the Settings page applies at once."""
+    return current_section("PATIENTS")
+
+
+def catalogue(name):
+    """A plain catalogue from rules.py (sexes, identifier kinds, statuses, allergy lists)."""
+    return copy.deepcopy(getattr(_m(), name))
+
+
+def page_size():
+    """Rows per page for every table. Capped at 30 whatever the Settings page holds."""
+    return min(int(current_section("PAGINATION")["PAGE_SIZE"]), 30)
+

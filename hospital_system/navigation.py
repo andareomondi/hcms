@@ -18,7 +18,8 @@ GROUPS = [
         "label": "Patients & front desk",
         "items": [
             {"label": "Patient registry", "url": "patients:home", "icon": "👥", "caps": [Cap.PATIENT_VIEW]},
-            {"label": "Register patient", "url": "patients:home", "icon": "➕", "caps": [Cap.PATIENT_REGISTER]},
+            {"label": "Register patient", "url": "patients:register", "icon": "➕", "caps": [Cap.PATIENT_REGISTER]},
+            {"label": "Patient overview", "url": "patients:overview", "icon": "📊", "caps": [Cap.PATIENT_VIEW]},
         ],
     },
     {
@@ -36,6 +37,8 @@ GROUPS = [
         "items": [
             {"label": "Admin dashboard", "url": "dashboards:admin", "icon": "📊", "caps": [Cap.DASHBOARD_ADMIN]},
             {"label": "Staff requests", "url": "staff:queue", "icon": "📝", "caps": [Cap.STAFF_APPROVE]},
+            {"label": "Patients management", "url": "patients:manage", "icon": "🗃️", "caps": [Cap.PATIENT_CORRECT]},
+            {"label": "Approvals & reviews", "url": "patients:approvals", "icon": "✅", "caps": [Cap.DEATH_APPROVE, Cap.PATIENT_CORRECT]},
             {"label": "Staff directory", "url": "staff:list", "icon": "🗂️", "caps": [Cap.STAFF_ASSIGN_ROLES]},
             {"label": "Locations", "url": "clocking:locations", "icon": "🏢", "caps": [Cap.LOCATIONS_MANAGE]},
             {"label": "Settings", "url": "core:settings", "icon": "⚙️", "caps": [Cap.RULES_EDIT]},

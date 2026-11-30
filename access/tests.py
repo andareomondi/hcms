@@ -68,6 +68,10 @@ def _admin_profile_ids():
     return list(get_user_model().objects.filter(is_superuser=True).values_list("id", flat=True))
 
 
+# A page any signed-in user can open, used as the probe after the browser check.
+NO_PROFILE_PAGE = "/staff/no-profile/"
+
+
 @override_settings(BROWSER_AUTHORISATION_ENFORCED=True)
 class BaseAccessTest(TestCase):
     def setUp(self):
@@ -78,7 +82,7 @@ class BaseAccessTest(TestCase):
 
 class BrowserGateTests(BaseAccessTest):
     def test_unknown_browser_gets_bare_403(self):
-        response = Client().get("/patients/")
+        response = Client().get(NO_PROFILE_PAGE)
         self.assertEqual(response.status_code, 403)
         self.assertEqual(response.content, b"")
 
@@ -91,7 +95,7 @@ class BrowserGateTests(BaseAccessTest):
     def test_copied_cookie_without_proof_gets_check_page_not_content(self):
         client = Client()
         _authorise(client, self.staff)
-        response = client.get("/patients/")
+        response = client.get(NO_PROFILE_PAGE)
         self.assertEqual(response.status_code, 403)
         self.assertIn(b"hcms_proof.js", response.content)
         self.assertNotIn(b"Patient", response.content)
@@ -127,7 +131,7 @@ class BrowserGateTests(BaseAccessTest):
         _browser, private = _authorise(client, self.staff)
         _prove(client, private)
         client.force_login(self.staff)
-        self.assertEqual(client.get("/patients/").status_code, 200)
+        self.assertEqual(client.get(NO_PROFILE_PAGE).status_code, 200)
 
 
 class ApprovalTests(BaseAccessTest):
@@ -208,7 +212,7 @@ class LoginOtpTests(BaseAccessTest):
         self._login()
         self._send_code()
         self.assertEqual(len(mail.outbox), 1)
-        response = self.client.post("/access/otp/?next=/patients/", {"code": FIXED_CODE, "next": "/patients/"})
+        response = self.client.post("/access/otp/?next=/patients/", {"code": FIXED_CODE, "next": NO_PROFILE_PAGE})
         self.assertRedirects(response, "/access/backup-codes/show/", fetch_redirect_response=False)
         self.assertTrue(OTPEnrolment.objects.filter(user=self.staff).exists())
         shown = self.client.get("/access/backup-codes/show/")
@@ -219,7 +223,7 @@ class LoginOtpTests(BaseAccessTest):
         self._login()
         self._send_code()
         for _ in range(3):
-            self.client.post("/access/otp/?next=/patients/", {"code": "000000", "next": "/patients/"})
+            self.client.post("/access/otp/?next=/patients/", {"code": "000000", "next": NO_PROFILE_PAGE})
         self.browser.refresh_from_db()
         self.assertEqual(self.browser.status, AuthorisedBrowser.LOCKED)
         self.assertTrue(AuditEvent.objects.filter(action="BROWSER_LOCKED").exists())
@@ -229,14 +233,14 @@ class LoginOtpTests(BaseAccessTest):
     def test_wrong_codes_are_audited(self):
         self._login()
         self._send_code()
-        self.client.post("/access/otp/?next=/patients/", {"code": "000000", "next": "/patients/"})
+        self.client.post("/access/otp/?next=/patients/", {"code": "000000", "next": NO_PROFILE_PAGE})
         self.assertTrue(AuditEvent.objects.filter(action="OTP_FAILED").exists())
 
     def test_backup_code_works_once_and_is_audited(self):
         services.enrol_user(self.staff)
         codes = services.issue_backup_codes(self.staff)
         self._login()
-        response = self.client.post("/access/otp/?next=/patients/", {"code": codes[0], "next": "/patients/"})
+        response = self.client.post("/access/otp/?next=/patients/", {"code": codes[0], "next": NO_PROFILE_PAGE})
         self.assertEqual(response.status_code, 302)
         self.assertTrue(AuditEvent.objects.filter(action="BACKUP_CODE_USED").exists())
         self.assertEqual(BackupCode.objects.filter(used_at__isnull=True).count(), len(codes) - 1)
@@ -244,7 +248,7 @@ class LoginOtpTests(BaseAccessTest):
         self._login()
         self.browser.trusted_until = None
         self.browser.save()
-        again = self.client.post("/access/otp/?next=/patients/", {"code": codes[0], "next": "/patients/"})
+        again = self.client.post("/access/otp/?next=/patients/", {"code": codes[0], "next": NO_PROFILE_PAGE})
         self.assertEqual(again.status_code, 200)  # the same code does not work twice
 
     def test_regenerating_backup_codes_invalidates_old_ones(self):
@@ -258,14 +262,14 @@ class LoginOtpTests(BaseAccessTest):
         self.browser.trusted_until = timezone.now() + timedelta(hours=12)
         self.browser.save()
         self._login()
-        self.assertEqual(self.client.get("/patients/").status_code, 200)
+        self.assertEqual(self.client.get(NO_PROFILE_PAGE).status_code, 200)
 
     def test_new_ip_requires_otp_again_and_is_audited(self):
         self.browser.trusted_until = timezone.now() + timedelta(hours=12)
         self.browser.save()
         self._login()
-        self.assertEqual(self.client.get("/patients/").status_code, 200)
-        response = self.client.get("/patients/", REMOTE_ADDR="203.0.113.9")
+        self.assertEqual(self.client.get(NO_PROFILE_PAGE).status_code, 200)
+        response = self.client.get(NO_PROFILE_PAGE, REMOTE_ADDR="203.0.113.9")
         self.assertEqual(response.status_code, 302)
         self.assertIn("/access/otp/", response["Location"])
         self.assertTrue(AuditEvent.objects.filter(action="IP_CHANGED").exists())

@@ -16,6 +16,7 @@ from core.models import AuditEvent
 from staff.models import Department, RegistrationRequest, RoleAssignment, StaffMember
 
 import rules
+from patients.charts import BUILDERS as PATIENT_BUILDERS
 
 PERSONAL_CHARTS = {"hours_per_day", "sessions_by_status", "stays_per_location"}
 
@@ -154,4 +155,5 @@ BUILDERS = {
     "stays_per_location": stays_per_location,
     "flags_per_location": flags_per_location,
     "audit_by_action": audit_by_action,
+    **PATIENT_BUILDERS,
 }

@@ -28,6 +28,7 @@
                 {% endfor %}
             </tbody>
         </table>
+{% include "includes/_pagination.html" with page_obj=locations param="locations_page" keep=keep %}
     </div>
     <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
         <h2 class="font-bold text-slate-900 mb-3">Recent full-location flags</h2>
@@ -38,6 +39,7 @@
             <li class="text-slate-500 italic">No flags.</li>
             {% endfor %}
         </ul>
+{% include "includes/_pagination.html" with page_obj=flags param="flags_page" keep=keep %}
     </div>
 </div>
 {% endblock %}

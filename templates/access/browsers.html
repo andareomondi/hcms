@@ -12,4 +12,5 @@
 {% if b.status == "ACTIVE" or b.status == "LOCKED" or b.status == "AWAITING_CODE" %}<form method="post" action="{% url 'access:browser_action' b.pk %}">{% csrf_token %}<input type="hidden" name="action" value="revoke"><button type="submit" style="width:auto;min-height:32px;margin:0;padding:0 8px;background:#b91c1c">Revoke</button></form>{% endif %}
 </td></tr>{% empty %}<tr><td colspan="5">No browsers yet.</td></tr>{% endfor %}
 </table>
+{% include "includes/_pagination.html" with page_obj=rows param="page" keep=keep %}
 </div><script src="{% static 'js/hcms_proof.js' %}"></script></body></html>

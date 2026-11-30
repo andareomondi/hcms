@@ -52,6 +52,11 @@ class Cap:
     RULES_VIEW = "rules.view"
     RULES_EDIT = "rules.edit"
     BROWSERS_MANAGE = "browsers.manage"
+    PATIENT_CORRECT = "patient.correct"
+    PATIENT_VOID = "patient.void"
+    ALLERGY_RECORD = "allergy.record"
+    DEATH_REQUEST = "patient.death.request"
+    DEATH_APPROVE = "patient.death.approve"
 
 
 class DeptKind:
@@ -73,6 +78,8 @@ class NotifKind:
     ACCOUNT_APPROVED = "ACCOUNT_APPROVED"
     ACCOUNT_DECLINED = "ACCOUNT_DECLINED"
     SECURITY_ALERT = "SECURITY_ALERT"
+    PATIENT_DEATH_PENDING = "PATIENT_DEATH_PENDING"
+    PATIENT_DUPLICATE_REVIEW = "PATIENT_DUPLICATE_REVIEW"
 
 
 class LocKind:
@@ -111,9 +118,11 @@ ROLES = {
 
 CAPABILITIES = {
     Role.RECEPTION: [Cap.SHIFT_CLOCK, Cap.PATIENT_REGISTER, Cap.PATIENT_VIEW],
-    Role.TRIAGE_NURSE: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.TRIAGE_RECORD],
-    Role.DOCTOR: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.CLINICAL_CONSULT, Cap.CLINICAL_ADMIT],
-    Role.NURSE: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.NURSE_ADMINISTER],
+    Role.TRIAGE_NURSE: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.TRIAGE_RECORD, Cap.ALLERGY_RECORD],
+    Role.DOCTOR: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.CLINICAL_CONSULT, Cap.CLINICAL_ADMIT,
+                  Cap.ALLERGY_RECORD, Cap.DEATH_REQUEST],
+    Role.NURSE: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.NURSE_ADMINISTER, Cap.ALLERGY_RECORD,
+                 Cap.DEATH_REQUEST],
     Role.PHARMACIST: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.PHARMACY_DISPENSE],
     Role.RADIOLOGIST: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.RADIOLOGY_REPORT],
     Role.BILLING: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.BILLING_POST],
@@ -122,7 +131,9 @@ CAPABILITIES = {
                           Cap.LAB_VERIFY, Cap.LAB_AMEND],
     Role.ADMIN: [Cap.STAFF_APPROVE, Cap.STAFF_ASSIGN_ROLES, Cap.STAFF_DEACTIVATE,
                  Cap.STAFF_REACTIVATE, Cap.LOCATIONS_MANAGE, Cap.DASHBOARD_ADMIN,
-                 Cap.AUDIT_VIEW, Cap.RULES_VIEW, Cap.RULES_EDIT, Cap.BROWSERS_MANAGE],
+                 Cap.AUDIT_VIEW, Cap.RULES_VIEW, Cap.RULES_EDIT, Cap.BROWSERS_MANAGE,
+                 Cap.PATIENT_REGISTER, Cap.PATIENT_VIEW, Cap.PATIENT_CORRECT, Cap.PATIENT_VOID,
+                 Cap.DEATH_REQUEST, Cap.DEATH_APPROVE],
 }
 
 # ---------------------------------------------------------------------------
@@ -225,7 +236,48 @@ NOTIFICATION_KINDS = [
     ("BACKUP_FAILED", "Database backup failed"),
     ("ACCOUNT_APPROVED", "Account approved"),
     ("ACCOUNT_DECLINED", "Account declined"),
+    ("SECURITY_ALERT", "Security alert"),
+    ("PATIENT_DEATH_PENDING", "Death record waiting for approval"),
+    ("PATIENT_DUPLICATE_REVIEW", "Possible duplicate patient to review"),
 ]
+
+# ---------------------------------------------------------------------------
+# Patients. ADULT_AGE decides who needs consent to be registered or triaged.
+# DOB_MAX_AGE_YEARS stops impossible dates such as 1800. NAME_MATCH_PERCENT sets how similar
+# a name must be before it is suggested as an existing patient.
+# ---------------------------------------------------------------------------
+
+PATIENTS = {  # SUPERUSER_ONLY
+    "ADULT_AGE": 18,
+    "DOB_MAX_AGE_YEARS": 130,
+    "PHONE_COUNTRY_CODE": "254",
+    "SEARCH_LIMIT": 10,
+    "NAME_MATCH_PERCENT": 40,
+}
+
+# Every table in the system pages with this many rows at most. Legacy standard: 30.
+PAGINATION = {  # SUPERUSER_ONLY
+    "PAGE_SIZE": 30,
+}
+
+PATIENT_SEXES = {"M": "Male", "F": "Female"}
+PATIENT_IDENTIFIER_KINDS = {
+    "NATIONAL_ID": "National ID",
+    "BIRTH_CERTIFICATE": "Birth certificate number",
+    "PASSPORT": "Passport",
+    "OTHER": "Other",
+}
+PATIENT_STATUSES = {
+    "ACTIVE": "Active",
+    "DEACTIVATED": "Deactivated",
+    "VOIDED": "Voided (admin only)",
+}
+CONSENT_RELATIONSHIPS = {"MOTHER": "Mother", "FATHER": "Father", "GUARDIAN": "Guardian", "SPOUSE": "Spouse", "OTHER": "Other"}
+CONSENT_STATUSES = {"GIVEN": "Given", "WITHDRAWN": "Withdrawn"}
+ALLERGY_CATEGORIES = {"DRUG": "Drug", "FOOD": "Food", "ENVIRONMENT": "Environment", "OTHER": "Other"}
+ALLERGY_SEVERITIES = {"MILD": "Mild", "MODERATE": "Moderate", "SEVERE": "Severe"}
+ALLERGY_STATUSES = {"ACTIVE": "Active", "RESOLVED": "Resolved", "RULED_OUT": "Ruled out"}
+CHANGE_STATUSES = {"PENDING": "Waiting", "APPROVED": "Approved", "REJECTED": "Rejected"}
 
 # ---------------------------------------------------------------------------
 # Passwords. Applied by the password validators in hospital_system/settings.py.
@@ -258,6 +310,16 @@ SCHEDULE = {  # SUPERUSER_ONLY
 # ---------------------------------------------------------------------------
 
 EDITABLE = {
+    "PATIENTS": {"editable_by": "superuser", "label": "Patients", "fields": {
+        "ADULT_AGE": {"label": "Adult from age (years)", "type": "int", "min": 16, "max": 25},
+        "DOB_MAX_AGE_YEARS": {"label": "Oldest accepted date of birth (years ago)", "type": "int", "min": 60, "max": 150},
+        "PHONE_COUNTRY_CODE": {"label": "Default phone country code (digits only)", "type": "str", "max_length": 4},
+        "SEARCH_LIMIT": {"label": "Matches shown at once", "type": "int", "min": 3, "max": 50},
+        "NAME_MATCH_PERCENT": {"label": "Name similarity needed to suggest a match (%)", "type": "int", "min": 10, "max": 90},
+    }},
+    "PAGINATION": {"editable_by": "superuser", "label": "Tables", "fields": {
+        "PAGE_SIZE": {"label": "Rows per page (never more than 30)", "type": "int", "min": 5, "max": 30},
+    }},
     "SHIFT": {"editable_by": "admin", "label": "Shifts and clocking", "fields": {
         "max_hours": {"label": "Maximum shift length (hours)", "type": "int", "min": 1, "max": 24},
         "min_rest_hours": {"label": "Minimum rest, clock-out to clock-in (hours)", "type": "int", "min": 0, "max": 24},
@@ -285,7 +347,7 @@ EDITABLE = {
 }
 
 # Sections that only a superuser may change. Shown with a badge on the read-only rules page.
-SUPERUSER_ONLY_SECTIONS = ["REGISTRATION", "EMAIL", "ADMIN_CREATION", "PASSWORD", "SCHEDULE"]
+SUPERUSER_ONLY_SECTIONS = ["REGISTRATION", "EMAIL", "ADMIN_CREATION", "PASSWORD", "SCHEDULE", "PATIENTS", "PAGINATION"]
 
 # ---------------------------------------------------------------------------
 # Charts. Every feature that has a model declares at least one chart here.
@@ -306,4 +368,15 @@ CHART_DECLARATIONS = {
     "clocking.LocationStay":      ["stays_per_location"],
     "clocking.CapacityFlag":      ["flags_per_location"],
     "core.AuditEvent":            ["audit_by_action"],
+    "patients.Patient":               ["patients_registered_per_day", "patients_by_sex", "patients_by_age_band", "patients_adult_minor", "patients_identifier_coverage", "patients_contact_coverage", "patients_by_status", "consents_by_status", "duplicates_by_status", "death_requests_by_status", "deaths_per_month", "allergies_by_severity", "allergies_by_status"],
+    "patients.PatientProfile":        ["patients_by_sex", "patients_by_age_band"],
+    "patients.PatientIdentifier":     ["patients_identifier_coverage"],
+    "patients.PatientContact":        ["patients_contact_coverage"],
+    "patients.PatientStatusChange":   ["patients_by_status"],
+    "patients.PatientConsent":        ["consents_by_status"],
+    "patients.PatientChangeRequest":  ["death_requests_by_status"],
+    "patients.PatientDeath":          ["deaths_per_month"],
+    "patients.PossibleDuplicate":     ["duplicates_by_status"],
+    "patients.PatientAllergy":        ["allergies_by_severity"],
+    "patients.PatientAllergyStatus":  ["allergies_by_status"],
 }

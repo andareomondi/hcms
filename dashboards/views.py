@@ -21,6 +21,10 @@ ADMIN_LAYOUT = [
                   "registrations_by_status", "roles_over_time"]),
     ("Coverage", ["coverage_by_site", "coverage_by_level", "coverage_by_location", "flags_per_location"]),
     ("Shifts", ["hours_per_day", "sessions_by_status", "stays_per_location"]),
+    ("Patients", ["patients_registered_per_day", "patients_by_sex", "patients_by_age_band", "patients_adult_minor",
+                  "patients_identifier_coverage", "patients_contact_coverage", "patients_by_status",
+                  "consents_by_status", "duplicates_by_status", "death_requests_by_status", "deaths_per_month",
+                  "allergies_by_severity", "allergies_by_status"]),
     ("Audit", ["audit_by_action"]),
 ]
 PERSONAL_LAYOUT = [

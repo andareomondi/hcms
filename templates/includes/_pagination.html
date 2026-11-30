@@ -1,0 +1,22 @@
+{% comment %}
+Pagination control, the same markup as the legacy registry. Pass page_obj, param (the page parameter
+name for this table) and keep (filters from core.pagination.keep_query).
+{% endcomment %}
+{% if page_obj.has_other_pages %}
+<div class="flex flex-col sm:flex-row items-center justify-between px-4 py-3 bg-slate-50 border-t border-slate-200 gap-3 text-xs text-slate-600">
+    <div>Showing <span class="font-bold text-slate-900">{{ page_obj.start_index }}</span> to <span class="font-bold text-slate-900">{{ page_obj.end_index }}</span> of <span class="font-bold text-slate-900">{{ page_obj.paginator.count }}</span></div>
+    <div class="inline-flex items-center gap-1.5">
+        {% if page_obj.has_previous %}
+            <a href="?{% if keep %}{{ keep }}&amp;{% endif %}{{ param }}={{ page_obj.previous_page_number }}" class="px-3 py-1.5 bg-white border border-slate-200 rounded-xl font-semibold text-slate-700 hover:bg-slate-100 transition shadow-sm">Previous</a>
+        {% else %}
+            <span class="px-3 py-1.5 bg-slate-100 border border-slate-200 rounded-xl font-semibold text-slate-400 cursor-not-allowed">Previous</span>
+        {% endif %}
+        <span class="px-3 py-1.5 font-bold text-slate-700">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+        {% if page_obj.has_next %}
+            <a href="?{% if keep %}{{ keep }}&amp;{% endif %}{{ param }}={{ page_obj.next_page_number }}" class="px-3 py-1.5 bg-white border border-slate-200 rounded-xl font-semibold text-slate-700 hover:bg-slate-100 transition shadow-sm">Next</a>
+        {% else %}
+            <span class="px-3 py-1.5 bg-slate-100 border border-slate-200 rounded-xl font-semibold text-slate-400 cursor-not-allowed">Next</span>
+        {% endif %}
+    </div>
+</div>
+{% endif %}

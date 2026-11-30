@@ -1,0 +1,298 @@
+{% extends "base.html" %} {% block title %}{{ profile.first_name }} {{ profile.last_name }} - Patient Profile{% endblock %}
+{% block content %}
+{% comment %}Layout follows the legacy patient file: header, allergy banner, metric cards, tabs, section tables.{% endcomment %}
+<div class="space-y-6" x-data="{ activeTab: 'overview' }">
+    <!-- Header -->
+    <div class="bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-5">
+        <div class="flex items-center space-x-4 min-w-0">
+            <div class="w-16 h-16 rounded-2xl bg-teal-50 text-teal-700 font-extrabold text-2xl flex items-center justify-center border border-teal-100 shadow-inner shrink-0">
+                {{ profile.first_name|slice:":1" }}{{ profile.last_name|slice:":1" }}
+            </div>
+            <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                    <h1 class="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight truncate">{{ profile.last_name }}, {{ profile.first_name }}</h1>
+                    <span class="bg-slate-100 text-slate-700 text-xs px-2.5 py-1 rounded-full font-bold font-mono">{{ patient.hospital_number }}</span>
+                    {% if status == "ACTIVE" %}<span class="bg-emerald-50 text-emerald-800 text-xs px-2.5 py-1 rounded-full font-bold border border-emerald-200">Active</span>
+                    {% elif status == "DEACTIVATED" %}<span class="bg-amber-50 text-amber-800 text-xs px-2.5 py-1 rounded-full font-bold border border-amber-200">Deactivated</span>
+                    {% else %}<span class="bg-red-50 text-red-800 text-xs px-2.5 py-1 rounded-full font-bold border border-red-200">Voided</span>{% endif %}
+                </div>
+                <p class="text-xs sm:text-sm text-slate-500 mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span>Gender: <strong class="text-slate-700">{{ profile.get_sex_display }}</strong></span>
+                    <span class="hidden sm:inline">•</span>
+                    <span>DOB: <strong class="text-slate-700">{{ profile.date_of_birth|date:"d M Y" }}</strong></span>
+                    <span class="hidden sm:inline">•</span>
+                    <span>Age: <strong class="text-slate-700">{{ age }}</strong></span>
+                    {% if minor %}<span class="hidden sm:inline">•</span><span class="font-bold text-amber-700">Minor</span>{% endif %}
+                </p>
+            </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto pt-2 lg:pt-0 border-t lg:border-t-0 border-slate-100">
+            <a href="{% url 'patients:home' %}" class="bg-slate-100 text-slate-700 px-3.5 py-2 rounded-xl text-xs font-bold hover:bg-slate-200 transition">← Patients</a>
+            {% if caps.correct %}
+            <a href="{% url 'patients:manage' %}" class="bg-white border border-slate-300 text-slate-700 px-3 py-2 rounded-xl text-xs font-bold hover:bg-slate-50 transition">Management</a>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Allergy banner -->
+    {% if active_allergies %}
+    <div class="bg-red-600 text-white rounded-2xl px-4 py-3 flex flex-wrap items-center gap-2">
+        <span class="font-extrabold uppercase text-xs tracking-wider">⚠ Allergies</span>
+        {% for a in active_allergies %}
+        <span class="bg-white text-red-700 text-xs font-bold px-2.5 py-1 rounded-full">{{ a.substance }} · {{ a.get_severity_display }}</span>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="bg-slate-100 text-slate-600 rounded-2xl px-4 py-2 text-xs">No active allergies recorded. This does not mean there are none.</div>
+    {% endif %}
+
+    <!-- Metric cards -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex flex-col justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Hospital number</span>
+            <h3 class="mt-3 text-lg font-extrabold text-slate-900 font-mono">{{ patient.hospital_number }}</h3>
+            <p class="text-xs text-slate-400 mt-2">Date of birth at issue is kept in the number.</p>
+        </div>
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex flex-col justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Consent</span>
+            {% if not minor %}
+            <h3 class="mt-3 text-lg font-extrabold text-slate-600">Not required</h3>
+            <p class="text-xs text-slate-400 mt-2">Patient is an adult.</p>
+            {% elif consent_current %}
+            <h3 class="mt-3 text-lg font-extrabold text-emerald-600">Current</h3>
+            <p class="text-xs text-slate-400 mt-2">Consent on record.</p>
+            {% else %}
+            <h3 class="mt-3 text-lg font-extrabold text-red-600">Missing</h3>
+            <p class="text-xs text-slate-400 mt-2">Required before triage.</p>
+            {% endif %}
+        </div>
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex flex-col justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Active allergies</span>
+            <h3 class="mt-3 text-lg font-extrabold {% if active_allergies %}text-red-600{% else %}text-slate-600{% endif %}">{{ active_allergies|length }}</h3>
+            <p class="text-xs text-slate-400 mt-2">Recorded by clinical staff.</p>
+        </div>
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex flex-col justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Death record</span>
+            {% if death %}
+            <h3 class="mt-3 text-lg font-extrabold text-slate-900">{{ death.deceased_on|date:"d M Y" }}</h3>
+            <p class="text-xs text-slate-400 mt-2">Approved by a second person.</p>
+            {% elif pending_death %}
+            <h3 class="mt-3 text-lg font-extrabold text-amber-600">Waiting</h3>
+            <p class="text-xs text-slate-400 mt-2">Needs a second approver.</p>
+            {% else %}
+            <h3 class="mt-3 text-lg font-extrabold text-slate-600">None</h3>
+            <p class="text-xs text-slate-400 mt-2">No death recorded.</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Tabs -->
+    <div class="flex border-b border-slate-200 space-x-6 overflow-x-auto">
+        <button @click="activeTab = 'overview'" :class="activeTab === 'overview' ? 'border-teal-600 text-teal-600' : 'border-transparent text-slate-500 hover:text-slate-700'" class="pb-3 border-b-2 font-bold text-sm transition whitespace-nowrap">📋 Identifiers &amp; contact</button>
+        <button @click="activeTab = 'allergies'" :class="activeTab === 'allergies' ? 'border-teal-600 text-teal-600' : 'border-transparent text-slate-500 hover:text-slate-700'" class="pb-3 border-b-2 font-bold text-sm transition whitespace-nowrap">⚠ Allergies</button>
+        <button @click="activeTab = 'consent'" :class="activeTab === 'consent' ? 'border-teal-600 text-teal-600' : 'border-transparent text-slate-500 hover:text-slate-700'" class="pb-3 border-b-2 font-bold text-sm transition whitespace-nowrap">✍ Consent</button>
+        <button @click="activeTab = 'changes'" :class="activeTab === 'changes' ? 'border-teal-600 text-teal-600' : 'border-transparent text-slate-500 hover:text-slate-700'" class="pb-3 border-b-2 font-bold text-sm transition whitespace-nowrap">🛠 Corrections &amp; status</button>
+        <button @click="activeTab = 'history'" :class="activeTab === 'history' ? 'border-teal-600 text-teal-600' : 'border-transparent text-slate-500 hover:text-slate-700'" class="pb-3 border-b-2 font-bold text-sm transition whitespace-nowrap">🕘 History</button>
+    </div>
+
+    <!-- TAB: identifiers and contact -->
+    <div x-show="activeTab === 'overview'" class="space-y-6">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="p-4 bg-slate-50/50 border-b border-slate-200"><h3 class="font-bold text-slate-800 text-xs uppercase tracking-wider">Identifiers</h3></div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse min-w-[500px]">
+                    <thead class="bg-slate-100/70 text-slate-600 text-xs uppercase tracking-wider border-b border-slate-200"><tr><th class="p-3.5">Type</th><th class="p-3.5">Value</th><th class="p-3.5">Recorded</th></tr></thead>
+                    <tbody class="divide-y divide-slate-100 text-sm">
+                        {% for i in identifiers %}
+                        <tr class="hover:bg-slate-50"><td class="p-3.5 font-semibold">{{ i.get_kind_display }}</td><td class="p-3.5 font-mono text-xs">{{ i.value }}</td><td class="p-3.5 text-xs text-slate-500">{{ i.changed_at|date:"d M Y H:i" }}</td></tr>
+                        {% empty %}<tr><td colspan="3" class="p-8 text-center text-slate-500 italic">No identifier on record.</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% include "includes/_pagination.html" with page_obj=identifiers param="identifiers_page" keep=keep %}
+        </div>
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="p-4 bg-slate-50/50 border-b border-slate-200"><h3 class="font-bold text-slate-800 text-xs uppercase tracking-wider">Contact</h3></div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse min-w-[500px]">
+                    <thead class="bg-slate-100/70 text-slate-600 text-xs uppercase tracking-wider border-b border-slate-200"><tr><th class="p-3.5">Phone</th><th class="p-3.5">Recorded</th></tr></thead>
+                    <tbody class="divide-y divide-slate-100 text-sm">
+                        {% for c in contacts %}
+                        <tr class="hover:bg-slate-50"><td class="p-3.5 font-mono text-xs">{{ c.value }}</td><td class="p-3.5 text-xs text-slate-500">{{ c.changed_at|date:"d M Y H:i" }}</td></tr>
+                        {% empty %}<tr><td colspan="2" class="p-8 text-center text-slate-500 italic">No phone on record.</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% include "includes/_pagination.html" with page_obj=contacts param="contacts_page" keep=keep %}
+        </div>
+    </div>
+
+    <!-- TAB: allergies -->
+    <div x-show="activeTab === 'allergies'" x-cloak class="space-y-6">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="p-4 bg-slate-50/50 border-b border-slate-200"><h3 class="font-bold text-slate-800 text-xs uppercase tracking-wider">Allergies</h3></div>
+            <p class="px-4 pt-3 text-xs text-slate-500">Recorded by clinical staff only. Each change adds a new line; nothing is overwritten.</p>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse min-w-[760px]">
+                    <thead class="bg-slate-100/70 text-slate-600 text-xs uppercase tracking-wider border-b border-slate-200"><tr><th class="p-3.5">Substance</th><th class="p-3.5">Category</th><th class="p-3.5">Severity</th><th class="p-3.5">Reaction</th><th class="p-3.5">Status</th><th class="p-3.5 text-right">Change status</th></tr></thead>
+                    <tbody class="divide-y divide-slate-100 text-sm">
+                        {% for a, st in allergies %}
+                        <tr class="hover:bg-slate-50 align-top">
+                            <td class="p-3.5 font-semibold">{{ a.substance }}</td>
+                            <td class="p-3.5 text-xs">{{ a.get_category_display }}</td>
+                            <td class="p-3.5 text-xs">{{ a.get_severity_display }}</td>
+                            <td class="p-3.5 text-xs text-slate-600">{{ a.reaction|default:"—" }}</td>
+                            <td class="p-3.5 text-xs font-bold">{{ st|capfirst }}</td>
+                            <td class="p-3.5 text-right">
+                                {% if caps.allergy %}
+                                <form method="post" action="{% url 'patients:detail_action' patient.pk %}" class="flex flex-wrap gap-2 justify-end">{% csrf_token %}
+                                    <input type="hidden" name="action" value="allergy_status"><input type="hidden" name="allergy_id" value="{{ a.pk }}">
+                                    <select name="status" class="border border-slate-300 rounded-lg px-2 py-1 text-xs">{% for k, v in allergy_statuses %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+                                    <input name="reason" required placeholder="Reason" class="border border-slate-300 rounded-lg px-2 py-1 text-xs">
+                                    <button class="text-xs font-bold text-teal-700 hover:underline">Save</button>
+                                </form>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}<tr><td colspan="6" class="p-8 text-center text-slate-500 italic">No allergies recorded.</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% include "includes/_pagination.html" with page_obj=allergies param="allergies_page" keep=keep %}
+        </div>
+        {% if caps.allergy %}
+        <form method="post" action="{% url 'patients:detail_action' patient.pk %}" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 grid grid-cols-1 sm:grid-cols-5 gap-3">{% csrf_token %}
+            <input type="hidden" name="action" value="add_allergy">
+            <h3 class="sm:col-span-5 font-bold text-slate-800 text-xs uppercase tracking-wider">Record an allergy</h3>
+            <input name="substance" required placeholder="Substance" class="border border-slate-300 rounded-xl px-3 py-2 text-sm sm:col-span-2">
+            <select name="category" class="border border-slate-300 rounded-xl px-3 py-2 text-sm">{% for k, v in allergy_categories %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+            <select name="severity" class="border border-slate-300 rounded-xl px-3 py-2 text-sm">{% for k, v in allergy_severities %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+            <input name="reaction" placeholder="Reaction" class="border border-slate-300 rounded-xl px-3 py-2 text-sm">
+            <button class="sm:col-span-5 bg-teal-600 text-white rounded-xl py-2.5 text-sm font-bold hover:bg-teal-700">Add allergy</button>
+        </form>
+        {% endif %}
+    </div>
+
+    <!-- TAB: consent -->
+    <div x-show="activeTab === 'consent'" x-cloak class="space-y-6">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="p-4 bg-slate-50/50 border-b border-slate-200"><h3 class="font-bold text-slate-800 text-xs uppercase tracking-wider">Consent history</h3></div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse min-w-[700px]">
+                    <thead class="bg-slate-100/70 text-slate-600 text-xs uppercase tracking-wider border-b border-slate-200"><tr><th class="p-3.5">Recorded</th><th class="p-3.5">Status</th><th class="p-3.5">Given by</th><th class="p-3.5">Relationship</th><th class="p-3.5">Reason</th></tr></thead>
+                    <tbody class="divide-y divide-slate-100 text-sm">
+                        {% for c in consents %}
+                        <tr class="hover:bg-slate-50"><td class="p-3.5 text-xs">{{ c.recorded_at|date:"d M Y H:i" }}</td><td class="p-3.5 text-xs font-bold">{{ c.get_status_display }}</td><td class="p-3.5 text-xs">{{ c.given_by_name|default:"—" }}</td><td class="p-3.5 text-xs">{{ c.relationship|default:"—" }}</td><td class="p-3.5 text-xs text-slate-600">{{ c.reason|default:"—" }}</td></tr>
+                        {% empty %}<tr><td colspan="5" class="p-8 text-center text-slate-500 italic">No consent recorded.</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% include "includes/_pagination.html" with page_obj=consents param="consents_page" keep=keep %}
+        </div>
+        {% if caps.register and minor and not consent_current %}
+        <form method="post" action="{% url 'patients:detail_action' patient.pk %}" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 grid grid-cols-1 sm:grid-cols-3 gap-3">{% csrf_token %}
+            <input type="hidden" name="action" value="record_consent">
+            <h3 class="sm:col-span-3 font-bold text-slate-800 text-xs uppercase tracking-wider">Record consent</h3>
+            <input name="given_by_name" required placeholder="Name of person giving consent" class="border border-slate-300 rounded-xl px-3 py-2 text-sm">
+            <select name="relationship" required class="border border-slate-300 rounded-xl px-3 py-2 text-sm">{% for k, v in relationships %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+            <input name="identification" required placeholder="Their identification" class="border border-slate-300 rounded-xl px-3 py-2 text-sm">
+            <button class="sm:col-span-3 bg-teal-600 text-white rounded-xl py-2.5 text-sm font-bold hover:bg-teal-700">Record consent</button>
+        </form>
+        {% elif caps.register and minor and consent_current %}
+        <form method="post" action="{% url 'patients:detail_action' patient.pk %}" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex flex-wrap gap-3 items-end">{% csrf_token %}
+            <input type="hidden" name="action" value="withdraw_consent">
+            <input name="reason" required placeholder="Reason to withdraw consent" class="flex-1 min-w-[200px] border border-slate-300 rounded-xl px-3 py-2 text-sm">
+            <button class="bg-red-600 text-white rounded-xl px-4 py-2.5 text-sm font-bold hover:bg-red-700">Withdraw consent</button>
+        </form>
+        {% endif %}
+    </div>
+
+    <!-- TAB: corrections and status -->
+    <div x-show="activeTab === 'changes'" x-cloak class="space-y-6">
+        {% if caps.correct %}
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <form method="post" action="{% url 'patients:detail_action' patient.pk %}" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 grid grid-cols-2 gap-3">{% csrf_token %}
+                <input type="hidden" name="action" value="correct_profile">
+                <h3 class="col-span-2 font-bold text-slate-800 text-xs uppercase tracking-wider">Correct name, sex or date of birth</h3>
+                <input name="first_name" value="{{ profile.first_name }}" required class="border border-slate-300 rounded-xl px-3 py-2 text-sm">
+                <input name="last_name" value="{{ profile.last_name }}" required class="border border-slate-300 rounded-xl px-3 py-2 text-sm">
+                <select name="sex" class="border border-slate-300 rounded-xl px-3 py-2 text-sm">{% for k, v in sexes %}<option value="{{ k }}" {% if k == profile.sex %}selected{% endif %}>{{ v }}</option>{% endfor %}</select>
+                <input name="date_of_birth" type="date" value="{{ profile.date_of_birth|date:'Y-m-d' }}" required class="border border-slate-300 rounded-xl px-3 py-2 text-sm">
+                <input name="reason" required placeholder="Reason for correction" class="col-span-2 border border-slate-300 rounded-xl px-3 py-2 text-sm">
+                <button class="col-span-2 bg-teal-600 text-white rounded-xl py-2.5 text-sm font-bold hover:bg-teal-700">Save correction</button>
+            </form>
+            <div class="space-y-6">
+                <form method="post" action="{% url 'patients:detail_action' patient.pk %}" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 grid grid-cols-2 gap-3">{% csrf_token %}
+                    <input type="hidden" name="action" value="correct_phone">
+                    <h3 class="col-span-2 font-bold text-slate-800 text-xs uppercase tracking-wider">Change phone</h3>
+                    <input name="value" required placeholder="New phone" class="border border-slate-300 rounded-xl px-3 py-2 text-sm">
+                    <input name="reason" required placeholder="Reason" class="border border-slate-300 rounded-xl px-3 py-2 text-sm">
+                    <button class="col-span-2 bg-slate-100 text-slate-800 rounded-xl py-2.5 text-sm font-bold hover:bg-slate-200">Change phone</button>
+                </form>
+                <form method="post" action="{% url 'patients:detail_action' patient.pk %}" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 grid grid-cols-2 gap-3">{% csrf_token %}
+                    <input type="hidden" name="action" value="correct_identifier">
+                    <h3 class="col-span-2 font-bold text-slate-800 text-xs uppercase tracking-wider">Change identifier</h3>
+                    <select name="kind" class="border border-slate-300 rounded-xl px-3 py-2 text-sm">{% for k, v in identifier_kinds %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+                    <input name="value" required placeholder="Identifier" class="border border-slate-300 rounded-xl px-3 py-2 text-sm">
+                    <input name="reason" required placeholder="Reason" class="col-span-2 border border-slate-300 rounded-xl px-3 py-2 text-sm">
+                    <button class="col-span-2 bg-slate-100 text-slate-800 rounded-xl py-2.5 text-sm font-bold hover:bg-slate-200">Change identifier</button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+        {% if caps.void or caps.correct %}
+        <form method="post" action="{% url 'patients:detail_action' patient.pk %}" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 grid grid-cols-1 sm:grid-cols-3 gap-3">{% csrf_token %}
+            <input type="hidden" name="action" value="set_status">
+            <h3 class="sm:col-span-3 font-bold text-slate-800 text-xs uppercase tracking-wider">Record status</h3>
+            <select name="status" class="border border-slate-300 rounded-xl px-3 py-2 text-sm">{% for k, v in status_options %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+            <input name="reason" required placeholder="Reason" class="sm:col-span-2 border border-slate-300 rounded-xl px-3 py-2 text-sm">
+            <button class="sm:col-span-3 bg-slate-900 text-white rounded-xl py-2.5 text-sm font-bold hover:bg-slate-800">Set status</button>
+            <p class="sm:col-span-3 text-xs text-slate-500">Deactivate and reactivate are kept in the history. Voiding needs a reason and is visible to admin only.</p>
+        </form>
+        {% endif %}
+        {% if caps.death_request and not death and not pending_death %}
+        <form method="post" action="{% url 'patients:detail_action' patient.pk %}" class="bg-white rounded-2xl shadow-sm border border-red-200 p-5 grid grid-cols-1 sm:grid-cols-3 gap-3">{% csrf_token %}
+            <input type="hidden" name="action" value="request_death">
+            <h3 class="sm:col-span-3 font-bold text-red-800 text-xs uppercase tracking-wider">Record a death</h3>
+            <input name="deceased_on" type="date" required class="border border-slate-300 rounded-xl px-3 py-2 text-sm">
+            <input name="place" placeholder="Place" class="border border-slate-300 rounded-xl px-3 py-2 text-sm">
+            <input name="cause" placeholder="Cause (optional)" class="border border-slate-300 rounded-xl px-3 py-2 text-sm">
+            <button class="sm:col-span-3 bg-red-600 text-white rounded-xl py-2.5 text-sm font-bold hover:bg-red-700">Request approval</button>
+            <p class="sm:col-span-3 text-xs text-slate-500">A second person (admin or superuser) must approve before it applies.</p>
+        </form>
+        {% endif %}
+    </div>
+
+    <!-- TAB: history -->
+    <div x-show="activeTab === 'history'" x-cloak class="space-y-6">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="p-4 bg-slate-50/50 border-b border-slate-200"><h3 class="font-bold text-slate-800 text-xs uppercase tracking-wider">Details history</h3></div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse min-w-[700px]">
+                    <thead class="bg-slate-100/70 text-slate-600 text-xs uppercase tracking-wider border-b border-slate-200"><tr><th class="p-3.5">Changed</th><th class="p-3.5">Name</th><th class="p-3.5">DOB</th><th class="p-3.5">Reason</th><th class="p-3.5">Version</th></tr></thead>
+                    <tbody class="divide-y divide-slate-100 text-sm">
+                        {% for v in versions %}
+                        <tr class="hover:bg-slate-50"><td class="p-3.5 text-xs">{{ v.changed_at|date:"d M Y H:i" }}</td><td class="p-3.5">{{ v.first_name }} {{ v.last_name }}</td><td class="p-3.5 text-xs">{{ v.date_of_birth|date:"d M Y" }}</td><td class="p-3.5 text-xs text-slate-600">{{ v.reason }}</td><td class="p-3.5 text-xs">{% if v.superseded_at %}<span class="text-slate-400">Replaced</span>{% else %}<span class="font-bold text-emerald-700">Current</span>{% endif %}</td></tr>
+                        {% empty %}<tr><td colspan="5" class="p-8 text-center text-slate-500 italic">No history.</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% include "includes/_pagination.html" with page_obj=versions param="versions_page" keep=keep %}
+        </div>
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="p-4 bg-slate-50/50 border-b border-slate-200"><h3 class="font-bold text-slate-800 text-xs uppercase tracking-wider">Status history</h3></div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse min-w-[600px]">
+                    <thead class="bg-slate-100/70 text-slate-600 text-xs uppercase tracking-wider border-b border-slate-200"><tr><th class="p-3.5">Changed</th><th class="p-3.5">Status</th><th class="p-3.5">Reason</th></tr></thead>
+                    <tbody class="divide-y divide-slate-100 text-sm">
+                        {% for s in status_changes %}
+                        <tr class="hover:bg-slate-50"><td class="p-3.5 text-xs">{{ s.changed_at|date:"d M Y H:i" }}</td><td class="p-3.5 font-semibold">{{ s.get_status_display }}</td><td class="p-3.5 text-xs text-slate-600">{{ s.reason }}</td></tr>
+                        {% empty %}<tr><td colspan="3" class="p-8 text-center text-slate-500 italic">No status changes.</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% include "includes/_pagination.html" with page_obj=status_changes param="status_page" keep=keep %}
+        </div>
+    </div>
+</div>
+{% endblock %}

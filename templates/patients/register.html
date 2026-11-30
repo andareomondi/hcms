@@ -1,0 +1,129 @@
+{% extends "base.html" %} {% block title %}Register patient - HCMS{% endblock %} {% block content %}
+<div class="space-y-6 max-w-3xl">
+    <div>
+        <a href="{% url 'patients:home' %}" class="text-xs font-semibold text-teal-700 hover:underline">← Back to registry</a>
+        <h1 class="text-2xl font-bold text-slate-900 mt-2">Register patient</h1>
+        <p class="text-sm text-slate-500">Fill in the fields in order. Each one opens when the one before it is done. The system checks the registry as you type.</p>
+    </div>
+    {% if form.non_field_errors %}<div class="bg-red-50 text-red-800 border border-red-200 p-3 rounded-xl text-sm">{{ form.non_field_errors }}</div>{% endif %}
+    <form method="post" id="register-form" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-5">
+        {% csrf_token %}
+        <div data-step="first_name" class="space-y-1.5">
+            <label class="block text-xs font-semibold uppercase tracking-wide text-slate-600" for="{{ form.first_name.id_for_label }}">First name *</label>
+            {{ form.first_name }}
+        </div>
+        <div data-step="last_name" data-needs="first_name" class="space-y-1.5 hidden">
+            <label class="block text-xs font-semibold uppercase tracking-wide text-slate-600" for="{{ form.last_name.id_for_label }}">Last name *</label>
+            {{ form.last_name }}
+        </div>
+        <div data-step="date_of_birth" data-needs="last_name" class="space-y-1.5 hidden">
+            <label class="block text-xs font-semibold uppercase tracking-wide text-slate-600" for="{{ form.date_of_birth.id_for_label }}">Date of birth *</label>
+            {{ form.date_of_birth }}
+            <p class="text-xs text-slate-500">Accepted range: not in the future and not more than 130 years ago.</p>
+        </div>
+        <div data-step="sex" data-needs="date_of_birth" class="space-y-1.5 hidden">
+            <label class="block text-xs font-semibold uppercase tracking-wide text-slate-600" for="{{ form.sex.id_for_label }}">Sex *</label>
+            {{ form.sex }}
+        </div>
+        <div data-step="national_id" data-needs="sex" class="space-y-1.5 hidden">
+            <label class="block text-xs font-semibold uppercase tracking-wide text-slate-600" for="{{ form.national_id.id_for_label }}">National ID</label>
+            {{ form.national_id }}
+            <div class="flex gap-3 text-xs"><label class="flex items-center gap-1.5">Birth certificate {{ form.birth_certificate }}</label><label class="flex items-center gap-1.5">Passport {{ form.passport }}</label></div>
+        </div>
+        <div data-step="phone" data-needs="sex" class="space-y-1.5 hidden">
+            <label class="block text-xs font-semibold uppercase tracking-wide text-slate-600" for="{{ form.phone.id_for_label }}">Phone number</label>
+            {{ form.phone }}
+        </div>
+
+        <div id="matches" class="{% if not candidates %}hidden{% endif %} rounded-xl border border-amber-300 bg-amber-50 p-4 space-y-3">
+            <p class="font-bold text-amber-900">Possible existing record</p>
+            <ul id="match-list" class="space-y-2 text-sm">
+                {% for c in candidates %}
+                <li class="flex flex-wrap justify-between gap-2"><span><strong>{{ c.hospital_number }}</strong> {{ c.first_name }} {{ c.last_name }} · {{ c.date_of_birth }} · matched: {{ c.matched|join:", " }}{% if c.exact %} <span class="font-bold text-red-700">(exact)</span>{% endif %}</span></li>
+                {% endfor %}
+            </ul>
+            <div class="space-y-2">
+                <label class="flex items-center gap-2 text-sm font-semibold">{{ form.override }} This is not them</label>
+                <div>{{ form.override_reason }}</div>
+            </div>
+        </div>
+
+        <fieldset class="rounded-xl border border-slate-200 p-4 space-y-3" id="consent-block">
+            <legend class="px-1 text-xs font-semibold uppercase tracking-wide text-slate-600">Consent (required if the patient is under 18)</legend>
+            {{ form.consent_name }}
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">{{ form.consent_relationship }}{{ form.consent_identification }}</div>
+        </fieldset>
+        <div class="flex gap-3 pt-2">
+            <a href="{% url 'patients:home' %}" class="flex-1 text-center bg-slate-100 text-slate-700 py-2.5 rounded-xl text-sm font-semibold hover:bg-slate-200">Cancel</a>
+            <button type="submit" class="flex-1 bg-teal-600 text-white py-2.5 rounded-xl text-sm font-semibold hover:bg-teal-700">Save patient</button>
+        </div>
+    </form>
+</div>
+<script>
+(function () {
+    var form = document.getElementById("register-form");
+    var box = document.getElementById("matches");
+    var list = document.getElementById("match-list");
+    var steps = Array.prototype.slice.call(document.querySelectorAll("[data-step]"));
+    var url = "{% url 'patients:match' %}";
+    var timer = null;
+
+    function val(name) { var el = form.elements[name]; return el ? el.value.trim() : ""; }
+
+    function gate() {
+        steps.forEach(function (step) {
+            var needs = step.getAttribute("data-needs");
+            var open = !needs || val(needs) !== "";
+            step.classList.toggle("hidden", !open);
+        });
+    }
+
+    function esc(text) { var d = document.createElement("div"); d.textContent = text; return d.innerHTML; }
+
+    function autofill(c) {
+        ["first_name", "last_name", "sex", "date_of_birth"].forEach(function (name) {
+            var el = form.elements[name];
+            if (el && !el.value) { el.value = name === "date_of_birth" ? c.date_of_birth : name === "sex" ? c.sex : c[name]; }
+        });
+        gate();
+    }
+
+    function check() {
+        var params = new URLSearchParams({
+            first_name: val("first_name"), last_name: val("last_name"), dob: val("date_of_birth"),
+            national_id: val("national_id"), birth_certificate: val("birth_certificate"),
+            passport: val("passport"), phone: val("phone")
+        });
+        fetch(url + "?" + params.toString(), { credentials: "same-origin" })
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                list.innerHTML = "";
+                data.candidates.forEach(function (c) {
+                    var li = document.createElement("li");
+                    li.className = "flex flex-wrap justify-between gap-2";
+                    li.innerHTML = "<span><strong>" + esc(c.hospital_number) + "</strong> " + esc(c.first_name + " " + c.last_name)
+                        + " · " + esc(c.date_of_birth) + " · matched: " + esc(c.matched.join(", "))
+                        + (c.exact ? " <span class='font-bold text-red-700'>(exact)</span>" : "") + "</span>";
+                    var btn = document.createElement("button");
+                    btn.type = "button";
+                    btn.className = "text-xs font-bold text-teal-700 hover:underline";
+                    btn.textContent = "Autofill from this record";
+                    btn.onclick = function () { autofill(c); };
+                    li.appendChild(btn);
+                    list.appendChild(li);
+                });
+                box.classList.toggle("hidden", data.candidates.length === 0);
+            })
+            .catch(function () {});
+    }
+
+    form.addEventListener("input", function () {
+        gate();
+        clearTimeout(timer);
+        timer = setTimeout(check, 300);
+    });
+    gate();
+    if (!box.classList.contains("hidden")) { box.classList.remove("hidden"); }
+})();
+</script>
+{% endblock %}

@@ -1,3 +1,4 @@
+from core.pagination import keep_query, paginate
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.contrib.auth.decorators import login_required
@@ -94,9 +95,11 @@ def board_view(request):
 
 @capability_required(Cap.LOCATIONS_MANAGE)
 def location_list(request):
-    locations = Location.current.select_related("site", "department", "level").order_by("site__code", "code")
-    flags = CapacityFlag.objects.select_related("location", "staff__user")[:20]
-    return render(request, "clocking/locations.html", {"locations": locations, "flags": flags})
+    locations = paginate(request, Location.current.select_related("site", "department", "level").order_by("site__code", "code"),
+                         "locations_page")
+    flags = paginate(request, CapacityFlag.objects.select_related("location", "staff__user"), "flags_page")
+    return render(request, "clocking/locations.html",
+                  {"locations": locations, "flags": flags, "keep": keep_query(request)})
 
 
 @capability_required(Cap.LOCATIONS_MANAGE)

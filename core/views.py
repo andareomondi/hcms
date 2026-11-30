@@ -1,5 +1,5 @@
+from core.pagination import keep_query, paginate
 from django.contrib.auth.decorators import login_required
-from django.core.paginator import Paginator
 from django.db.models import Q
 from django.shortcuts import redirect, render
 from django.utils import timezone
@@ -34,7 +34,7 @@ def audit_log(request):
     query = request.GET.get("q", "").strip()
     action_filter = request.GET.get("action", "").strip()
     logs_qs = _filtered_events(query, action_filter)
-    page_obj = Paginator(logs_qs, 30).get_page(request.GET.get("page"))
+    page_obj = paginate(request, logs_qs)
     context = {
         "page_obj": page_obj,
         "logs": page_obj.object_list,

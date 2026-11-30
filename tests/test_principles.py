@@ -50,7 +50,7 @@ class RulesLiveInOneFileTests(SimpleTestCase):
 
 
 # Configuration rows, not feature records. They hold a secret or a single setting, so they have no chart.
-NOT_FEATURE_MODELS = {"core.MailCredential"}
+NOT_FEATURE_MODELS = {"core.MailCredential", "patients.PatientNumberCounter"}
 
 
 class ChartCoverageTests(SimpleTestCase):

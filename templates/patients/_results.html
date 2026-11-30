@@ -1,0 +1,50 @@
+<div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+    <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse min-w-[760px]">
+            <thead class="bg-slate-50 text-slate-500 text-xs font-bold uppercase tracking-wider border-b border-slate-200">
+                <tr>
+                    <th scope="col" class="px-4 py-3.5">Name</th>
+                    <th scope="col" class="px-4 py-3.5">Hospital no.</th>
+                    <th scope="col" class="px-4 py-3.5">DOB</th>
+                    <th scope="col" class="px-4 py-3.5">Sex</th>
+                    <th scope="col" class="px-4 py-3.5">ID number</th>
+                    <th scope="col" class="px-4 py-3.5">Status</th>
+                    <th scope="col" class="px-4 py-3.5 text-right">Actions</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 text-sm">
+                {% for row in rows %}
+                <tr class="hover:bg-slate-50/80 transition-colors">
+                    <td class="px-4 py-3 font-semibold text-slate-900 whitespace-nowrap">
+                        {% if row.profile %}{{ row.profile.last_name }}, {{ row.profile.first_name }}{% endif %}
+                    </td>
+                    <td class="px-4 py-3 font-mono text-xs text-slate-700 whitespace-nowrap">{{ row.patient.hospital_number }}</td>
+                    <td class="px-4 py-3 text-slate-600 whitespace-nowrap">{% if row.profile %}{{ row.profile.date_of_birth|date:"d M Y" }}{% endif %}</td>
+                    <td class="px-4 py-3 text-slate-600 whitespace-nowrap">{% if row.profile %}{{ row.profile.get_sex_display }}{% endif %}</td>
+                    <td class="px-4 py-3 text-slate-600 whitespace-nowrap">{% if row.identifier %}{{ row.identifier.value }}{% else %}None{% endif %}</td>
+                    <td class="px-4 py-3 whitespace-nowrap">
+                        {% if row.status == "ACTIVE" %}
+                            <span class="inline-flex items-center bg-emerald-50 text-emerald-800 text-xs px-2.5 py-1 rounded-full font-bold border border-emerald-200">Active</span>
+                        {% elif row.status == "DEACTIVATED" %}
+                            <span class="inline-flex items-center bg-amber-50 text-amber-800 text-xs px-2.5 py-1 rounded-full font-bold border border-amber-200">Deactivated</span>
+                        {% else %}
+                            <span class="inline-flex items-center bg-red-50 text-red-800 text-xs px-2.5 py-1 rounded-full font-bold border border-red-200">Voided</span>
+                        {% endif %}
+                    </td>
+                    <td class="px-4 py-3 text-right whitespace-nowrap">
+                        <a href="{% url 'patients:detail' row.patient.pk %}"
+                           class="inline-flex items-center justify-center text-slate-700 hover:text-slate-900 text-xs font-bold bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-xl transition">View File</a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" class="px-4 py-8 text-center text-slate-500 text-sm">
+                        {% if query %}No patients found matching "{{ query }}".{% else %}No patients registered yet.{% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% include "includes/_pagination.html" with page_obj=rows param="page" keep=keep %}
+</div>

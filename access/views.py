@@ -1,3 +1,4 @@
+from core.pagination import keep_query, paginate
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import authenticate
@@ -216,12 +217,15 @@ def backup_codes_show(request):
 
 # ---------- administrator screen ----------
 
+def _browser_rows(request):
+    return paginate(request, AuthorisedBrowser.objects.select_related("user").order_by("status", "-requested_at"))
+
+
 @login_required
 def browsers(request):
     if not _is_admin(request.user):
         return HttpResponseForbidden()
-    rows = AuthorisedBrowser.objects.select_related("user").order_by("status", "-requested_at")[:300]
-    return render(request, "access/browsers.html", {"rows": rows})
+    return render(request, "access/browsers.html", {"rows": _browser_rows(request), "keep": keep_query(request)})
 
 
 @login_required
@@ -238,7 +242,7 @@ def browser_action(request, pk):
         if action == "approve":
             code = services.approve_browser(browser=browser, admin=request.user, ip=ip)
             return render(request, "access/browsers.html", {
-                "rows": AuthorisedBrowser.objects.select_related("user")[:300],
+                "rows": _browser_rows(request), "keep": keep_query(request),
                 "issued_code": code, "issued_for": str(browser.user),
                 "issued_minutes": int(services.REDEEM_LIFETIME.total_seconds() // 60)})
         if action == "revoke":
@@ -249,5 +253,5 @@ def browser_action(request, pk):
             return HttpResponseForbidden()
     except services.AccessError as exc:
         return render(request, "access/browsers.html", {
-            "rows": AuthorisedBrowser.objects.select_related("user")[:300], "error": str(exc)})
+            "rows": _browser_rows(request), "keep": keep_query(request), "error": str(exc)})
     return redirect("access:browsers")

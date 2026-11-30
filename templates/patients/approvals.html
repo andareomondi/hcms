@@ -1,0 +1,44 @@
+{% extends "base.html" %} {% block title %}Approvals - HCMS{% endblock %} {% block content %}
+<div class="space-y-6">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900">Approvals & reviews</h1>
+        <p class="text-sm text-slate-500">Death records need a second person. Possible duplicates need an admin decision.</p>
+    </div>
+    {% if can_death %}
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
+        <h2 class="font-bold text-slate-900">Death records waiting for approval</h2>
+        {% for c in deaths %}
+        <div class="border-b border-slate-100 pb-4 space-y-2 text-sm">
+            <p><a class="font-bold text-teal-700 hover:underline" href="{% url 'patients:detail' c.patient.pk %}">{{ c.patient.hospital_number }}</a> · deceased {{ c.payload.deceased_on }}{% if c.payload.place %} · {{ c.payload.place }}{% endif %} · requested by {{ c.requested_by.get_full_name }} on {{ c.requested_at|date:"d M Y H:i" }}</p>
+            {% if c.payload.cause %}<p class="text-xs text-slate-600">Cause: {{ c.payload.cause }}</p>{% endif %}
+            {% if c.requested_by_id != request.user.pk %}
+            <form method="post" action="{% url 'patients:decide_death' c.pk %}" class="flex flex-wrap gap-2 items-center">{% csrf_token %}
+                <button name="decision" value="approve" class="bg-red-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold">Approve</button>
+                <input name="reason" placeholder="Reason if not accepted" class="border border-slate-300 rounded-lg px-3 py-1.5 text-xs">
+                <button name="decision" value="reject" class="bg-slate-200 text-slate-800 px-3 py-1.5 rounded-lg text-xs font-bold">Not accepted</button>
+            </form>
+            {% else %}<p class="text-xs text-slate-500">You requested this, so another approver must decide.</p>{% endif %}
+        </div>
+        {% empty %}<p class="text-slate-500 italic text-sm">Nothing waiting.</p>{% endfor %}
+    {% include "includes/_pagination.html" with page_obj=deaths param="deaths_page" keep=keep %}
+    </section>
+    {% endif %}
+    {% if can_dup %}
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
+        <h2 class="font-bold text-slate-900">Possible duplicates</h2>
+        <p class="text-xs text-slate-500">Reception registered these as a different person. Nothing is merged automatically.</p>
+        {% for d in duplicates %}
+        <div class="border-b border-slate-100 pb-4 space-y-2 text-sm">
+            <p><a class="font-bold text-teal-700 hover:underline" href="{% url 'patients:detail' d.patient.pk %}">{{ d.patient.hospital_number }}</a> · matched {{ d.matched_fields|join:", " }} · raised {{ d.raised_at|date:"d M Y H:i" }}</p>
+            <p class="text-xs text-slate-600">Reason given: {{ d.reason }}</p>
+            <form method="post" action="{% url 'patients:resolve_duplicate' d.pk %}" class="flex flex-wrap gap-2">{% csrf_token %}
+                <input name="note" required placeholder="What you decided" class="flex-1 border border-slate-300 rounded-lg px-3 py-1.5 text-xs">
+                <button class="bg-teal-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold">Mark reviewed</button>
+            </form>
+        </div>
+        {% empty %}<p class="text-slate-500 italic text-sm">No open reviews.</p>{% endfor %}
+    {% include "includes/_pagination.html" with page_obj=duplicates param="dups_page" keep=keep %}
+    </section>
+    {% endif %}
+</div>
+{% endblock %}

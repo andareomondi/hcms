@@ -4,4 +4,15 @@ from . import views
 
 app_name = "patients"
 
-urlpatterns = [path("", views.home, name="home")]
+urlpatterns = [
+    path("", views.home, name="home"),
+    path("register/", views.register, name="register"),
+    path("match/", views.match, name="match"),
+    path("overview/", views.overview, name="overview"),
+    path("manage/", views.manage, name="manage"),
+    path("approvals/", views.approvals, name="approvals"),
+    path("<uuid:pk>/", views.detail, name="detail"),
+    path("<uuid:pk>/action/", views.detail_action, name="detail_action"),
+    path("deaths/<uuid:pk>/decide/", views.decide_death, name="decide_death"),
+    path("duplicates/<uuid:pk>/resolve/", views.resolve_duplicate, name="resolve_duplicate"),
+]

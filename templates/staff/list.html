@@ -22,6 +22,7 @@
                 {% endfor %}
             </tbody>
         </table>
+{% include "includes/_pagination.html" with page_obj=staff param="page" keep=keep %}
     </div>
 </div>
 {% endblock %}
