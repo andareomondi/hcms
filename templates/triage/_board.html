@@ -1,0 +1,138 @@
+{% comment %}
+Live triage board, in the legacy layout. Polled every 10 seconds: the whole board is swapped, so the
+counts and the cards stay current without a reload.
+{% endcomment %}
+<div id="triage-board-content" class="space-y-8" hx-get="{% url 'triage:queue' %}" hx-trigger="every 10s" hx-swap="outerHTML">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+        <div>
+            <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Live triage and waiting queue</h1>
+            <p class="text-sm text-slate-500 mt-0.5">Visits opened at reception, triage vitals, priority and the waiting queue.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+            <span class="inline-flex items-center gap-1.5 text-xs bg-indigo-50 text-indigo-700 border border-indigo-200 px-3 py-1.5 rounded-full font-medium">Awaiting triage: {{ awaiting_total }}</span>
+            <span class="inline-flex items-center gap-1.5 text-xs bg-slate-100 text-slate-700 border border-slate-200 px-3 py-1.5 rounded-full font-medium">Awaiting payment: {{ awaiting_payment }}</span>
+            <span class="inline-flex items-center gap-1.5 text-xs bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1.5 rounded-full font-medium">
+                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> Updates every 10s
+            </span>
+            {% if can_call and not mine %}
+            <form method="post" action="{% url 'triage:call_next' %}">{% csrf_token %}
+                <button class="bg-teal-600 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-teal-700">Call next patient</button>
+            </form>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-4">
+            <div>
+                <h2 class="text-base font-bold text-slate-900">Patients awaiting triage</h2>
+                <p class="text-xs text-slate-500 mt-0.5">Opened by reception. Routine and pregnancy checkups need payment before triage is recorded.</p>
+            </div>
+            <span class="bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs px-3 py-1 rounded-full font-bold">{{ awaiting_total }} pending</span>
+        </div>
+        {% if awaiting %}
+        <div x-data="{ more: false }" class="space-y-3">
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {% for row in awaiting %}
+            <div x-show="more || {{ forloop.counter }} <= 6" class="bg-slate-50 border border-slate-200/80 rounded-xl p-4 space-y-3 flex flex-col justify-between">
+                <div class="space-y-1.5">
+                    <div class="flex items-start justify-between gap-2">
+                        <a href="{% url 'patients:detail' row.enc.patient.pk %}" class="font-bold text-slate-900 text-sm hover:text-indigo-600 truncate">{{ row.name }}</a>
+                        <span class="shrink-0 inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-indigo-100 text-indigo-800">{{ row.label }}</span>
+                    </div>
+                    <p class="text-xs text-slate-500">Opened <span class="font-medium text-slate-700">{{ row.enc.opened_at|date:"M j, H:i" }}</span></p>
+                    {% if row.gated %}
+                        {% if row.cleared %}
+                        <span class="inline-flex items-center gap-1 text-[10px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">✓ Paid</span>
+                        {% else %}
+                        <span class="inline-flex items-center gap-1 text-[10px] font-medium text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">⏳ Payment pending at billing desk</span>
+                        {% endif %}
+                    {% else %}
+                    <span class="inline-flex items-center gap-1 text-[10px] font-medium text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded">Not held for payment</span>
+                    {% endif %}
+                </div>
+                <div class="pt-3 border-t border-slate-200/60 flex items-center justify-between">
+                    <a href="{% url 'patients:detail' row.enc.patient.pk %}" class="text-xs text-slate-600 hover:text-slate-900 font-medium">View file</a>
+                    {% if can_triage %}
+                        {% if row.gated and not row.cleared %}
+                        <span class="inline-flex items-center bg-slate-200 text-slate-400 text-xs font-semibold px-3 py-1.5 rounded-lg cursor-not-allowed select-none" title="Payment must clear before triage">Awaiting payment</span>
+                        {% else %}
+                        <a href="{% url 'triage:triage_form' row.enc.pk %}" class="inline-flex items-center gap-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition shadow-sm">Record triage →</a>
+                        {% endif %}
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% if awaiting|length > 6 %}<button type="button" @click="more = !more" class="text-xs font-bold text-indigo-700 hover:underline" x-text="more ? 'Show fewer' : 'Show all {{ awaiting|length }}'"></button>{% endif %}
+        </div>
+        {% else %}
+        <div class="border border-dashed border-slate-200 rounded-xl p-8 text-center bg-slate-50/50">
+            <p class="text-sm text-slate-500 font-medium">No patients awaiting triage.</p>
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="space-y-4">
+        <div>
+            <h2 class="text-base font-bold text-slate-900">Waiting queue by priority</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Highest priority first, then arrival time. A patient is called only once their payment has cleared.</p>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            {% for col in board_columns %}
+            <div class="{% if col.tone == 'red' %}bg-red-50/60 border-red-200/80{% elif col.tone == 'amber' %}bg-amber-50/60 border-amber-200/80{% else %}bg-blue-50/60 border-blue-200/80{% endif %} border rounded-2xl p-4 sm:p-5 space-y-4 shadow-sm flex flex-col">
+                <div class="flex justify-between items-center border-b {% if col.tone == 'red' %}border-red-200 text-red-900{% elif col.tone == 'amber' %}border-amber-200 text-amber-900{% else %}border-blue-200 text-blue-900{% endif %} pb-3">
+                    <h3 class="font-bold uppercase text-xs tracking-wider">{{ col.label }}</h3>
+                    <span class="text-xs px-2.5 py-0.5 rounded-full font-bold shadow-sm {% if col.tone == 'red' %}bg-red-200{% elif col.tone == 'amber' %}bg-amber-200{% else %}bg-blue-200{% endif %}">{{ col.count }}</span>
+                </div>
+                <div class="space-y-3 flex-1" x-data="{ more: false }">
+                    {% for row in col.rows %}
+                    <div x-show="more || {{ forloop.counter }} <= 5" class="bg-white p-4 rounded-xl shadow-sm border border-slate-100 border-l-4 {% if col.tone == 'red' %}border-l-red-600{% elif col.tone == 'amber' %}border-l-amber-500{% else %}border-l-blue-500{% endif %} space-y-2">
+                        <div class="flex justify-between items-start gap-2">
+                            <a href="{% url 'patients:detail' row.entry.encounter.patient.pk %}" class="font-bold text-slate-900 text-sm hover:text-teal-600">{{ row.name }}</a>
+                            {% if row.state == "READY" %}
+                            <span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">Ready</span>
+                            {% else %}
+                            <span class="text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">Awaiting payment</span>
+                            {% endif %}
+                        </div>
+                        <div class="flex items-center justify-between pt-2 border-t border-slate-100 text-xs text-slate-600">
+                            <span>⏱ Waiting {{ row.wait }} min</span>
+                            <a href="{% url 'patients:detail' row.entry.encounter.patient.pk %}" class="text-teal-600 font-bold hover:text-teal-800">View file →</a>
+                        </div>
+                    </div>
+                    {% empty %}
+                    <div class="bg-white/50 border border-dashed border-slate-200 rounded-xl p-8 text-center">
+                        <p class="text-xs text-slate-400 font-medium">Nobody waiting.</p>
+                    </div>
+                    {% endfor %}
+                    {% if col.rows|length > 5 %}<button type="button" @click="more = !more" class="text-xs font-bold text-teal-700 hover:underline" x-text="more ? 'Show fewer' : 'Show all {{ col.rows|length }}'"></button>{% endif %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-4">
+        <h2 class="text-base font-bold text-slate-900">In consultation</h2>
+        {% if consulting %}
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {% for row in consulting %}
+            <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-4 flex items-center justify-between gap-3">
+                <div>
+                    <p class="font-bold text-slate-900 text-sm">{{ row.name }}</p>
+                    <p class="text-xs text-slate-500">{{ row.entry.doctor.email }}</p>
+                </div>
+                {% if row.mine %}
+                <form method="post" action="{% url 'triage:complete' row.entry.pk %}">{% csrf_token %}
+                    <button class="bg-slate-800 text-white text-xs font-semibold px-3 py-1.5 rounded-lg hover:bg-slate-900">Complete</button>
+                </form>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p class="text-sm text-slate-500 italic">No consultations in progress.</p>
+        {% endif %}
+    </div>
+</div>

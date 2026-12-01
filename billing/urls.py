@@ -1,0 +1,14 @@
+from django.urls import path
+
+from . import views
+
+app_name = "billing"
+
+urlpatterns = [
+    path("", views.desk, name="desk"),
+    path("encounters/<uuid:pk>/", views.encounter_billing, name="encounter"),
+    path("encounters/<uuid:pk>/action/", views.encounter_action, name="action"),
+    path("payments/<uuid:pk>/receipt/", views.receipt, name="receipt"),
+    path("prices/", views.prices, name="prices"),
+    path("prices/<int:pk>/set/", views.set_price, name="set_price"),
+]

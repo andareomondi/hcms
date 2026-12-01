@@ -1,0 +1,54 @@
+{% extends "base.html" %} {% block title %}Service prices - HCMS{% endblock %} {% block content %}
+<div class="space-y-6">
+    <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+        <div>
+            <a href="{% url 'billing:desk' %}" class="text-xs text-slate-500 hover:underline">← Billing</a>
+            <h1 class="text-2xl font-bold text-slate-900">Service prices</h1>
+            <p class="text-sm text-slate-500">A change applies to new charges only. Bills already raised keep the price they were billed at.</p>
+        </div>
+    </div>
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="p-4 bg-slate-50/50 border-b"><h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">Current prices</h2></div>
+        <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse min-w-[720px]">
+            <thead class="bg-slate-100/70 text-slate-600 text-xs uppercase tracking-wider">
+                <tr><th class="p-3.5">Service</th><th class="p-3.5">Code</th><th class="p-3.5">Price (KES)</th><th class="p-3.5">Change price</th></tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 text-sm">
+                {% for item in rows %}
+                <tr>
+                    <td class="p-3.5 font-semibold">{{ item.name }}</td>
+                    <td class="p-3.5 font-mono text-xs">{{ item.code }}</td>
+                    <td class="p-3.5 font-bold">{{ item.amount|floatformat:2 }}</td>
+                    <td class="p-3.5">
+                        <form method="post" action="{% url 'billing:set_price' item.pk %}" class="flex flex-wrap gap-2">{% csrf_token %}
+                            <input name="amount" required placeholder="New price" class="border rounded-lg px-2 py-1 w-28 text-xs">
+                            <input name="reason" required placeholder="Reason" class="border rounded-lg px-2 py-1 w-48 text-xs">
+                            <button class="text-teal-700 font-bold text-xs">Save</button>
+                        </form>
+                    </td>
+                </tr>
+                {% empty %}<tr><td colspan="4" class="p-8 text-center text-slate-500 italic">No services.</td></tr>{% endfor %}
+            </tbody>
+        </table>
+        </div>
+        {% include "includes/_pagination.html" with page_obj=rows param="page" keep=keep %}
+    </div>
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="p-4 bg-slate-50/50 border-b"><h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">Price history</h2></div>
+        <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse min-w-[640px]">
+            <thead class="bg-slate-100/70 text-slate-600 text-xs uppercase tracking-wider">
+                <tr><th class="p-3.5">When</th><th class="p-3.5">Service</th><th class="p-3.5">Price (KES)</th><th class="p-3.5">Reason</th><th class="p-3.5">By</th></tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 text-sm">
+                {% for h in history %}
+                <tr><td class="p-3.5 text-xs">{{ h.changed_at|date:"d M Y H:i" }}</td><td class="p-3.5">{{ h.item.name }}</td><td class="p-3.5">{{ h.amount|floatformat:2 }}</td><td class="p-3.5 text-xs">{{ h.reason }}</td><td class="p-3.5 text-xs">{% if h.changed_by %}{{ h.changed_by.email }}{% else %}Starting tariff{% endif %}</td></tr>
+                {% empty %}<tr><td colspan="5" class="p-8 text-center text-slate-500 italic">No changes yet.</td></tr>{% endfor %}
+            </tbody>
+        </table>
+        </div>
+        {% include "includes/_pagination.html" with page_obj=history param="history_page" keep=keep %}
+    </div>
+</div>
+{% endblock %}

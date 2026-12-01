@@ -38,6 +38,11 @@ class Cap:
     PHARMACY_DISPENSE = "pharmacy.dispense"
     RADIOLOGY_REPORT = "radiology.report"
     BILLING_POST = "billing.post"
+    BILLING_PAY = "billing.pay"
+    BILLING_REFUND = "billing.refund"
+    BILLING_PRICES = "billing.prices"
+    ENCOUNTER_OPEN = "encounter.open"
+    TRIAGE_CALL = "triage.call"
     LAB_RECEIVE = "lab.receive"
     LAB_ENTER_RESULT = "lab.enter_result"
     LAB_VERIFY = "lab.verify"
@@ -117,21 +122,23 @@ ROLES = {
 # ---------------------------------------------------------------------------
 
 CAPABILITIES = {
-    Role.RECEPTION: [Cap.SHIFT_CLOCK, Cap.PATIENT_REGISTER, Cap.PATIENT_VIEW],
+    Role.RECEPTION: [Cap.SHIFT_CLOCK, Cap.PATIENT_REGISTER, Cap.PATIENT_VIEW, Cap.ENCOUNTER_OPEN],
     Role.TRIAGE_NURSE: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.TRIAGE_RECORD, Cap.ALLERGY_RECORD],
-    Role.DOCTOR: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.CLINICAL_CONSULT, Cap.CLINICAL_ADMIT,
+    Role.DOCTOR: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.CLINICAL_CONSULT, Cap.CLINICAL_ADMIT, Cap.TRIAGE_CALL,
                   Cap.ALLERGY_RECORD, Cap.DEATH_REQUEST],
     Role.NURSE: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.NURSE_ADMINISTER, Cap.ALLERGY_RECORD,
                  Cap.DEATH_REQUEST],
     Role.PHARMACIST: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.PHARMACY_DISPENSE],
     Role.RADIOLOGIST: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.RADIOLOGY_REPORT],
-    Role.BILLING: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.BILLING_POST],
+    Role.BILLING: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.BILLING_POST, Cap.BILLING_PAY,
+                   Cap.BILLING_REFUND, Cap.BILLING_PRICES],
     Role.LAB_TECHNICIAN: [Cap.SHIFT_CLOCK, Cap.LAB_RECEIVE, Cap.LAB_ENTER_RESULT],
     Role.LAB_SUPERVISOR: [Cap.SHIFT_CLOCK, Cap.LAB_RECEIVE, Cap.LAB_ENTER_RESULT,
                           Cap.LAB_VERIFY, Cap.LAB_AMEND],
     Role.ADMIN: [Cap.STAFF_APPROVE, Cap.STAFF_ASSIGN_ROLES, Cap.STAFF_DEACTIVATE,
                  Cap.STAFF_REACTIVATE, Cap.LOCATIONS_MANAGE, Cap.DASHBOARD_ADMIN,
-                 Cap.AUDIT_VIEW, Cap.RULES_VIEW, Cap.RULES_EDIT, Cap.BROWSERS_MANAGE,
+                 Cap.AUDIT_VIEW, Cap.RULES_VIEW, Cap.RULES_EDIT, Cap.BROWSERS_MANAGE, Cap.BILLING_POST, Cap.BILLING_PAY, Cap.BILLING_REFUND, Cap.BILLING_PRICES,
+                 Cap.ENCOUNTER_OPEN,
                  Cap.PATIENT_REGISTER, Cap.PATIENT_VIEW, Cap.PATIENT_CORRECT, Cap.PATIENT_VOID,
                  Cap.DEATH_REQUEST, Cap.DEATH_APPROVE],
 }
@@ -187,7 +194,7 @@ LOCATION_KINDS = {
 
 SHIFT = {
     "max_hours": 15,  # auto-close cap, measured from clock-in
-    "min_rest_hours": 9,  # clock-out to next clock-in
+    "min_rest_hours": 0,  # clock-out to next clock-in
     "max_locations_at_once": 1,
 }
 
@@ -199,7 +206,7 @@ SHIFT = {
 
 REGISTRATION = {  # SUPERUSER_ONLY
     "open": False,
-    "opened_at": None,  # ISO datetime string when opened, or None
+    "opened_at": "2026-12-01T07:29:05+00:00",  # ISO datetime string when opened, or None
     "auto_close_hours": 72,
 }
 
@@ -258,6 +265,29 @@ PATIENTS = {  # SUPERUSER_ONLY
 # Every table in the system pages with this many rows at most. Legacy standard: 30.
 PAGINATION = {  # SUPERUSER_ONLY
     "PAGE_SIZE": 30,
+}
+
+# Encounter types for triage and the queue. "prepay": the consultation must be paid before the doctor can call
+# the patient. Emergency and resuscitation are never held at the till.
+ENCOUNTER_TYPES = {
+    "ROUTINE": {"label": "Routine", "prepay": True, "priority": 1},
+    "PREGNANCY_CHECKUP": {"label": "Pregnancy checkup", "prepay": True, "priority": 1},
+    "EMERGENCY": {"label": "Emergency", "prepay": False, "priority": 2},
+    "RESUSCITATION": {"label": "Resuscitation", "prepay": False, "priority": 3},
+}
+
+# Queue order: the highest number is called first, then the earliest arrival.
+QUEUE_PRIORITIES = {1: "Routine", 2: "Urgent", 3: "Resuscitation"}
+
+# Vital signs taken at triage. field: (label, lowest, highest, required, decimal places)
+TRIAGE_VITALS = {
+    "temperature_c": ("Temperature (°C)", 30, 44, True, 1),
+    "pulse_bpm": ("Pulse (beats per minute)", 20, 260, True, 0),
+    "systolic_mmhg": ("Systolic blood pressure (mmHg)", 40, 260, True, 0),
+    "diastolic_mmhg": ("Diastolic blood pressure (mmHg)", 20, 200, True, 0),
+    "respiratory_rate": ("Respiratory rate (per minute)", 4, 80, True, 0),
+    "spo2_percent": ("Oxygen saturation (%)", 40, 100, True, 0),
+    "weight_kg": ("Weight (kg)", 0.5, 400, False, 2),
 }
 
 PATIENT_SEXES = {"M": "Male", "F": "Female"}
@@ -379,4 +409,14 @@ CHART_DECLARATIONS = {
     "patients.PossibleDuplicate":     ["duplicates_by_status"],
     "patients.PatientAllergy":        ["allergies_by_severity"],
     "patients.PatientAllergyStatus":  ["allergies_by_status"],
+    "triage.Encounter":               ["encounters_by_type", "encounters_per_day", "prepay_status"],
+    "triage.TriageVitals":            ["triage_recorded_per_day"],
+    "triage.QueueEntry":              ["queue_by_priority", "queue_by_status"],
+    "billing.PriceItem":              ["billed_by_service"],
+    "billing.PriceRevision":          ["price_changes_per_month"],
+    "billing.Charge":                 ["charges_by_status", "billed_by_service"],
+    "billing.Payment":                ["payments_by_method", "payments_per_day"],
+    "billing.Refund":                 ["refunds_per_month"],
+    "doctors_portal.ClinicalNote":    ["consultation_notes_per_day"],
+    "doctors_portal.ClinicalNoteAddendum": ["consultation_notes_per_day"],
 }

@@ -1,0 +1,14 @@
+from django.urls import path
+
+from . import views
+
+app_name = "doctors_portal"
+
+urlpatterns = [
+    path("", views.dashboard, name="dashboard"),
+    path("call-next/", views.call_next, name="call_next"),
+    path("consultation/<uuid:pk>/", views.consultation, name="consultation"),
+    path("consultation/<uuid:pk>/note/", views.add_note, name="add_note"),
+    path("consultation/<uuid:pk>/complete/", views.complete, name="complete"),
+    path("note/<uuid:pk>/addendum/", views.add_addendum, name="add_addendum"),
+]

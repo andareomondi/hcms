@@ -25,6 +25,10 @@ ADMIN_LAYOUT = [
                   "patients_identifier_coverage", "patients_contact_coverage", "patients_by_status",
                   "consents_by_status", "duplicates_by_status", "death_requests_by_status", "deaths_per_month",
                   "allergies_by_severity", "allergies_by_status"]),
+    ("Triage", ["encounters_by_type", "encounters_per_day", "queue_by_priority", "queue_by_status",
+                "triage_recorded_per_day", "prepay_status", "consultation_notes_per_day"]),
+    ("Billing", ["charges_by_status", "billed_by_service", "payments_by_method", "payments_per_day",
+                 "refunds_per_month", "price_changes_per_month"]),
     ("Audit", ["audit_by_action"]),
 ]
 PERSONAL_LAYOUT = [

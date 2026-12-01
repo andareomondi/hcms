@@ -1,0 +1,60 @@
+{% extends "base.html" %} {% block title %}Doctors portal - HCMS{% endblock %} {% block content %}
+<div class="space-y-6">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+        <div>
+            <h1 class="text-2xl font-bold text-slate-900">Doctors portal</h1>
+            <p class="text-sm text-slate-500">Your patients: the consultation in progress, then the patients assigned to you.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+            {% if on_shift %}
+            <span class="inline-flex items-center gap-1.5 text-xs bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1.5 rounded-full font-medium">● On duty</span>
+            {% else %}
+            <span class="inline-flex items-center gap-1.5 text-xs bg-amber-50 text-amber-800 border border-amber-200 px-3 py-1.5 rounded-full font-medium">Clock in as a doctor to see your patients</span>
+            {% endif %}
+            {% if can_call %}
+            <form method="post" action="{% url 'doctors_portal:call_next' %}">{% csrf_token %}
+                <button class="bg-teal-600 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-teal-700">Call next patient</button>
+            </form>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if current %}
+    <div class="bg-white rounded-2xl shadow-sm border border-teal-300 p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+            <p class="text-xs font-bold uppercase tracking-wider text-teal-700">In consultation</p>
+            <p class="text-lg font-bold text-slate-900">{{ current_name }}</p>
+            <p class="text-xs text-slate-500 font-mono">{{ current.encounter.patient.hospital_number }}</p>
+        </div>
+        <a href="{% url 'doctors_portal:consultation' current.encounter.pk %}" class="inline-flex justify-center bg-slate-800 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-slate-900">Open consultation →</a>
+    </div>
+    {% endif %}
+
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="p-4 bg-slate-50/50 border-b flex justify-between items-center">
+            <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">Waiting for me</h2>
+            <span class="text-xs text-slate-500">{{ waiting.paginator.count }} waiting</span>
+        </div>
+        <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse min-w-[640px]">
+            <thead class="bg-slate-100/70 text-slate-600 text-xs uppercase tracking-wider">
+                <tr><th class="p-3.5">Patient</th><th class="p-3.5">Hospital no.</th><th class="p-3.5">Priority</th><th class="p-3.5">Waiting</th><th class="p-3.5">Payment</th><th class="p-3.5"></th></tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 text-sm">
+                {% for row in waiting %}
+                <tr class="hover:bg-slate-50/80">
+                    <td class="p-3.5 font-semibold">{{ row.name }}</td>
+                    <td class="p-3.5 font-mono text-xs">{{ row.entry.encounter.patient.hospital_number }}</td>
+                    <td class="p-3.5 text-xs">{{ row.entry.get_priority_display|default:row.entry.priority }}</td>
+                    <td class="p-3.5 text-xs">{{ row.wait }} min</td>
+                    <td class="p-3.5">{% if row.ready %}<span class="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">Cleared</span>{% else %}<span class="text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">Awaiting payment</span>{% endif %}</td>
+                    <td class="p-3.5 text-right"><a href="{% url 'patients:detail' row.entry.encounter.patient.pk %}" class="text-xs font-bold text-teal-700 hover:underline">View file</a></td>
+                </tr>
+                {% empty %}<tr><td colspan="6" class="p-8 text-center text-slate-500 italic">No patients waiting for you.</td></tr>{% endfor %}
+            </tbody>
+        </table>
+        </div>
+        {% include "includes/_pagination.html" with page_obj=waiting param="page" keep=keep %}
+    </div>
+</div>
+{% endblock %}

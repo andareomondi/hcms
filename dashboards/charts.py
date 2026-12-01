@@ -17,6 +17,9 @@ from staff.models import Department, RegistrationRequest, RoleAssignment, StaffM
 
 import rules
 from patients.charts import BUILDERS as PATIENT_BUILDERS
+from triage.charts import BUILDERS as TRIAGE_BUILDERS
+from billing.charts import BUILDERS as BILLING_BUILDERS
+from doctors_portal.charts import BUILDERS as DOCTOR_BUILDERS
 
 PERSONAL_CHARTS = {"hours_per_day", "sessions_by_status", "stays_per_location"}
 
@@ -156,4 +159,7 @@ BUILDERS = {
     "flags_per_location": flags_per_location,
     "audit_by_action": audit_by_action,
     **PATIENT_BUILDERS,
+    **TRIAGE_BUILDERS,
+    **BILLING_BUILDERS,
+    **DOCTOR_BUILDERS,
 }

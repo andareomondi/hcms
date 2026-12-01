@@ -16,7 +16,7 @@ from rules import Cap, Role
 
 PROJECT = Path(__file__).resolve().parent.parent
 SKIP_DIRS = {"rules", "migrations", "tests", "venv", ".venv", "staticfiles", "static", "__pycache__"}
-FEATURE_APPS = ["staff", "clocking", "core"]
+FEATURE_APPS = ["staff", "clocking", "core", "triage", "billing", "doctors_portal"]
 
 
 def _literal_pattern():
@@ -50,7 +50,7 @@ class RulesLiveInOneFileTests(SimpleTestCase):
 
 
 # Configuration rows, not feature records. They hold a secret or a single setting, so they have no chart.
-NOT_FEATURE_MODELS = {"core.MailCredential", "patients.PatientNumberCounter"}
+NOT_FEATURE_MODELS = {"core.MailCredential", "patients.PatientNumberCounter", "billing.ReceiptCounter"}
 
 
 class ChartCoverageTests(SimpleTestCase):

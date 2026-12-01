@@ -196,3 +196,15 @@ def page_size():
     """Rows per page for every table. Capped at 30 whatever the Settings page holds."""
     return min(int(current_section("PAGINATION")["PAGE_SIZE"]), 30)
 
+
+def encounter_types():
+    return _m().ENCOUNTER_TYPES
+
+
+def queue_priorities():
+    return _m().QUEUE_PRIORITIES
+
+
+def triage_vitals():
+    return _m().TRIAGE_VITALS
+

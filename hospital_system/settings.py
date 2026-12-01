@@ -58,6 +58,9 @@ INSTALLED_APPS = [
     "dashboards",
     "notifications",
     "patients",
+    "triage",
+    "billing",
+    "doctors_portal",
     "access",
 ]
 

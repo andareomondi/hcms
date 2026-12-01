@@ -1,0 +1,55 @@
+{% extends "base.html" %} {% block title %}Triage - {{ name }}{% endblock %} {% block content %}
+<div class="max-w-3xl mx-auto bg-white p-8 rounded-2xl shadow-sm border border-slate-200 space-y-6">
+    <div>
+        <a href="{% url 'triage:queue' %}" class="text-xs text-slate-500 hover:underline">← Triage board</a>
+        <h1 class="text-2xl font-bold text-slate-900">Triage</h1>
+        <p class="text-sm text-slate-600">Patient: <strong>{{ name }}</strong> · Visit: {{ type_label }} · opened {{ encounter.opened_at|date:"d M Y H:i" }}</p>
+        {% if gated %}
+            <p class="text-xs mt-2 {% if cleared %}text-emerald-700{% else %}text-amber-700{% endif %}">
+                {% if cleared %}Payment is cleared. The patient joins the queue when you save.{% else %}Payment has not cleared. The patient joins the queue once the billing desk has taken payment.{% endif %}
+            </p>
+        {% else %}
+            <p class="text-xs mt-2 text-rose-700">Not held for payment. The patient joins the queue as soon as you save.</p>
+        {% endif %}
+    </div>
+    <form method="post" novalidate data-validate class="space-y-6">
+        {% csrf_token %}
+        <section class="space-y-4">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500">Priority</h2>
+            <div data-field="doctor">
+                <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Doctor on duty *</label>
+                <select name="doctor" data-required data-label="Doctor on duty" class="w-full border rounded-xl px-3 py-2 text-sm bg-white">
+                    <option value="">Choose a doctor</option>
+                    {% for doc in doctors %}<option value="{{ doc.pk }}" {% if values.doctor == doc.pk|stringformat:"s" %}selected{% endif %}>Dr. {{ doc.get_full_name|default:doc.email }}</option>{% empty %}<option value="" disabled>No doctors are clocked in</option>{% endfor %}
+                </select>
+                <p class="field-error text-xs text-rose-600 mt-1 {% if not errors.doctor %}hidden{% endif %}">{% for e in errors.doctor %}{{ e }}{% endfor %}</p>
+            </div>
+            <div data-field="priority">
+                <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Priority in the queue *</label>
+                <select name="priority" data-required data-label="Priority" class="w-full border rounded-xl px-3 py-2 text-sm bg-white">
+                    <option value="">Choose a priority</option>
+                    {% for code, label in priorities %}<option value="{{ code }}" {% if values.priority == code|stringformat:"s" %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                </select>
+                <p class="field-error text-xs text-rose-600 mt-1 {% if not errors.priority %}hidden{% endif %}">{% for e in errors.priority %}{{ e }}{% endfor %}</p>
+            </div>
+        </section>
+        <section class="space-y-4">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500">Vital signs</h2>
+            <div class="grid grid-cols-2 md:grid-cols-3 gap-4">
+                {% for v in vitals %}
+                <div data-field="{{ v.name }}">
+                    <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">{{ v.label }}{% if v.required %} *{% endif %}</label>
+                    <input name="{{ v.name }}" type="number" step="{{ v.step }}" value="{{ v.value }}" data-label="{{ v.label }}"
+                        {% if v.required %}data-required{% endif %} data-min="{{ v.low }}" data-max="{{ v.high }}"
+                        class="w-full border rounded-xl px-3 py-2 text-sm">
+                    <p class="field-error text-xs text-rose-600 mt-1 {% if not v.error %}hidden{% endif %}">{{ v.error }}</p>
+                    <p class="text-[11px] text-slate-400 mt-0.5">{{ v.low }} to {{ v.high }}{% if not v.required %} · optional{% endif %}</p>
+                </div>
+                {% endfor %}
+            </div>
+        </section>
+        <button type="submit" class="w-full bg-indigo-600 text-white py-2.5 rounded-xl font-semibold hover:bg-indigo-700">Save triage and queue patient</button>
+    </form>
+</div>
+{% include "includes/_validate.html" %}
+{% endblock %}

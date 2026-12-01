@@ -15,6 +15,26 @@ GROUPS = [
         ],
     },
     {
+        "label": "Triage & queue",
+        "items": [
+            {"label": "Triage board", "url": "triage:queue", "icon": "🩺", "caps": [Cap.PATIENT_VIEW]},
+        ],
+    },
+    {
+        "label": "Doctors portal",
+        "items": [
+            {"label": "My patients", "url": "doctors_portal:dashboard", "icon": "🩻", "caps": [Cap.CLINICAL_CONSULT]},
+        ],
+    },
+    {
+        "label": "Billing",
+        "items": [
+            {"label": "Billing desk", "url": "billing:desk", "icon": "💳",
+             "caps": [Cap.BILLING_POST, Cap.BILLING_PAY, Cap.BILLING_REFUND]},
+            {"label": "Prices", "url": "billing:prices", "icon": "🏷", "caps": [Cap.BILLING_PRICES]},
+        ],
+    },
+    {
         "label": "Patients & front desk",
         "items": [
             {"label": "Patient registry", "url": "patients:home", "icon": "👥", "caps": [Cap.PATIENT_VIEW]},

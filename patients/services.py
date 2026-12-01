@@ -280,7 +280,8 @@ def search_patients(user, query=""):
 def registry_row(patient):
     """One table row: the current name and date of birth, the first identifier and the record status."""
     return {"patient": patient, "profile": current_profile(patient), "status": current_status(patient),
-            "identifier": current_identifiers(patient).first()}
+            "identifier": current_identifiers(patient).first(),
+            "open_visit": patient.encounters.filter(status="OPEN").first()}
 
 
 # ---------------------------------------------------------------- registration

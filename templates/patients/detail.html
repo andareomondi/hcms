@@ -28,6 +28,9 @@
         </div>
         <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto pt-2 lg:pt-0 border-t lg:border-t-0 border-slate-100">
             <a href="{% url 'patients:home' %}" class="bg-slate-100 text-slate-700 px-3.5 py-2 rounded-xl text-xs font-bold hover:bg-slate-200 transition">← Patients</a>
+            {% if can_open_visit and status == "ACTIVE" %}
+            <a href="{% url 'triage:open' patient.pk %}" class="bg-teal-600 text-white px-3.5 py-2 rounded-xl text-xs font-bold hover:bg-teal-700 transition">Open visit</a>
+            {% endif %}
             {% if caps.correct %}
             <a href="{% url 'patients:manage' %}" class="bg-white border border-slate-300 text-slate-700 px-3 py-2 rounded-xl text-xs font-bold hover:bg-slate-50 transition">Management</a>
             {% endif %}

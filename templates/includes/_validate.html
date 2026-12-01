@@ -1,0 +1,43 @@
+{% comment %}
+Client-side checks for forms marked data-validate. Each field marked data-required, or with data-min and
+data-max, is checked before the form is sent; the message appears under that field. The server
+repeats every check, so this only saves a round trip.
+{% endcomment %}
+<script>
+(function () {
+    function fieldWrap(el) { return el.closest("[data-field]") || el.parentElement; }
+    function show(el, message) {
+        var wrap = fieldWrap(el), box = wrap && wrap.querySelector(".field-error");
+        if (box) { box.textContent = message || ""; box.classList.toggle("hidden", !message); }
+        el.classList.toggle("border-rose-500", !!message);
+    }
+    function check(el) {
+        var v = (el.value || "").trim(), label = el.dataset.label || el.name;
+        if (el.hasAttribute("data-required") && v === "") return label + " is required.";
+        if (v === "") return "";
+        if (el.dataset.min !== undefined || el.dataset.max !== undefined) {
+            var n = Number(v);
+            if (isNaN(n)) return label + " must be a number.";
+            if (el.dataset.min !== undefined && n < Number(el.dataset.min))
+                return label + " cannot be below " + el.dataset.min + ".";
+            if (el.dataset.max !== undefined && n > Number(el.dataset.max))
+                return label + " cannot be above " + el.dataset.max + ".";
+        }
+        return "";
+    }
+    document.querySelectorAll("form[data-validate]").forEach(function (form) {
+        form.addEventListener("submit", function (event) {
+            var first = null;
+            form.querySelectorAll("[data-required], [data-min], [data-max]").forEach(function (el) {
+                var message = check(el);
+                show(el, message);
+                if (message && !first) first = el;
+            });
+            if (first) { event.preventDefault(); first.focus(); }
+        });
+        form.querySelectorAll("[data-required], [data-min], [data-max]").forEach(function (el) {
+            el.addEventListener("blur", function () { show(el, check(el)); });
+        });
+    });
+})();
+</script>

@@ -43,7 +43,8 @@ def home(request):
     rows = paginate(request, s.search_patients(request.user, query))
     rows.object_list = [s.registry_row(p) for p in rows.object_list]
     context = {"rows": rows, "query": query, "keep": keep_query(request),
-               "can_register": has_capability(request.user, Cap.PATIENT_REGISTER)}
+               "can_register": has_capability(request.user, Cap.PATIENT_REGISTER),
+               "can_open_visit": has_capability(request.user, Cap.ENCOUNTER_OPEN)}
     template = "patients/_results.html" if request.headers.get("HX-Request") else "patients/home.html"
     return render(request, template, context)
 
@@ -127,6 +128,7 @@ def detail(request, pk):
         "keep": keep_query(request),
         "active_allergies": [a for a in patient.allergies.all() if s.allergy_status(a) == "ACTIVE"],
         "age": s.age_on(profile.date_of_birth) if profile else None,
+        "can_open_visit": has_capability(user, Cap.ENCOUNTER_OPEN),
         "status_form": StatusForm(can_void=caps["void"]),
         "sexes": list(rules.catalogue("PATIENT_SEXES").items()),
         "identifier_kinds": list(rules.catalogue("PATIENT_IDENTIFIER_KINDS").items()),

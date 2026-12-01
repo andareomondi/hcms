@@ -1,0 +1,35 @@
+{% extends "base.html" %} {% block title %}Open visit - {{ name }}{% endblock %} {% block content %}
+<div class="max-w-xl mx-auto bg-white p-8 rounded-2xl shadow-sm border border-slate-200 space-y-6">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900">Open a visit</h1>
+        <p class="text-sm text-slate-600">Patient: <strong>{{ name }}</strong> <span class="font-mono text-xs text-slate-500">{{ patient.hospital_number }}</span></p>
+        <p class="text-xs text-slate-500 mt-2">Routine and pregnancy checkups are billed first and wait in the queue until paid. Emergency and resuscitation go straight to triage.</p>
+    </div>
+    {% if open_encounter %}
+    <div class="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+        <p class="font-bold">This patient already has an open visit.</p>
+        <p class="mt-1">Opened {{ open_encounter.opened_at|date:"d M Y H:i" }} ({{ open_encounter.get_encounter_type_display|default:open_encounter.encounter_type }}). A new visit cannot be opened until it is closed.</p>
+        <a href="{% url 'triage:queue' %}" class="mt-2 inline-block font-bold text-amber-900 underline">Go to the triage board</a>
+    </div>
+    {% else %}
+    <form method="post" novalidate data-validate class="space-y-5">
+        {% csrf_token %}
+        <div data-field="encounter_type">
+            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Visit type *</label>
+            <select name="encounter_type" data-required data-label="Visit type" class="w-full border rounded-xl px-3 py-2 text-sm bg-white">
+                <option value="">Choose a visit type</option>
+                {% for t in types %}<option value="{{ t.code }}" {% if values.encounter_type == t.code %}selected{% endif %}>{{ t.label }}{% if t.prepay %} (payment first){% else %} (no payment hold){% endif %}</option>{% endfor %}
+            </select>
+            <p class="field-error text-xs text-rose-600 mt-1 {% if not errors.encounter_type %}hidden{% endif %}">{% for e in errors.encounter_type %}{{ e }}{% endfor %}</p>
+        </div>
+        <div data-field="chief_complaint">
+            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Reason for visit *</label>
+            <textarea name="chief_complaint" rows="3" data-required data-label="Reason for visit" placeholder="e.g. Fever for 3 days, productive cough" class="w-full border rounded-xl px-3 py-2 text-sm">{{ values.chief_complaint }}</textarea>
+            <p class="field-error text-xs text-rose-600 mt-1 {% if not errors.chief_complaint %}hidden{% endif %}">{% for e in errors.chief_complaint %}{{ e }}{% endfor %}</p>
+        </div>
+        <button type="submit" class="w-full bg-indigo-600 text-white py-2.5 rounded-xl font-semibold hover:bg-indigo-700">Open visit</button>
+    </form>
+    {% endif %}
+</div>
+{% include "includes/_validate.html" %}
+{% endblock %}

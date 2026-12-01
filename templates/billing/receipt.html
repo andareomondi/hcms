@@ -1,0 +1,27 @@
+{% extends "base.html" %} {% block title %}Receipt {{ payment.receipt_number }}{% endblock %} {% block content %}
+<style>@media print { nav, header, .no-print { display: none !important; } body { background: white; } }</style>
+<div class="max-w-md mx-auto bg-white p-8 rounded-2xl shadow-sm border border-slate-200 space-y-5" id="receipt">
+    <div class="flex justify-between items-start no-print">
+        <a href="{% url 'billing:encounter' payment.encounter.pk %}" class="text-xs text-slate-500 hover:underline">← Bill</a>
+        <button onclick="window.print()" class="bg-slate-800 text-white px-3 py-1.5 rounded-xl text-xs font-bold hover:bg-slate-900">Print</button>
+    </div>
+    <div class="text-center space-y-1">
+        <p class="text-xs uppercase tracking-wider font-bold text-slate-500">Payment receipt</p>
+        <p class="text-xl font-bold text-slate-900 font-mono">{{ payment.receipt_number }}</p>
+        <p class="text-xs text-slate-500">{{ payment.recorded_at|date:"d M Y H:i" }}</p>
+    </div>
+    <dl class="grid grid-cols-2 gap-y-2 text-sm">
+        <dt class="text-slate-500">Patient</dt><dd class="font-semibold text-right">{{ name }}</dd>
+        <dt class="text-slate-500">Hospital no.</dt><dd class="font-mono text-right">{{ payment.encounter.patient.hospital_number }}</dd>
+        <dt class="text-slate-500">Paid by</dt><dd class="text-right">{{ payment.payer_display }}</dd>
+        <dt class="text-slate-500">Method</dt><dd class="text-right">{{ payment.get_method_display }}</dd>
+        {% if payment.reference %}<dt class="text-slate-500">Reference</dt><dd class="font-mono text-right">{{ payment.reference }}</dd>{% endif %}
+        <dt class="text-slate-500">Taken by</dt><dd class="text-right">{{ payment.recorded_by.get_full_name|default:payment.recorded_by.email }}</dd>
+    </dl>
+    <div class="border-t pt-4 flex justify-between items-center">
+        <span class="font-bold text-slate-700">Amount paid</span>
+        <span class="text-2xl font-extrabold text-emerald-700">KES {{ payment.amount|floatformat:2 }}</span>
+    </div>
+    <p class="text-xs text-slate-500">Outstanding after this payment: KES {{ balance|floatformat:2 }}</p>
+</div>
+{% endblock %}

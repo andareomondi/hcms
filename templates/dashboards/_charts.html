@@ -17,16 +17,27 @@
 <script>
 (function () {
     var charts = JSON.parse(document.getElementById("chart-data").textContent);
-    var palette = ["#0d9488", "#0ea5e9", "#f59e0b", "#8b5cf6", "#ef4444", "#10b981", "#64748b"];
+    var palette = ["#0d9488", "#0ea5e9", "#f59e0b", "#8b5cf6", "#ef4444", "#10b981", "#64748b",
+                   "#ec4899", "#84cc16", "#06b6d4", "#f97316", "#6366f1"];
     Object.keys(charts).forEach(function (id) {
         var spec = charts[id];
         var el = document.getElementById("c-" + id);
         if (!el || typeof Chart === "undefined") { return; }
+        // Doughnut and pie charts have one dataset with one slice per label, so each slice needs its own colour.
+        var slices = spec.type === "doughnut" || spec.type === "pie";
         spec.data.datasets.forEach(function (ds, i) {
-            ds.backgroundColor = ds.backgroundColor || palette[i % palette.length];
-            ds.borderColor = ds.borderColor || palette[i % palette.length];
+            if (slices) {
+                ds.backgroundColor = ds.backgroundColor || spec.data.labels.map(function (_, k) { return palette[k % palette.length]; });
+                ds.borderColor = "#ffffff";
+            } else {
+                ds.backgroundColor = ds.backgroundColor || palette[i % palette.length];
+                ds.borderColor = ds.borderColor || palette[i % palette.length];
+            }
         });
-        new Chart(el, { type: spec.type, data: spec.data, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: spec.data.datasets.length > 1 } } } });
+        // The key is always shown for slices, so every colour has a name; other charts show it only with several series.
+        var showLegend = slices || spec.data.datasets.length > 1;
+        new Chart(el, { type: spec.type, data: spec.data, options: { responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { display: showLegend, position: "bottom" } } } });
     });
 })();
 </script>

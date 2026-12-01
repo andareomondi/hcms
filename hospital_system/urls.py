@@ -13,6 +13,9 @@ urlpatterns = [
     path("dashboard/", include("dashboards.urls")),
     path("notifications/", include("notifications.urls")),
     path("patients/", include("patients.urls")),
+    path("triage/", include("triage.urls")),
+    path("billing/", include("billing.urls")),
+    path("doctors/", include("doctors_portal.urls")),
     path("access/", include("access.urls")),
     path("", include("core.urls")),
 ]
