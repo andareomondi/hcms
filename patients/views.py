@@ -248,3 +248,33 @@ def resolve_duplicate(request, pk):
 def overview(request):
     data = _chart_data(PATIENT_LAYOUT, None)
     return render(request, "patients/overview.html", {"chart_data": data, "layout": _layout(PATIENT_LAYOUT, data)})
+
+
+@capability_required(Cap.PATIENT_VIEW)
+def print_file(request, pk):
+    """Printable full file, as legacy 'Print Full File'. Finance is included only for billing staff."""
+    from billing.models import Payment
+    from billing import services as billing_services
+    from django.utils import timezone
+    from triage.models import Encounter
+
+    patient = get_object_or_404(Patient, pk=pk)
+    finance = any(has_capability(request.user, cap)
+                  for cap in (Cap.BILLING_POST, Cap.BILLING_PAY, Cap.BILLING_REFUND))
+    visits = []
+    for enc in Encounter.objects.filter(patient=patient).order_by("opened_at").prefetch_related(
+            "vitals", "clinical_notes__author", "clinical_notes__addenda__author"):
+        item = {"encounter": enc, "type_label": rules.encounter_types()[enc.encounter_type]["label"],
+                "vitals": list(enc.vitals.order_by("recorded_at")), "notes": list(enc.clinical_notes.all())}
+        if finance:
+            item["charges"] = list(enc.charges.order_by("created_at"))
+            item["payments"] = list(Payment.objects.filter(encounter=enc).order_by("recorded_at"))
+            item["balance"] = billing_services.balance(enc)
+        visits.append(item)
+    return render(request, "patients/print_file.html", {
+        "patient": patient, "profile": s.current_profile(patient),
+        "identifiers": s.current_identifiers(patient), "contacts": s.current_contacts(patient),
+        "status": s.current_status(patient), "consent": patient.consents.order_by("-recorded_at").first(),
+        "allergies": patient.allergies.order_by("recorded_at"), "visits": visits, "finance": finance,
+        "printed_by": request.user.get_full_name() or request.user.email, "printed_at": timezone.now(),
+    })

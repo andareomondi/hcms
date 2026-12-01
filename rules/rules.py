@@ -194,7 +194,7 @@ LOCATION_KINDS = {
 
 SHIFT = {
     "max_hours": 15,  # auto-close cap, measured from clock-in
-    "min_rest_hours": 0,  # clock-out to next clock-in
+    "min_rest_hours": 9,  # clock-out to next clock-in
     "max_locations_at_once": 1,
 }
 
@@ -206,7 +206,7 @@ SHIFT = {
 
 REGISTRATION = {  # SUPERUSER_ONLY
     "open": False,
-    "opened_at": "2026-12-01T07:29:05+00:00",  # ISO datetime string when opened, or None
+    "opened_at": None,  # ISO datetime string when opened, or None
     "auto_close_hours": 72,
 }
 

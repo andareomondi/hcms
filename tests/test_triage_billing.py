@@ -292,3 +292,17 @@ class PaymentPayerTests(Base):
         b.approve_charge(self.billing, extra)
         extra.refresh_from_db()
         self.assertEqual(extra.status, "APPROVED")
+
+
+class TriageNotesAndPrintTests(Base):
+    def test_triage_notes_are_saved_with_the_vitals(self):
+        enc = t.open_encounter(self.reception, self.patient, encounter_type="EMERGENCY", chief_complaint="Fall")
+        t.record_triage(self.nurse, enc, dict(VITALS, priority="2", doctor=str(self.doctor.pk),
+                                              notes="Tearful, hip pain"))
+        self.assertEqual(enc.vitals.first().notes, "Tearful, hip pain")
+
+    def test_print_full_file_renders_and_is_refused_to_nobody_without_view(self):
+        self.client.force_login(self.reception)
+        response = self.client.get(reverse("patients:print_file", args=[self.patient.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Print")

@@ -31,6 +31,7 @@
                 <ul class="mt-2 space-y-1">{% for v in vitals|slice:"1:" %}<li>{{ v.recorded_at|date:"d M H:i" }} · {{ v.temperature_c }} °C · pulse {{ v.pulse_bpm }}</li>{% endfor %}</ul>
             </details>
             {% endif %}
+            {% if latest.notes %}<p class="text-xs text-slate-600 mt-3"><span class="font-bold">Triage notes:</span> {{ latest.notes }}</p>{% endif %}
             {% else %}<p class="text-sm text-slate-500 italic">No triage recorded.</p>{% endif %}
             <p class="text-xs mt-4 {% if cleared %}text-emerald-700{% else %}text-amber-700{% endif %}">Payment: {% if cleared %}cleared{% else %}not yet cleared{% endif %} · Outstanding KES {{ balance|floatformat:2 }}</p>
         </section>

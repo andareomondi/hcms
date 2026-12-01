@@ -1,0 +1,73 @@
+{% extends "base.html" %} {% block title %}Full file - {{ patient.hospital_number }}{% endblock %} {% block content %}
+<style>
+@media print {
+    nav, header, aside, .no-print { display: none !important; }
+    body { background: white !important; }
+    .print-section { break-inside: avoid; }
+}
+</style>
+<div class="max-w-4xl mx-auto space-y-6">
+    <div class="no-print flex justify-between items-center bg-slate-50 border border-slate-200 px-4 py-2.5 rounded-xl">
+        <a href="{% url 'patients:detail' patient.pk %}" class="text-xs text-slate-600 hover:underline">← Patient file</a>
+        <button onclick="window.print()" class="bg-slate-900 text-white px-3.5 py-2 rounded-xl text-xs font-bold hover:bg-slate-800">Print</button>
+    </div>
+
+    <header class="print-section bg-white border border-slate-300 rounded-xl p-5">
+        <h1 class="text-xl font-bold text-slate-900">{{ profile.first_name }} {{ profile.last_name }}</h1>
+        <p class="text-sm text-slate-600 font-mono">{{ patient.hospital_number }}</p>
+        <dl class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-3 text-sm">
+            <div><dt class="text-xs uppercase text-slate-500">Sex</dt><dd>{{ profile.sex|default:"—" }}</dd></div>
+            <div><dt class="text-xs uppercase text-slate-500">Date of birth</dt><dd>{{ profile.date_of_birth|date:"d M Y"|default:"—" }}</dd></div>
+            <div><dt class="text-xs uppercase text-slate-500">Status</dt><dd>{{ status }}</dd></div>
+            <div><dt class="text-xs uppercase text-slate-500">Printed</dt><dd>{{ printed_at|date:"Y-m-d H:i" }} by {{ printed_by }}</dd></div>
+        </dl>
+        <div class="mt-4 grid md:grid-cols-2 gap-4 text-sm">
+            <div>
+                <p class="text-xs uppercase font-bold text-slate-500 mb-1">Identifiers</p>
+                {% for i in identifiers %}<p>{{ i.kind }}: <span class="font-mono">{{ i.value }}</span></p>{% empty %}<p class="text-slate-500 italic">None recorded</p>{% endfor %}
+            </div>
+            <div>
+                <p class="text-xs uppercase font-bold text-slate-500 mb-1">Contacts</p>
+                {% for c in contacts %}<p>{{ c.kind|title }}: {{ c.value }}</p>{% empty %}<p class="text-slate-500 italic">None recorded</p>{% endfor %}
+            </div>
+        </div>
+    </header>
+
+    <section class="print-section bg-white border border-rose-300 rounded-xl p-5">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-rose-800 mb-2">Allergies</h2>
+        {% for a in allergies %}<p class="text-sm">{{ a.substance }} · {{ a.category }} · {{ a.severity }}{% if a.reaction %} · {{ a.reaction }}{% endif %}</p>
+        {% empty %}<p class="text-sm text-slate-500 italic">No allergies recorded</p>{% endfor %}
+    </section>
+
+    <section class="print-section bg-white border border-slate-300 rounded-xl p-5">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-800 mb-2">Consent</h2>
+        {% if consent %}<p class="text-sm">{{ consent.get_status_display|default:consent.status }} · {{ consent.recorded_at|date:"Y-m-d H:i" }}{% if consent.given_by_name %} · given by {{ consent.given_by_name }} ({{ consent.relationship }}){% endif %}</p>
+        {% else %}<p class="text-sm text-slate-500 italic">No consent recorded</p>{% endif %}
+    </section>
+
+    {% for v in visits %}
+    <section class="print-section bg-white border border-slate-300 rounded-xl p-5 space-y-3">
+        <h2 class="text-sm font-bold text-slate-900">Visit {{ forloop.counter }}: {{ v.type_label }} · {{ v.encounter.opened_at|date:"Y-m-d H:i" }}</h2>
+        <p class="text-sm"><span class="font-bold">Reason:</span> {{ v.encounter.chief_complaint }}</p>
+        {% for vit in v.vitals %}
+        <p class="text-xs text-slate-700">Triage {{ vit.recorded_at|date:"H:i" }}: temp {{ vit.temperature_c }} °C · pulse {{ vit.pulse_bpm }} · BP {{ vit.systolic_mmhg }}/{{ vit.diastolic_mmhg }} · RR {{ vit.respiratory_rate }} · SpO2 {{ vit.spo2_percent }}%{% if vit.notes %} · Notes: {{ vit.notes }}{% endif %}</p>
+        {% endfor %}
+        {% for n in v.notes %}
+        <div class="border-l-4 border-slate-300 pl-3 text-sm space-y-1">
+            <p class="text-xs text-slate-500">{{ n.created_at|date:"Y-m-d H:i" }} · {{ n.author.email }}</p>
+            <p><span class="font-bold">Complaint:</span> {{ n.presenting_complaint }}</p>
+            {% if n.examination %}<p><span class="font-bold">Examination:</span> {{ n.examination }}</p>{% endif %}
+            <p><span class="font-bold">Diagnosis:</span> {{ n.diagnosis }}</p>
+            {% if n.plan %}<p><span class="font-bold">Plan:</span> {{ n.plan }}</p>{% endif %}
+            {% for a in n.addenda.all %}<p class="text-xs text-slate-600">Addendum {{ a.created_at|date:"Y-m-d H:i" }} · {{ a.author.email }}: {{ a.text }}</p>{% endfor %}
+        </div>
+        {% endfor %}
+        {% if finance %}
+        <p class="text-xs text-slate-700 border-t pt-2">Billing: outstanding KES {{ v.balance|floatformat:2 }} · payments: {% for p in v.payments %}{{ p.receipt_number }} KES {{ p.amount|floatformat:2 }}{% if not forloop.last %}, {% endif %}{% empty %}none{% endfor %}</p>
+        {% endif %}
+    </section>
+    {% empty %}
+    <p class="text-sm text-slate-500 italic">No visits on file.</p>
+    {% endfor %}
+</div>
+{% endblock %}

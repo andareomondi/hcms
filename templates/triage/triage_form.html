@@ -48,6 +48,10 @@
                 {% endfor %}
             </div>
         </section>
+        <div data-field="notes">
+            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Triage notes</label>
+            <textarea name="notes" rows="3" maxlength="2000" placeholder="Anything the doctor should know from triage" class="w-full border rounded-xl px-3 py-2 text-sm">{{ values.notes }}</textarea>
+        </div>
         <button type="submit" class="w-full bg-indigo-600 text-white py-2.5 rounded-xl font-semibold hover:bg-indigo-700">Save triage and queue patient</button>
     </form>
 </div>
