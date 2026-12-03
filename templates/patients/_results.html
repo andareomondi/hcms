@@ -21,7 +21,7 @@
                     <td class="px-4 py-3 font-mono text-xs text-slate-700 whitespace-nowrap">{{ row.patient.hospital_number }}</td>
                     <td class="px-4 py-3 text-slate-600 whitespace-nowrap">{% if row.profile %}{{ row.profile.date_of_birth|date:"d M Y" }}{% endif %}</td>
                     <td class="px-4 py-3 text-slate-600 whitespace-nowrap">{% if row.profile %}{{ row.profile.get_sex_display }}{% endif %}</td>
-                    <td class="px-4 py-3 text-slate-600 whitespace-nowrap">{% if row.identifier %}{{ row.identifier.value }}{% else %}None{% endif %}</td>
+                    <td class="px-4 py-3 text-slate-600 whitespace-nowrap">{% if row.identifier %}{{ row.identifier.shown }}{% else %}None{% endif %}</td>
                     <td class="px-4 py-3 whitespace-nowrap">
                         {% if row.status == "ACTIVE" %}
                             <span class="inline-flex items-center bg-emerald-50 text-emerald-800 text-xs px-2.5 py-1 rounded-full font-bold border border-emerald-200">Active</span>

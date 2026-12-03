@@ -1,8 +1,9 @@
-{% extends "base.html" %} {% block title %}Pregnancy - {{ name }}{% endblock %} {% block content %}
+{% extends "base.html" %}{% load maternity_tags %} {% block title %}Pregnancy - {{ name }}{% endblock %} {% block content %}
 <div class="space-y-6">
     <div>
         <a href="{% url 'maternity:list' %}" class="text-xs text-slate-500 hover:underline">← Maternity</a>
         <h1 class="text-2xl font-bold text-slate-900">{{ name }}</h1>
+        <a href="{% url 'maternity:labour' %}" class="text-teal-700 text-xs font-bold">Labour board</a>
         <p class="text-sm text-slate-500">G{{ p.gravida }} P{{ p.parity }} · {{ p.patient.hospital_number }} · {{ p.get_status_display }}{% if p.lmp %} · LMP {{ p.lmp|date:"d M Y" }}{% endif %}{% if p.edd %} · due {{ p.edd|date:"d M Y" }}{% endif %}</p>
         {% if p.risk_factors %}<p class="text-sm text-amber-800 mt-1"><span class="font-bold">Risk factors:</span> {{ p.risk_factors }}</p>{% endif %}
     </div>
@@ -38,14 +39,31 @@
             <p class="text-sm">{{ delivery.delivered_at|date:"d M Y H:i" }} · {{ delivery.get_delivery_type_display }} · {{ delivery.get_outcome_display }} · attended by {{ delivery.attendant }}</p>
             {% if delivery.complications %}<p class="text-sm text-amber-800"><span class="font-bold">Complications:</span> {{ delivery.complications }}</p>{% endif %}
             <ul class="text-sm divide-y divide-slate-100">
-            {% for n in newborns %}
-                <li class="py-2">Newborn {{ n.birth_order }}: {{ n.temporary_name }} · {{ n.get_sex_display }}{% if n.birth_weight_kg %} · {{ n.birth_weight_kg }} kg{% endif %}{% if n.apgar_1 is not None %} · Apgar {{ n.apgar_1 }}{% if n.apgar_5 is not None %}/{{ n.apgar_5 }}{% endif %}{% endif %}</li>
-            {% empty %}<li class="py-2 text-slate-500 italic">No newborns recorded.</li>{% endfor %}
+            {% for b in babies %}{% with n=b.n %}
+                <li class="py-2">Newborn {{ n.birth_order }}: {{ n.temporary_name }} · {{ n.get_sex_display }}{% if n.birth_weight_kg %} · {{ n.birth_weight_kg }} kg{% endif %}{% if n.apgar_1 is not None %} · Apgar {{ n.apgar_1 }}{% if n.apgar_5 is not None %}/{{ n.apgar_5 }}{% endif %}{% endif %}
+                    {% if n.patient %}<div class="text-xs text-slate-600">Patient {{ n.patient.hospital_number }}</div>{% endif %}
+                    <div class="mt-1 text-xs"><span class="font-bold">Vaccinations</span>
+                        <ul class="ml-4 list-disc">{% for v in b.vaccines %}<li>{{ v.name }} (due {{ v.due_date|date:"d M Y" }}, {{ v.route }}){% if v.given_at %} given {{ v.given_at|date:"d M Y" }}{% elif b.batches|get_item:v.code %}
+                            <form method="post" action="{% url 'maternity:give_vaccine' v.pk %}" class="inline">{% csrf_token %}<select name="batch" class="border rounded px-1">{% for batch in b.batches|get_item:v.code %}<option value="{{ batch.pk }}">{{ batch.batch_number }} exp {{ batch.expiry_date|date:"M Y" }}</option>{% endfor %}</select> <button class="text-teal-700 font-bold">Record given</button></form>{% else %} <span class="text-slate-500">no stock in pharmacy</span>{% endif %}</li>{% endfor %}</ul>
+                        <p class="text-slate-500">Schedule ported from the legacy app; verify against the national schedule. No reminders are sent.</p>
+                    </div>
+                    <div class="mt-1 text-xs"><span class="font-bold">Name corrections</span>
+                        <ul class="ml-4 list-disc">{% for c in b.corrections %}<li>{{ c.first_name }} {{ c.last_name }}: {{ c.get_status_display }} ({{ c.reason }}){% if c.status == "PENDING" and can_correct %}
+                            <form method="post" action="{% url 'maternity:decide_correction' c.pk %}" class="inline">{% csrf_token %}<button name="decision" value="approve" class="text-teal-700 font-bold">Approve</button> <button name="decision" value="reject" class="text-rose-700 font-bold">Reject</button></form>{% endif %}</li>{% endfor %}</ul>
+                        <form method="post" action="{% url 'maternity:request_correction' n.pk %}" class="flex flex-wrap gap-2 mt-1">{% csrf_token %}
+                            <input name="first_name" placeholder="Corrected first name" class="border rounded px-2 py-1">
+                            <input name="last_name" placeholder="Corrected last name" class="border rounded px-2 py-1">
+                            <input name="reason" placeholder="Reason" class="border rounded px-2 py-1 w-56">
+                            <button class="text-teal-700 font-bold">Request correction</button>
+                        </form>
+                    </div>
+                </li>
+            {% endwith %}{% empty %}<li class="py-2 text-slate-500 italic">No newborns recorded.</li>{% endfor %}
             </ul>
             <form method="post" action="{% url 'maternity:add_newborn' p.pk %}" class="grid md:grid-cols-4 gap-2 text-sm" novalidate data-validate>{% csrf_token %}
                 <input name="temporary_name" required data-required data-label="Temporary name" placeholder="Temporary name" class="border rounded-lg px-2 py-1">
                 <select name="sex" required data-required data-label="Sex" class="border rounded-lg px-2 py-1"><option value="">Sex</option><option value="M">Male</option><option value="F">Female</option></select>
-                <input name="birth_order" required inputmode="numeric" value="{{ newborns|length|add:'1' }}" data-required data-label="Birth order" class="border rounded-lg px-2 py-1">
+                <input name="birth_order" required inputmode="numeric" value="{{ babies|length|add:'1' }}" data-required data-label="Birth order" class="border rounded-lg px-2 py-1">
                 <input name="birth_weight_kg" inputmode="decimal" placeholder="Weight (kg)" class="border rounded-lg px-2 py-1">
                 <input name="apgar_1" inputmode="numeric" placeholder="Apgar 1 min" class="border rounded-lg px-2 py-1">
                 <input name="apgar_5" inputmode="numeric" placeholder="Apgar 5 min" class="border rounded-lg px-2 py-1">
@@ -58,6 +76,7 @@
                 <select name="delivery_type" required data-required data-label="Delivery type" class="border rounded-lg px-2 py-1"><option value="">Delivery type</option>{% for code, label in delivery_types %}<option value="{{ code }}">{{ label }}</option>{% endfor %}</select>
                 <select name="outcome" required data-required data-label="Outcome" class="border rounded-lg px-2 py-1"><option value="">Outcome</option>{% for code, label in outcomes %}<option value="{{ code }}">{{ label }}</option>{% endfor %}</select>
                 <input name="attendant" required data-required data-label="Attendant" placeholder="Attendant" class="border rounded-lg px-2 py-1">
+                <select name="encounter" class="border rounded-lg px-2 py-1 md:col-span-2"><option value="">Open visit for billing</option>{% for e in open_encounters %}<option value="{{ e.pk }}">{{ e.patient.hospital_number }} · visit {{ e.opened_at|date:"d M H:i" }}</option>{% endfor %}</select>
                 <input name="complications" placeholder="Complications (if any)" class="border rounded-lg px-2 py-1 md:col-span-3">
                 <button class="bg-teal-600 text-white px-3 py-1 rounded-lg text-xs font-bold">Record delivery and close pregnancy</button>
             </form>

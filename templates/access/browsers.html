@@ -5,7 +5,7 @@
 <tr style="text-align:left"><th>User</th><th>Status</th><th>Requested</th><th>IP</th><th></th></tr>
 {% for b in rows %}<tr style="border-top:1px solid #e2e8f0">
 <td>{{ b.user.get_full_name|default:b.user.email }}</td><td>{{ b.get_status_display }}</td>
-<td>{{ b.requested_at|date:"Y-m-d H:i" }}</td><td>{{ b.enrolled_ip|default:"" }}</td>
+<td>{{ b.requested_at|date:"Y-m-d H:i" }}</td><td>{{ b.enrolled_ip_masked }}</td>
 <td>
 {% if b.status == "PENDING" %}<form method="post" action="{% url 'access:browser_action' b.pk %}">{% csrf_token %}<input type="hidden" name="action" value="approve"><button type="submit" style="width:auto;min-height:32px;margin:0;padding:0 8px">Approve</button></form>{% endif %}
 {% if b.status == "LOCKED" %}<form method="post" action="{% url 'access:browser_action' b.pk %}">{% csrf_token %}<input type="hidden" name="action" value="unlock"><button type="submit" style="width:auto;min-height:32px;margin:0;padding:0 8px">Unlock</button></form>{% endif %}

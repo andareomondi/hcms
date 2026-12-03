@@ -106,6 +106,14 @@ def shift_min_rest_hours():
     return _m().SHIFT["min_rest_hours"]
 
 
+def changelog_prefixes():
+    return _m().CHANGELOG_PREFIXES
+
+
+def standard_shift_hours():
+    return _m().SHIFT["standard_hours"]
+
+
 def max_locations_at_once():
     return _m().SHIFT["max_locations_at_once"]
 

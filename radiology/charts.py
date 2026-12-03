@@ -38,3 +38,39 @@ BUILDERS = {
     "imaging_per_day": imaging_per_day,
     "reports_by_critical": reports_by_critical,
 }
+
+
+def backlog_by_modality(scope=None):
+    from collections import Counter as _Counter
+    counts = _Counter(ImagingOrder.objects.filter(status__in=ImagingOrder.OPEN_STATES)
+                      .values_list("procedure__modality", flat=True))
+    labels = [dict(ImagingProcedure.MODALITY).get(k, k) for k in counts]
+    return _bar(labels, [("Open orders", list(counts.values()))], "Open scans waiting, by modality")
+
+
+def cancellations_by_modality(scope=None):
+    from collections import Counter as _Counter
+    counts = _Counter(ImagingOrder.objects.filter(status="CANCELLED").values_list("procedure__modality", flat=True))
+    labels = [dict(ImagingProcedure.MODALITY).get(k, k) for k in counts]
+    return _bar(labels, [("Cancelled", list(counts.values()))], "Cancelled scans, by modality")
+
+
+def turnaround_hours_by_modality(scope=None):
+    """Average hours from ordering to release, per modality, for released scans."""
+    totals, counts = {}, {}
+    for order in ImagingOrder.objects.filter(status="RELEASED", released_at__isnull=False).select_related("procedure"):
+        hours = (order.released_at - order.ordered_at).total_seconds() / 3600
+        key = order.procedure.modality
+        totals[key] = totals.get(key, 0) + hours
+        counts[key] = counts.get(key, 0) + 1
+    keys = sorted(totals)
+    labels = [dict(ImagingProcedure.MODALITY).get(k, k) for k in keys]
+    values = [round(totals[k] / counts[k], 1) for k in keys]
+    return _bar(labels, values, "Average hours from order to release, by modality")
+
+
+BUILDERS.update({
+    "backlog_by_modality": backlog_by_modality,
+    "cancellations_by_modality": cancellations_by_modality,
+    "turnaround_hours_by_modality": turnaround_hours_by_modality,
+})

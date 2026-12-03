@@ -64,8 +64,90 @@ class Delivery(models.Model):
     outcome = models.CharField(max_length=12, choices=OUTCOME)
     attendant = models.CharField(max_length=120)
     complications = models.TextField(blank=True)
+    encounter = models.ForeignKey("triage.Encounter", on_delete=models.PROTECT, null=True, blank=True,
+                                  related_name="deliveries")
+    charge = models.ForeignKey("billing.Charge", on_delete=models.PROTECT, null=True, blank=True,
+                               related_name="+")
     recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     recorded_at = models.DateTimeField(auto_now_add=True)
+
+
+class DeliveryPrice(models.Model):
+    """Catalogue: which price item bills each delivery type. Editable by the maternity lead and admin."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    delivery_type = models.CharField(max_length=12, choices=Delivery.TYPE, unique=True)
+    price_item = models.ForeignKey("billing.PriceItem", on_delete=models.PROTECT, related_name="+")
+    active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["delivery_type"]
+
+
+class LabourBed(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField(max_length=40, unique=True)
+    active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
+class LabourStay(models.Model):
+    STATUS = [("ACTIVE", "In labour"), ("TO_WARD", "Moved to ward"), ("DELIVERED", "Delivered")]
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    pregnancy = models.ForeignKey(Pregnancy, on_delete=models.PROTECT, related_name="labour_stays")
+    encounter = models.ForeignKey("triage.Encounter", on_delete=models.PROTECT, related_name="labour_stays")
+    bed = models.ForeignKey(LabourBed, on_delete=models.PROTECT, related_name="stays")
+    status = models.CharField(max_length=10, choices=STATUS, default="ACTIVE", db_index=True)
+    admitted_at = models.DateTimeField(auto_now_add=True)
+    left_at = models.DateTimeField(null=True, blank=True)
+    admission = models.ForeignKey("wards.Admission", on_delete=models.PROTECT, null=True, blank=True,
+                                  related_name="+")
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        ordering = ["-admitted_at"]
+        constraints = [models.UniqueConstraint(fields=["bed"], condition=Q(status="ACTIVE"),
+                                               name="one_active_labour_stay_per_bed")]
+
+
+class NameCorrection(models.Model):
+    """A correction to a newborn's registered name. The requester cannot approve their own request."""
+    STATUS = [("PENDING", "Pending"), ("APPLIED", "Applied"), ("REJECTED", "Rejected")]
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    newborn = models.ForeignKey("Newborn", on_delete=models.PROTECT, related_name="name_corrections")
+    first_name = models.CharField(max_length=100)
+    last_name = models.CharField(max_length=100)
+    reason = models.TextField()
+    status = models.CharField(max_length=10, choices=STATUS, default="PENDING", db_index=True)
+    requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    requested_at = models.DateTimeField(auto_now_add=True)
+    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+                                   related_name="+")
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decision_note = models.TextField(blank=True)
+
+
+class Vaccination(models.Model):
+    STATUS = [("DUE", "Due"), ("GIVEN", "Given"), ("OVERDUE", "Overdue")]
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    newborn = models.ForeignKey("Newborn", on_delete=models.PROTECT, related_name="vaccinations")
+    code = models.CharField(max_length=20)
+    name = models.CharField(max_length=80)
+    route = models.CharField(max_length=20)
+    due_date = models.DateField(db_index=True)
+    given_at = models.DateTimeField(null=True, blank=True)
+    batch = models.ForeignKey("pharmacy.StockBatch", on_delete=models.PROTECT, null=True, blank=True,
+                              related_name="+")
+    given_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+                                 related_name="+")
+
+    class Meta:
+        ordering = ["due_date", "code"]
+        constraints = [models.UniqueConstraint(fields=["newborn", "code"], name="one_vaccine_per_child")]
 
 
 class Newborn(models.Model):

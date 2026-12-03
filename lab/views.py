@@ -13,7 +13,7 @@ from staff.decorators import capability_required
 from staff.permissions import has_capability
 
 from . import services as lab
-from .models import LabOrder, TestCatalogue
+from .models import LabOrder, LabPanel, TestCatalogue
 
 WORK_CAPS = (Cap.LAB_COLLECT, Cap.LAB_RECEIVE, Cap.LAB_ENTER_RESULT, Cap.LAB_VERIFY, Cap.LAB_AMEND)
 
@@ -97,3 +97,53 @@ def save_test(request, pk=None):
     except ValidationError as exc:
         _show(request, exc)
     return redirect(reverse("lab:catalogue"))
+
+
+@capability_required(Cap.PATIENT_VIEW)
+def order_label(request, pk):
+    """A specimen label with a Code 128 barcode for one lab order."""
+    import io
+    from django.http import HttpResponse
+    from reportlab.graphics.barcode import code128
+    from reportlab.lib.pagesizes import A7
+    from reportlab.pdfgen import canvas
+    from core.audit import log_action
+    order = get_object_or_404(LabOrder.objects.select_related("encounter__patient", "test"), pk=pk)
+    patient = order.encounter.patient
+    code = str(order.pk).replace("-", "")[:12].upper()
+    buf = io.BytesIO()
+    pdf = canvas.Canvas(buf, pagesize=A7)
+    width, height = A7
+    pdf.setFont("Helvetica-Bold", 10)
+    pdf.drawString(10, height - 22, patient.hospital_number)
+    pdf.setFont("Helvetica", 8)
+    pdf.drawString(10, height - 36, f"{order.test.name} · {order.test.specimen or 'specimen'}")
+    pdf.drawString(10, height - 48, f"Ordered {order.ordered_at:%d %b %Y %H:%M}")
+    bar = code128.Code128(code, barHeight=36, barWidth=1.1)
+    bar.drawOn(pdf, 10, height - 100)
+    pdf.setFont("Helvetica", 7)
+    pdf.drawString(10, 12, code)
+    pdf.showPage()
+    pdf.save()
+    log_action(request.user, "lab.label_printed", patient,
+               {"description": f"Specimen label printed for {order.test.name}, {patient.hospital_number}."})
+    response = HttpResponse(buf.getvalue(), content_type="application/pdf")
+    response["Content-Disposition"] = f'inline; filename="label-{code}.pdf"'
+    return response
+
+
+@capability_required(Cap.PATIENT_VIEW)
+def encounter_print(request, pk):
+    """Printable results for one visit. Only released results print. Results are not sent to the patient electronically."""
+    from django.shortcuts import render as _render
+    from triage.models import Encounter
+    from core.audit import log_action
+    encounter = get_object_or_404(Encounter.objects.select_related("patient"), pk=pk)
+    rows = []
+    for order in encounter.lab_orders.select_related("test").filter(status="RELEASED").order_by("ordered_at"):
+        result = lab.current_result(order)
+        rows.append({"order": order, "result": result})
+    log_action(request.user, "lab.results_printed", encounter.patient,
+               {"description": f"Lab results printed for {encounter.patient.hospital_number}."})
+    return _render(request, "lab/print.html", {"encounter": encounter, "rows": rows,
+                                               "patient": encounter.patient})

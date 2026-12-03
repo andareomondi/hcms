@@ -16,7 +16,65 @@ from surgery import services as surgery
 from triage import services as triage
 from triage.models import QueueEntry
 
-from .models import ClinicalNote, ClinicalNoteAddendum
+from django.utils import timezone
+
+from notifications.services import notify
+from rules import NotifKind
+
+from .models import ClinicalNote, ClinicalNoteAddendum, NoteTemplate, Referral
+
+
+def note_templates():
+    return list(NoteTemplate.objects.filter(active=True).values("name", "presenting_complaint", "examination",
+                                                                 "diagnosis", "plan"))
+
+
+@transaction.atomic
+def refer(user, entry, to_user, reason):
+    """Passes an in-progress consultation to another doctor on duty. The visit waits for them; nothing is closed."""
+    require_in_consultation(entry)
+    reason = (reason or "").strip()
+    if not reason:
+        raise ValidationError("Write why the patient is being referred.")
+    if to_user.pk == user.pk:
+        raise ValidationError("Choose a different doctor.")
+    if not has_capability(to_user, Cap.CLINICAL_CONSULT) or to_user not in triage.doctors_on_duty():
+        raise ValidationError("That doctor is not on duty.")
+    encounter = entry.encounter
+    entry.doctor = to_user
+    entry.status = "WAITING"
+    entry.save(update_fields=["doctor", "status"])
+    Referral.objects.create(encounter=encounter, from_doctor=user, to_doctor=to_user, reason=reason)
+    notify([to_user], kind=NotifKind.REFERRAL,
+           message=f"Patient {encounter.patient.hospital_number} was referred to you: {reason}")
+    log_action(user, "clinical.referred", encounter.patient,
+               {"description": f"Referred {encounter.patient.hospital_number} to {to_user.email}: {reason}"})
+    return entry
+
+
+def handover_rows(user):
+    """Today's notes this doctor wrote (latest per visit), and referrals made to them, for the next doctor on shift."""
+    today = timezone.localdate()
+    notes = (ClinicalNote.objects.filter(author=user, created_at__date=today)
+             .select_related("encounter__patient").order_by("-created_at"))
+    rows, seen = [], set()
+    for note in notes:
+        if note.encounter_id in seen:
+            continue
+        seen.add(note.encounter_id)
+        rows.append({"note": note, "still_open": QueueEntry.objects.filter(
+            encounter=note.encounter, status__in=["WAITING", "IN_CONSULTATION"]).exists()})
+    return rows
+
+
+def search_notes(encounter_qs, query):
+    """Searches complaint, examination, diagnosis and plan across the given notes."""
+    from django.db.models import Q
+    query = (query or "").strip()
+    if not query:
+        return encounter_qs
+    return encounter_qs.filter(Q(presenting_complaint__icontains=query) | Q(examination__icontains=query)
+                               | Q(diagnosis__icontains=query) | Q(plan__icontains=query))
 
 
 def assigned_entry(user, encounter):
@@ -69,6 +127,11 @@ def add_addendum(user, entry, note, text):
 def order_lab(user, entry, test):
     require_in_consultation(entry)
     return lab.order_test(user, entry.encounter, test)
+
+
+def order_panel(user, entry, panel):
+    require_in_consultation(entry)
+    return lab.order_panel(user, entry.encounter, panel)
 
 
 @transaction.atomic

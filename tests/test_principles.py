@@ -50,7 +50,11 @@ class RulesLiveInOneFileTests(SimpleTestCase):
 
 
 # Configuration rows, not feature records. They hold a secret or a single setting, so they have no chart.
-NOT_FEATURE_MODELS = {"core.MailCredential", "patients.PatientNumberCounter", "billing.ReceiptCounter"}
+# NoteTemplate is a catalogue of starting text, not activity, so it has no statistics.
+NOT_FEATURE_MODELS = {"core.MailCredential", "patients.PatientNumberCounter", "billing.ReceiptCounter",
+                      "doctors_portal.NoteTemplate",
+                      "pharmacy.StockUnit", "lab.LabPanel", "lab.LabReferenceRange",
+                      "maternity.LabourBed", "maternity.DeliveryPrice"}
 
 
 class ChartCoverageTests(SimpleTestCase):

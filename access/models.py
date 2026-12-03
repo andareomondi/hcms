@@ -29,8 +29,9 @@ class AuthorisedBrowser(models.Model):
     redeem_hash = models.CharField(max_length=64, blank=True)
     redeem_expires_at = models.DateTimeField(null=True, blank=True)
     user_agent = models.CharField(max_length=300, blank=True)
-    enrolled_ip = models.GenericIPAddressField(null=True, blank=True)
-    last_ip = models.GenericIPAddressField(null=True, blank=True)
+    # Encrypted with HCMS_FIELD_KEY (see core.ip_crypto). Never stored or shown in plain text.
+    enrolled_ip = models.TextField(blank=True, default="")
+    last_ip = models.TextField(blank=True, default="")
     requested_at = models.DateTimeField(auto_now_add=True)
     approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
                                     null=True, blank=True, related_name="+")
@@ -42,6 +43,7 @@ class AuthorisedBrowser(models.Model):
     public_key_jwk = models.TextField(blank=True)  # the browser's P-256 public key, set at redemption
     trusted_until = models.DateTimeField(null=True, blank=True)  # OTP skipped until this time
     otp_failures = models.PositiveSmallIntegerField(default=0)
+    locked_until = models.DateTimeField(null=True, blank=True)  # temporary lock after wrong codes
     is_emergency = models.BooleanField(default=False)
 
     class Meta:
@@ -49,6 +51,12 @@ class AuthorisedBrowser(models.Model):
 
     def __str__(self):
         return f"{self.user} ({self.get_status_display()})"
+
+    @property
+    def enrolled_ip_masked(self):
+        from core.ip_crypto import decrypt_ip, mask_ip
+        ip = decrypt_ip(self.enrolled_ip)
+        return mask_ip(ip) if ip else ""
 
 
 class EmailOTP(models.Model):

@@ -5,6 +5,7 @@ from . import views
 app_name = "access"
 
 urlpatterns = [
+    path("ping/", views.ping, name="ping"),
     path("enrol/", views.enrol, name="enrol"),
     path("redeem/", views.redeem, name="redeem"),
     path("otp/", views.otp, name="otp"),
@@ -16,4 +17,5 @@ urlpatterns = [
     path("emergency/", views.emergency, name="emergency"),
     path("browsers/", views.browsers, name="browsers"),
     path("browsers/<int:pk>/action/", views.browser_action, name="browser_action"),
+    path("browsers/mine/<int:pk>/revoke/", views.my_browser_revoke, name="my_browser_revoke"),
 ]

@@ -255,3 +255,25 @@ def browser_action(request, pk):
         return render(request, "access/browsers.html", {
             "rows": _browser_rows(request), "keep": keep_query(request), "error": str(exc)})
     return redirect("access:browsers")
+
+
+@login_required
+def ping(request):
+    """Called by the idle warning's "Stay signed in" button. Any request renews the session window."""
+    return HttpResponse(status=204)
+
+
+@login_required
+@require_POST
+def my_browser_revoke(request, pk):
+    """Self-service: a user can revoke one of their own approved browsers."""
+    from .models import AuthorisedBrowser
+    browser = AuthorisedBrowser.objects.filter(pk=pk, user=request.user).first()
+    if browser is None:
+        return HttpResponseForbidden()
+    try:
+        services.revoke_browser(browser=browser, admin=request.user, ip=_ip(request))
+        messages.success(request, "That browser has been removed.")
+    except services.AccessError as exc:
+        messages.error(request, str(exc))
+    return redirect("staff:profile")

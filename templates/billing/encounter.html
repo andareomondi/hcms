@@ -181,15 +181,43 @@
     {% if can_refund %}
     <div x-show="showRefund" x-cloak style="display:none" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
         <form method="post" action="{% url 'billing:action' encounter.pk %}" @click.away="showRefund = false" class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-4">
-            {% csrf_token %}<input type="hidden" name="action" value="refund">
-            <div class="flex justify-between items-center border-b pb-3"><h3 class="font-bold text-slate-900 text-lg">Pay back to patient</h3><button type="button" @click="showRefund = false" class="text-slate-400 font-bold">×</button></div>
+            {% csrf_token %}<input type="hidden" name="action" value="refund_request">
+            <div class="flex justify-between items-center border-b pb-3"><h3 class="font-bold text-slate-900 text-lg">Request refund</h3><button type="button" @click="showRefund = false" class="text-slate-400 font-bold">×</button></div>
             <p class="text-sm text-slate-600">Owed back: <strong>KES {{ owed_back|floatformat:2 }}</strong></p>
             <div><label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Amount (KES) *</label><input name="amount" required class="w-full border rounded-xl px-3 py-2 text-sm"></div>
             <div><label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Method *</label>
                 <select name="method" required class="w-full border rounded-xl px-3 py-2 text-sm bg-white">{% for code, label in refund_methods %}<option value="{{ code }}">{{ label }}</option>{% endfor %}</select></div>
             <div><label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Reason *</label><input name="reason" required class="w-full border rounded-xl px-3 py-2 text-sm"></div>
             <div><label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Reference</label><input name="reference" class="w-full border rounded-xl px-3 py-2 text-sm"></div>
-            <button class="w-full bg-slate-800 text-white py-2.5 rounded-xl font-bold hover:bg-slate-900">Record refund</button>
+            <button class="w-full bg-slate-800 text-white py-2.5 rounded-xl font-bold hover:bg-slate-900">Send for approval</button>
+            <p class="text-xs text-slate-500">A billing lead approves it. A different person then confirms the payout.</p>
+        </form>
+    </div>
+    {% endif %}
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-3 text-sm">
+        <div class="flex justify-between items-center"><h2 class="font-bold text-slate-900">Refunds</h2>
+            <a href="{% url 'billing:bill_pdf' encounter.pk %}" target="_blank" class="text-teal-700 font-bold text-xs">Print bill (PDF)</a></div>
+        {% for r in refund_requests %}
+        <div class="flex flex-wrap gap-2 items-center border-b pb-2">
+            <span>KES {{ r.amount|floatformat:2 }} by {{ r.get_method_display }} · {{ r.reason }} · <strong>{{ r.get_status_display }}</strong></span>
+            {% if r.status == "PENDING" and can_lead %}
+            <form method="post" action="{% url 'billing:action' encounter.pk %}" class="flex gap-1">{% csrf_token %}<input type="hidden" name="refund_id" value="{{ r.pk }}">
+                <button name="action" value="refund_approve" class="text-teal-700 font-bold text-xs">Approve</button>
+                <button name="action" value="refund_reject" class="text-rose-700 font-bold text-xs">Reject</button></form>{% endif %}
+            {% if r.status == "APPROVED" and can_refund %}
+            <form method="post" action="{% url 'billing:action' encounter.pk %}">{% csrf_token %}<input type="hidden" name="refund_id" value="{{ r.pk }}">
+                <button name="action" value="refund_confirm" class="text-teal-700 font-bold text-xs">Confirm payout (third person)</button></form>{% endif %}
+        </div>
+        {% empty %}<p class="text-slate-500 text-xs">No refund requests on this visit.</p>{% endfor %}
+    </div>
+    {% if can_lead and discountable %}
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-3 text-sm">
+        <h2 class="font-bold text-slate-900">Discount (billing lead)</h2>
+        <form method="post" action="{% url 'billing:action' encounter.pk %}" class="flex flex-wrap gap-2">{% csrf_token %}<input type="hidden" name="action" value="discount">
+            <select name="charge_id" required class="border rounded-lg px-2 py-1">{% for c in discountable %}<option value="{{ c.pk }}">{{ c.description }} (KES {{ c.amount|floatformat:2 }})</option>{% endfor %}</select>
+            <input name="amount" required placeholder="Amount (KES)" class="border rounded-lg px-2 py-1 w-32">
+            <input name="reason" required placeholder="Reason" class="border rounded-lg px-2 py-1 w-64">
+            <button class="text-teal-700 font-bold">Grant discount</button>
         </form>
     </div>
     {% endif %}

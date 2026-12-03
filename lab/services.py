@@ -18,7 +18,7 @@ from patients.services import require
 from notifications.services import notify
 from rules import Cap, NotifKind
 
-from .models import LabOrder, LabResult, TestCatalogue
+from .models import LabOrder, LabPanel, LabResult, TestCatalogue
 
 MAX_ABS = Decimal("999999999")
 
@@ -36,19 +36,38 @@ def current_result(order):
     return order.results.order_by("-version").first()
 
 
-def compute_flag(test, number):
-    """Flags come only from the limits configured on the test. No limits set means no flag."""
+def reference_range_for(test, patient):
+    """The sex and age band that applies to this patient, or None when the test's own limits apply."""
+    from patients.services import current_profile
+    if patient is None or test.pk is None:
+        return None
+    profile = current_profile(patient)
+    if profile is None or profile.date_of_birth is None:
+        return None
+    today = timezone.localdate()
+    dob = profile.date_of_birth
+    age = today.year - dob.year - ((today.month, today.day) < (dob.month, dob.day))
+    for band in test.reference_ranges.all():
+        if band.sex in ("ANY", profile.sex) and band.age_min_years <= age <= band.age_max_years:
+            return band
+    return None
+
+
+def compute_flag(test, number, patient=None):
+    """Flags come only from the limits configured on the test, or on the matching sex and age band."""
     if number is None:
         return "NONE"
-    if test.critical_low is not None and number < test.critical_low:
+    band = reference_range_for(test, patient)
+    source = band or test
+    if source.critical_low is not None and number < source.critical_low:
         return "CRITICAL_LOW"
-    if test.critical_high is not None and number > test.critical_high:
+    if source.critical_high is not None and number > source.critical_high:
         return "CRITICAL_HIGH"
-    if test.ref_low is None and test.ref_high is None:
+    if source.ref_low is None and source.ref_high is None:
         return "NONE"
-    if test.ref_low is not None and number < test.ref_low:
+    if source.ref_low is not None and number < source.ref_low:
         return "LOW"
-    if test.ref_high is not None and number > test.ref_high:
+    if source.ref_high is not None and number > source.ref_high:
         return "HIGH"
     return "NORMAL"
 
@@ -163,6 +182,9 @@ def _advance(actor, order, cap, expect, new, stamp):
 
 
 def collect(actor, order):
+    require(actor, Cap.LAB_COLLECT)
+    if order.status == "ORDERED" and billing.balance(order.encounter) > 0:
+        raise LabError("This visit has an unpaid balance. Take payment before the sample is collected.")
     return _advance(actor, order, Cap.LAB_COLLECT, "ORDERED", "COLLECTED", "collected")
 
 
@@ -182,7 +204,7 @@ def enter_result(actor, order, value_text):
         raise ValidationError({"value": "Result is too long (255 characters at most)."})
     number = _number(value_text)
     LabResult.objects.create(order=order, version=1, value_text=value_text, value_number=number,
-                             flag=compute_flag(order.test, number), entered_by=actor)
+                             flag=compute_flag(order.test, number, order.encounter.patient), entered_by=actor)
     order.status = "RESULTED"
     order.save(update_fields=["status"])
     log_action(actor, "lab.result_entered", order.encounter.patient,
@@ -232,10 +254,34 @@ def amend(actor, order, value_text, reason):
     latest = current_result(order)
     number = _number(value_text)
     LabResult.objects.create(order=order, version=latest.version + 1, value_text=value_text,
-                             value_number=number, flag=compute_flag(order.test, number),
+                             value_number=number, flag=compute_flag(order.test, number, order.encounter.patient),
                              amend_reason=reason, entered_by=actor)
     order.status, order.released_by, order.released_at = "RESULTED", None, None
     order.save(update_fields=["status", "released_by", "released_at"])
     log_action(actor, "lab.amended", order.encounter.patient,
                {"description": f"Amended {order.test.name}: {reason}"})
     return order
+
+
+@transaction.atomic
+def order_panel(actor, encounter, panel):
+    """Orders every active test in the panel. The panel is billed once, on the first order."""
+    require(actor, Cap.LAB_ORDER)
+    if encounter.status != "OPEN":
+        raise LabError("This visit is closed. Tests cannot be ordered on it.")
+    if not panel.active:
+        raise LabError("This panel is not active.")
+    if panel.price_item is None or not panel.price_item.active:
+        raise LabError("This panel has no price yet. Link a price in the catalogue first.")
+    tests = list(panel.tests.filter(active=True).order_by("name"))
+    if not tests:
+        raise LabError("This panel has no active tests.")
+    charge = billing.create_service_charge(actor, encounter, price_item=panel.price_item,
+                                           description=f"Lab panel: {panel.name}")
+    orders = []
+    for index, test in enumerate(tests):
+        orders.append(LabOrder.objects.create(encounter=encounter, test=test, panel=panel,
+                                              charge=charge if index == 0 else None, ordered_by=actor))
+    log_action(actor, "lab.panel_ordered", encounter.patient,
+               {"description": f"Ordered panel {panel.name} ({len(tests)} tests) for {encounter.patient.hospital_number}."})
+    return orders

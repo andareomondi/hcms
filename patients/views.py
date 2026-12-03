@@ -17,7 +17,7 @@ from staff.permissions import has_capability
 from core.pagination import keep_query, paginate
 
 from . import services as s
-from .forms import (AllergyForm, AllergyStatusForm, ConsentForm, DeathForm, DuplicateReviewForm, IdentifierForm,
+from .forms import (RelationshipForm, AllergyForm, AllergyStatusForm, ConsentForm, DeathForm, DuplicateReviewForm, IdentifierForm,
                     PhoneForm, ProfileForm, ReasonForm, RegisterForm, StatusForm)
 from .models import Patient, PatientAllergy, PatientChangeRequest, PatientDeath, PossibleDuplicate
 
@@ -132,6 +132,7 @@ def detail(request, pk):
         "status_form": StatusForm(can_void=caps["void"]),
         "sexes": list(rules.catalogue("PATIENT_SEXES").items()),
         "identifier_kinds": list(rules.catalogue("PATIENT_IDENTIFIER_KINDS").items()),
+        "allergen_options": s.allergen_options(),
         "relationships": list(rules.catalogue("CONSENT_RELATIONSHIPS").items()),
         "allergy_categories": list(rules.catalogue("ALLERGY_CATEGORIES").items()),
         "allergy_severities": list(rules.catalogue("ALLERGY_SEVERITIES").items()),
@@ -139,6 +140,8 @@ def detail(request, pk):
         "status_options": [o for o in rules.catalogue("PATIENT_STATUSES").items()
                            if caps["void"] or o[0] != "VOIDED"],
     }
+    from .models import PatientMerge
+    ctx["merged_into"] = PatientMerge.objects.filter(duplicate=patient).select_related("survivor").first()
     return render(request, "patients/detail.html", ctx)
 
 
@@ -232,6 +235,23 @@ def decide_death(request, pk):
 @capability_required(Cap.PATIENT_CORRECT)
 def resolve_duplicate(request, pk):
     dup = get_object_or_404(PossibleDuplicate, pk=pk)
+    survivor_number = (request.POST.get("merge_into") or "").strip()
+    if survivor_number:
+        survivor = Patient.objects.filter(hospital_number=survivor_number).first()
+        if not survivor:
+            messages.error(request, "No record has that hospital number.")
+            return redirect("patients:approvals")
+        try:
+            s.merge_patients(request.user, dup.patient, survivor, request.POST.get("note", ""))
+            dup.status = "RESOLVED"
+            dup.reviewed_by = request.user
+            dup.reviewed_at = timezone.now()
+            dup.review_note = f"Merged into {survivor.hospital_number}"
+            dup.save()
+            messages.success(request, f"{dup.patient.hospital_number} merged into {survivor.hospital_number}.")
+        except ValidationError as exc:
+            _fail(request, exc)
+        return redirect("patients:approvals")
     form = DuplicateReviewForm(request.POST)
     if form.is_valid():
         try:
@@ -318,4 +338,22 @@ def patient_file(request, pk):
         "patient": patient, "status": status, "profile": s.current_profile(patient),
         "contacts": s.current_contacts(patient), "allergies": allergies, "visits": visits,
         "total_owed": total_owed,
+        "relationships": patient.relationships.all(), "relationship_form": RelationshipForm(), "perms_add_relationship": has_capability(request.user, Cap.PATIENT_REGISTER),
     })
+
+
+@require_POST
+@capability_required(Cap.PATIENT_REGISTER)
+def add_relationship(request, pk):
+    patient = get_object_or_404(Patient, pk=pk)
+    form = RelationshipForm(request.POST)
+    if form.is_valid():
+        try:
+            s.add_relationship(request.user, patient, form.cleaned_data["full_name"], form.cleaned_data["relation"],
+                               form.cleaned_data["phone"], form.cleaned_data["next_of_kin"])
+            messages.success(request, "Relationship recorded.")
+        except ValidationError as exc:
+            _fail(request, exc)
+    else:
+        messages.error(request, "Check the name and relation.")
+    return redirect("patients:file", pk=patient.pk)

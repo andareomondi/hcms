@@ -14,7 +14,7 @@ from staff.models import RegistrationRequest
 from staff.services import deactivate_staff
 from tests.helpers import staff_member
 
-FORM = {"first_name": "New", "last_name": "Person", "email": "new@hospital.local",
+FORM = {"first_name": "New", "last_name": "Person", "email": "new@hospital.local", "national_id": "12345678",
         "password1": "a-long-pass-123", "password2": "a-long-pass-123"}
 
 

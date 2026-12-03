@@ -2,19 +2,82 @@
 <div class="space-y-6">
     <div>
         <h1 class="text-2xl font-bold text-slate-900">Administration</h1>
-        <p class="text-sm text-slate-500">Configure prices, wards, catalogues, staff and system settings in one place. Each section appears only if your role allows it.</p>
+        <p class="text-sm text-slate-500">Each section appears only if your role allows it.</p>
     </div>
-    <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {% for card in cards %}
-        <a href="{{ card.url }}" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 hover:border-teal-400 block">
-            <div class="flex justify-between items-start gap-2">
-                <h2 class="font-bold text-slate-900">{{ card.title }}</h2>
-                {% if card.count is not None %}<span class="text-xs font-bold text-teal-800 bg-teal-50 rounded-full px-2 py-0.5">{{ card.count }} {{ card.count_label }}</span>{% endif %}
+
+    <section class="space-y-2">
+        <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">Top tasks</h2>
+        <div class="grid gap-3 grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
+            {% for card in top %}
+            <a href="{{ card.url }}" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 hover:border-teal-400 block">
+                <div class="flex justify-between items-start gap-2">
+                    <h3 class="font-bold text-slate-900">{{ card.title }}</h3>
+                    {% if card.count is not None %}<span class="text-xs font-bold text-teal-800 bg-teal-50 rounded-full px-2 py-0.5">{{ card.count }} {{ card.count_label }}</span>{% endif %}
+                </div>
+                <p class="text-xs text-slate-500 mt-2">{{ card.help }}</p>
+            </a>
+            {% endfor %}
+        </div>
+    </section>
+
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-2">
+        <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">Waiting for a second decision</h2>
+        <ul class="text-sm divide-y divide-slate-100">
+            {% for item in pending %}<li class="py-1 flex justify-between"><span>{{ item.label }}</span><strong>{{ item.count }}</strong></li>{% endfor %}
+        </ul>
+    </section>
+
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-2 text-sm">
+        <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">System health</h2>
+        <ul class="divide-y divide-slate-100">
+            <li class="py-1 flex justify-between"><span>Database size</span><strong>{% if health.db_size_mb is not None %}{{ health.db_size_mb }} MB{% else %}not available{% endif %}</strong></li>
+            <li class="py-1 flex justify-between"><span>Last backup</span><strong>{% if health.last_backup %}{{ health.last_backup|date:"d M Y H:i" }} ({{ health.backup_count }} kept){% else %}none found{% endif %}</strong></li>
+            <li class="py-1 flex justify-between"><span>Scheduler</span><strong>{% if health.scheduler_running is None %}unknown on this database{% elif health.scheduler_running %}running{% else %}not running{% endif %}</strong></li>
+        </ul>
+    </section>
+
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
+        <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">Search patients and staff</h2>
+        <form method="get" class="flex gap-2">
+            <input name="q" value="{{ query }}" placeholder="Name, hospital number, national ID, staff email or employee ID" class="flex-1 border rounded-lg px-3 py-2 text-sm">
+            <button class="bg-teal-600 text-white px-4 py-2 rounded-lg text-sm font-bold">Search</button>
+        </form>
+        {% if query %}
+        <div class="grid gap-3 md:grid-cols-2 text-sm">
+            <div>
+                <h3 class="font-bold text-xs text-slate-600 mb-1">Patients</h3>
+                <ul class="divide-y divide-slate-100">{% for p in results.patients %}<li class="py-1"><a class="text-teal-700 font-bold" href="{% url 'patients:detail' p.pk %}">{{ p.hospital_number }}</a></li>{% empty %}<li class="py-1 text-slate-500">No patients found.</li>{% endfor %}</ul>
             </div>
-            <p class="text-xs text-slate-500 mt-2">{{ card.help }}</p>
-        </a>
-        {% endfor %}
-    </div>
+            <div>
+                <h3 class="font-bold text-xs text-slate-600 mb-1">Staff</h3>
+                <ul class="divide-y divide-slate-100">{% for s in results.staff %}<li class="py-1">{{ s.user.get_full_name|default:s.user.email }} · {{ s.employee_id }}</li>{% empty %}<li class="py-1 text-slate-500">No staff found.</li>{% endfor %}</ul>
+            </div>
+        </div>
+        {% endif %}
+    </section>
+
+    <section class="space-y-2">
+        <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">Other sections</h2>
+        <div class="grid gap-3 grid-cols-1 md:grid-cols-2 xl:grid-cols-3">
+            {% for card in cards %}
+            <a href="{{ card.url }}" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 hover:border-teal-400 block">
+                <div class="flex justify-between items-start gap-2">
+                    <h3 class="font-bold text-slate-900">{{ card.title }}</h3>
+                    {% if card.count is not None %}<span class="text-xs font-bold text-teal-800 bg-teal-50 rounded-full px-2 py-0.5">{{ card.count }} {{ card.count_label }}</span>{% endif %}
+                </div>
+                <p class="text-xs text-slate-500 mt-2">{{ card.help }}</p>
+            </a>
+            {% endfor %}
+        </div>
+    </section>
+
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-2 text-sm">
+        <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">Configuration changelog</h2>
+        <ul class="divide-y divide-slate-100">
+            {% for e in changes %}<li class="py-1"><span class="text-xs text-slate-500">{{ e.created_at|date:"d M H:i" }}</span> {{ e.detail.description|default:e.action }}</li>{% empty %}<li class="py-1 text-slate-500">No configuration changes yet.</li>{% endfor %}
+        </ul>
+    </section>
+
     {% if is_superuser %}
     <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 text-sm">
         <h2 class="font-bold text-slate-900">Data manager</h2>

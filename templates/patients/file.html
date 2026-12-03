@@ -1,5 +1,27 @@
 {% extends "base.html" %} {% block title %}Patient file - HCMS{% endblock %} {% block content %}
 <div class="space-y-5 text-sm">
+    <div class="rounded-xl border border-slate-200 bg-white p-4 print:hidden">
+        <h3 class="mb-2 font-semibold">Relatives and contacts</h3>
+        {% if relationships %}
+        <ul class="mb-3 space-y-1">
+            {% for r in relationships %}
+            <li>{{ r.full_name }} · {{ r.get_relation_display }}{% if r.phone %} · {{ r.phone }}{% endif %}{% if r.next_of_kin %} <span class="rounded bg-emerald-100 px-1.5 text-xs text-emerald-800">Next of kin</span>{% endif %}</li>
+            {% endfor %}
+        </ul>
+        {% else %}<p class="mb-3 text-slate-500">No relatives or contacts recorded.</p>{% endif %}
+        {% if perms_add_relationship %}
+        <form method="post" action="{% url 'patients:add_relationship' patient.pk %}" class="grid gap-2 sm:grid-cols-5">
+            {% csrf_token %}
+            {{ relationship_form.full_name }}
+            {{ relationship_form.relation }}
+            {{ relationship_form.phone }}
+            <label class="flex items-center gap-1 text-xs">{{ relationship_form.next_of_kin }} Next of kin</label>
+            <button class="rounded-lg bg-slate-900 px-3 py-2 text-white">Add</button>
+        </form>
+        {% endif %}
+    </div>
+
+
     <div class="flex flex-wrap justify-between gap-2 print:hidden">
         <a href="{% url 'patients:detail' patient.pk %}" class="text-xs text-slate-500 hover:underline">← Patient details</a>
         <button onclick="window.print()" class="bg-slate-800 text-white rounded-lg px-3 py-1 text-xs font-bold">Print file</button>

@@ -2,6 +2,7 @@ from datetime import date
 from decimal import Decimal
 
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db.models import Sum
 from django.test import TestCase
 from django.urls import reverse
 
@@ -26,6 +27,7 @@ class Base(TestCase):
         self.doctor = staff_member("doc@hospital.local", Role.DOCTOR).user
         self.doctor2 = staff_member("doc2@hospital.local", Role.DOCTOR).user
         self.billing = staff_member("bill@hospital.local", Role.BILLING).user
+        self.admin = staff_member("adm@hospital.local", Role.ADMIN).user
         self.patient = self._make_patient("Ann", "Wanjiru")
         self.patient2 = self._make_patient("Ben", "Otieno")
         for doc in (self.doctor, self.doctor2):
@@ -164,13 +166,48 @@ class LedgerTests(Base):
         with self.assertRaises(ValidationError):
             b.reverse_charge(self.billing, self.charge, amount=str(self.price + 1), reason="Too much")
 
+    def refund(self, amount, reason):
+        """Two-person refund: officer requests, billing lead approves, a third officer confirms."""
+        second = staff_member("bill2@hospital.local", Role.BILLING).user
+        req = b.request_refund(self.billing, self.enc, amount=amount, method="CASH", reason=reason)
+        b.decide_refund(self.admin, req, True)
+        return b.confirm_refund(second, req)
+
     def test_partial_refund_limited_to_owed_back(self):
         b.record_payment(self.billing, self.enc, amount=str(self.price), method="CASH")
         b.reverse_charge(self.billing, self.charge, amount="400", reason="Partial")
-        b.pay_refund(self.billing, self.enc, amount="150", method="CASH", reason="Partial refund")
+        self.refund("150", "Partial refund")
         self.assertEqual(b.owed_back(self.enc), Decimal("250"))
         with self.assertRaises(ValidationError):
-            b.pay_refund(self.billing, self.enc, amount="251", method="CASH", reason="Over")
+            b.request_refund(self.billing, self.enc, amount="251", method="CASH", reason="Over")
+
+    def test_refund_needs_lead_approval_and_a_third_person_to_pay(self):
+        b.record_payment(self.billing, self.enc, amount=str(self.price), method="CASH")
+        b.reverse_charge(self.billing, self.charge, amount="400", reason="Partial")
+        req = b.request_refund(self.billing, self.enc, amount="100", method="CASH", reason="Overpaid")
+        with self.assertRaises(PermissionDenied):
+            b.decide_refund(self.billing, req, True)  # officers cannot approve; only the billing lead
+        with self.assertRaises(ValidationError):
+            b.confirm_refund(self.billing, req)  # not approved yet
+        b.decide_refund(self.admin, req, True)
+        with self.assertRaises(ValidationError):
+            b.confirm_refund(self.billing, req)  # requester cannot confirm the payout
+        b.confirm_refund(staff_member("bill3@hospital.local", Role.BILLING).user, req)
+        req.refresh_from_db()
+        self.assertEqual(req.status, "PAID")
+
+    def test_discount_needs_lead_and_reason_and_reduces_billed(self):
+        before = b.billed(self.enc)
+        with self.assertRaises(PermissionDenied):
+            b.grant_discount(self.billing, self.charge, amount="50", reason="Poor")
+        b.grant_discount(self.admin, self.charge, amount="50", reason="Staff discount")
+        self.assertEqual(b.billed(self.enc), before - Decimal("50"))
+
+    def test_payment_is_allocated_oldest_charge_first(self):
+        from billing.models import PaymentAllocation
+        payment = b.record_payment(self.billing, self.enc, amount="100", method="CASH")
+        allocated = PaymentAllocation.objects.filter(payment=payment).aggregate(t=Sum("amount"))["t"]
+        self.assertEqual(allocated, Decimal("100"))
 
     def test_payment_cannot_exceed_balance_and_mpesa_needs_reference(self):
         with self.assertRaises(ValidationError):
@@ -226,7 +263,7 @@ class ViewTests(Base):
 
     def test_admin_dashboard_renders_triage_and_billing_charts(self):
         from dashboards.charts import BUILDERS
-        self.client.force_login(staff_member("adm@hospital.local", Role.ADMIN).user)
+        self.client.force_login(self.admin)
         response = self.client.get(reverse("dashboards:admin"))
         self.assertEqual(response.status_code, 200)
         for cid in ["encounters_by_type", "queue_by_priority", "charges_by_status", "payments_by_method"]:

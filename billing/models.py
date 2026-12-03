@@ -126,3 +126,69 @@ class Refund(models.Model):
     class Meta:
         ordering = ["-paid_at"]
         constraints = [models.CheckConstraint(condition=Q(amount__gt=0), name="refund_amount_positive")]
+
+
+class BillingAccount(models.Model):
+    """One running balance per patient. Refreshed by every posting that changes what is owed."""
+
+    patient = models.OneToOneField("patients.Patient", on_delete=models.PROTECT, related_name="billing_account")
+    balance = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class PaymentAllocation(models.Model):
+    """One payment spread across the charges it settles, oldest first. Append-only."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    payment = models.ForeignKey(Payment, on_delete=models.PROTECT, related_name="allocations")
+    charge = models.ForeignKey(Charge, on_delete=models.PROTECT, related_name="allocations")
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=Q(amount__gt=0), name="allocation_positive")]
+
+
+class Discount(models.Model):
+    """Reduces one approved charge. Granted by the billing lead only, with a reason. Append-only."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    charge = models.ForeignKey(Charge, on_delete=models.PROTECT, related_name="discounts")
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    reason = models.TextField()
+    granted_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    granted_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=Q(amount__gt=0), name="discount_positive")]
+
+
+class RefundRequest(models.Model):
+    """
+    Two-person refund. The officer who requests cannot approve it. The billing lead approves. A third
+    person, not the requester nor the approver, confirms the payout, which then creates the Refund row.
+    """
+
+    STATUS = [("PENDING", "Waiting for approval"), ("APPROVED", "Approved, waiting for payout"),
+              ("PAID", "Paid"), ("REJECTED", "Rejected")]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    encounter = models.ForeignKey(Encounter, on_delete=models.PROTECT, related_name="refund_requests")
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    reason = models.TextField()
+    method = models.CharField(max_length=10, choices=Refund.METHOD)
+    reference = models.CharField(max_length=60, blank=True)
+    status = models.CharField(max_length=10, choices=STATUS, default="PENDING", db_index=True)
+    requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    requested_at = models.DateTimeField(auto_now_add=True)
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+                                    related_name="+")
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decision_note = models.TextField(blank=True)
+    paid_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+                                related_name="+")
+    refund = models.OneToOneField(Refund, on_delete=models.PROTECT, null=True, blank=True, related_name="request")
+
+    class Meta:
+        ordering = ["-requested_at"]
+        constraints = [models.CheckConstraint(condition=Q(amount__gt=0), name="refund_request_positive")]

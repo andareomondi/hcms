@@ -1,5 +1,6 @@
 """Theatre screens. Each action calls a service."""
 from django.contrib import messages
+from django.utils import timezone
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -14,9 +15,15 @@ from staff.permissions import has_capability
 from triage.models import Encounter
 
 from . import services as s
-from .models import SurgicalCase, SurgicalProcedure, Theatre, TheatreRecord
+from .models import TheatreStockBatch, TheatreStockItem, TheatreStockMovement
+from .models import CANCEL_REASONS, COMPLICATION_KINDS, SurgicalCase, SurgicalProcedure, SurgicalSignOff, SurgicalTeamMember, Theatre, TheatreRecord
 
 LIST_CAPS = (Cap.SURGERY_RECORD, Cap.SURGERY_BOOK)
+
+
+def _vacant_beds():
+    from wards.models import Bed
+    return Bed.objects.filter(status="VACANT", ward__active=True).select_related("ward")
 
 
 def _name(patient):
@@ -41,12 +48,16 @@ def theatre_list(request):
     else:
         status = "open"
         qs = qs.filter(status__in=SurgicalCase.OPEN_STATES)
+    surgeon = request.GET.get("surgeon", "")
+    if surgeon:
+        qs = qs.filter(surgeon_id=surgeon)
     page = paginate(request, qs.order_by("scheduled_start"), "page")
     rows = [{"case": c, "name": _name(c.encounter.patient)} for c in page]
     caps = {n: has_capability(request.user, getattr(Cap, n)) for n in ("SURGERY_RECORD", "SURGERY_BOOK")}
     return render(request, "surgery/list.html", {
         "page_obj": page, "rows": rows, "status": status, "statuses": SurgicalCase.STATUS,
-        "caps": caps, "checklist": SurgicalCase.CHECKLIST, "recovery": TheatreRecord.RECOVERY})
+        "caps": caps, "checklist": SurgicalCase.CHECKLIST, "recovery": TheatreRecord.RECOVERY,
+        "cancel_reasons": CANCEL_REASONS, "surgeon": surgeon})
 
 
 def case_detail(request, pk):
@@ -55,8 +66,43 @@ def case_detail(request, pk):
     case = get_object_or_404(SurgicalCase.objects.select_related("encounter__patient", "procedure", "theatre"), pk=pk)
     caps = {n: has_capability(request.user, getattr(Cap, n)) for n in ("SURGERY_RECORD", "SURGERY_BOOK")}
     rows = [{"case": case, "name": _name(case.encounter.patient)}]
-    return render(request, "surgery/case.html", {"rows": rows, "caps": caps,
-                                                 "checklist": SurgicalCase.CHECKLIST, "recovery": TheatreRecord.RECOVERY})
+    return render(request, "surgery/case.html", {
+        "rows": rows, "caps": caps, "checklist": SurgicalCase.CHECKLIST, "recovery": TheatreRecord.RECOVERY,
+        "cancel_reasons": CANCEL_REASONS, "complication_kinds": COMPLICATION_KINDS,
+        "team_roles": SurgicalTeamMember.ROLES, "signoff_roles": SurgicalSignOff.ROLES,
+        "team": case.team.all(), "events": case.anaesthetic_events.all(),
+        "observations": case.recovery_observations.all(), "complications": case.complication_entries.all(),
+        "signoffs": case.sign_offs.select_related("signed_by"),
+        "consent": getattr(case, "consent", None),
+        "stock_batches": [b for b in TheatreStockBatch.objects.select_related("item").order_by("expiry_date")
+                          if b.expiry_date >= timezone.localdate() and s.on_hand(b) > 0],
+        "vacant_beds": _vacant_beds(),
+    })
+
+
+_RECORDERS = {
+    "consent": lambda u, c, d, f: s.record_consent(u, c, d, f.get("form")),
+    "team": lambda u, c, d, f: s.add_team_member(u, c, d),
+    "anaesthetic": lambda u, c, d, f: s.add_anaesthetic_event(u, c, d),
+    "recovery": lambda u, c, d, f: s.add_recovery_observation(u, c, d),
+    "complication": lambda u, c, d, f: s.add_complication(u, c, d),
+    "signoff": lambda u, c, d, f: s.sign_off(u, c, d.get("role", "")),
+}
+
+
+@require_POST
+def record(request, pk, what):
+    if not has_capability(request.user, Cap.SURGERY_RECORD):
+        raise PermissionDenied
+    if what not in _RECORDERS:
+        raise PermissionDenied
+    case = get_object_or_404(SurgicalCase, pk=pk)
+    try:
+        _RECORDERS[what](request.user, case, request.POST, request.FILES)
+        messages.success(request, "Saved.")
+    except ValidationError as exc:
+        _show(request, exc)
+    return redirect(reverse("surgery:case", args=[case.pk]))
 
 
 @require_POST
@@ -104,7 +150,8 @@ def stop(request, pk):
         raise PermissionDenied
     case = get_object_or_404(SurgicalCase, pk=pk)
     try:
-        s.stop(request.user, case, request.POST.get("kind", ""), request.POST.get("reason", ""))
+        s.stop(request.user, case, request.POST.get("kind", ""), request.POST.get("reason", ""),
+               request.POST.get("reason_code", ""))
         messages.success(request, "Case updated.")
     except ValidationError as exc:
         _show(request, exc)
@@ -152,3 +199,64 @@ def save_theatre(request):
     except ValidationError as exc:
         _show(request, exc)
     return redirect(reverse("surgery:catalogue"))
+
+
+@capability_required(Cap.SURGERY_RECORD)
+def stock(request):
+    items = TheatreStockItem.objects.order_by("name")
+    batches = TheatreStockBatch.objects.select_related("item").order_by("expiry_date")
+    rows = []
+    for b in batches:
+        on_hand = s.on_hand(b)
+        rows.append({"b": b, "on_hand": on_hand, "expired": b.expiry_date < timezone.localdate()})
+    return render(request, "surgery/stock.html", {
+        "items": items, "rows": rows,
+        "can_catalogue": has_capability(request.user, Cap.SURGERY_CATALOGUE)})
+
+
+@require_POST
+@capability_required(Cap.SURGERY_CATALOGUE)
+def save_stock_item(request):
+    try:
+        s.save_stock_item(request.user, request.POST)
+        messages.success(request, "Item saved.")
+    except ValidationError as exc:
+        _show(request, exc)
+    return redirect(reverse("surgery:stock"))
+
+
+@require_POST
+@capability_required(Cap.SURGERY_RECORD)
+def receive_stock(request, pk):
+    item = get_object_or_404(TheatreStockItem, pk=pk)
+    try:
+        s.receive_stock(request.user, item, request.POST)
+        messages.success(request, "Stock received.")
+    except ValidationError as exc:
+        _show(request, exc)
+    return redirect(reverse("surgery:stock"))
+
+
+@require_POST
+@capability_required(Cap.SURGERY_CATALOGUE)
+def adjust_stock(request, pk):
+    batch = get_object_or_404(TheatreStockBatch, pk=pk)
+    try:
+        s.adjust_stock(request.user, batch, request.POST.get("change"), request.POST.get("reason", ""))
+        messages.success(request, "Adjustment recorded.")
+    except ValidationError as exc:
+        _show(request, exc)
+    return redirect(reverse("surgery:stock"))
+
+
+@require_POST
+@capability_required(Cap.SURGERY_RECORD)
+def use_stock(request, pk):
+    case = get_object_or_404(SurgicalCase, pk=pk)
+    batch = get_object_or_404(TheatreStockBatch, pk=request.POST.get("batch"))
+    try:
+        s.use_stock(request.user, case, batch, request.POST.get("quantity"))
+        messages.success(request, "Stock recorded against the case.")
+    except ValidationError as exc:
+        _show(request, exc)
+    return redirect(reverse("surgery:case", args=[case.pk]))

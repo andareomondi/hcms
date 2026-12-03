@@ -51,12 +51,21 @@ def store_password(plain, user):
     MailCredential.objects.update_or_create(pk=1, defaults={"password_enc": token, "updated_by": user})
 
 
+SMTP_PASSWORD_ENV = "HCMS_SMTP_PASSWORD"
+
+
 def has_password():
+    if os.environ.get(SMTP_PASSWORD_ENV, "").strip():
+        return True
     row = MailCredential.objects.filter(pk=1).first()
     return bool(row and row.password_enc)
 
 
 def _saved_password():
+    """The SMTP password comes from .env when set (preferred). The stored copy is the fallback."""
+    from_env = os.environ.get(SMTP_PASSWORD_ENV, "").strip()
+    if from_env:
+        return from_env
     row = MailCredential.objects.filter(pk=1).first()
     fernet = _fernet()
     if not row or not row.password_enc or fernet is None:

@@ -29,6 +29,11 @@ def _staff_name(session):
 
 
 @util.close_old_connections
+def triage_long_waits():
+    from triage.services import long_wait_alerts
+    return long_wait_alerts()
+
+
 def close_overdue_shifts():
     """Every few minutes: closes shifts at the 15-hour cap, tells the staff member and the admins."""
     closed = auto_close_overdue()
@@ -130,3 +135,34 @@ def weekly_job_log_cleanup():
     """Weekly: removes scheduler run logs older than rules.schedule job_log_max_age_days."""
     max_age_days = rules.schedule_setting("job_log_max_age_days")
     DjangoJobExecution.objects.delete_old_job_executions(timedelta(days=max_age_days).total_seconds())
+
+
+def radiology_unreported_alerts():
+    from radiology.services import unreported_alerts
+    return unreported_alerts()
+
+
+def unpaid_charge_alerts():
+    """Tells the desk and the ward staff on duty about admitted patients who still owe money. Runs hourly."""
+    from billing import services as billing_services
+    from clocking.models import ShiftSession
+    from notifications.services import notify
+    from rules import NotifKind, Role
+    from wards.models import Admission
+
+    recipients = {}
+    for session in ShiftSession.objects.filter(status="OPEN", role__in=[Role.NURSE, Role.RECEPTION]) \
+            .select_related("staff__user"):
+        recipients.setdefault(session.staff.user_id, session.staff.user)
+    if not recipients:
+        return 0
+    sent = 0
+    for admission in Admission.objects.filter(status__in=Admission.ACTIVE).select_related("encounter__patient"):
+        owing = billing_services.balance(admission.encounter)
+        if owing <= 0:
+            continue
+        notify(list(recipients.values()), kind=NotifKind.UNPAID_CHARGES,
+               message=f"{admission.encounter.patient.hospital_number} is admitted and owes KES {owing}.",
+               link="")
+        sent += 1
+    return sent

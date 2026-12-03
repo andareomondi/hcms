@@ -46,12 +46,15 @@
         <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden space-y-4">
             <div class="p-4 bg-slate-50/50 border-b border-slate-200 flex flex-col sm:flex-row justify-between items-center gap-4">
                 <h2 class="font-bold text-slate-800 text-xs uppercase tracking-wider">Event Log Stream</h2>
+                <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                <a href="?{% if query %}q={{ query|urlencode }}&{% endif %}{% if action_filter %}action={{ action_filter|urlencode }}&{% endif %}format=csv"
+                   class="bg-white border border-slate-300 text-slate-700 px-3 py-1.5 rounded-xl text-sm font-semibold hover:bg-slate-100">Export CSV</a>
                 <form method="get"
                       class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                     <input type="text"
                            name="q"
                            value="{{ query }}"
-                           placeholder="Search description, user, IP..."
+                           placeholder="Search description, user, target..."
                            class="border border-slate-300 rounded-xl px-3 py-1.5 text-sm focus:ring-2 focus:ring-teal-500 w-full sm:w-64">
                     <select name="action"
                             class="border border-slate-300 rounded-xl px-3 py-1.5 text-sm focus:ring-2 focus:ring-teal-500 bg-white">
@@ -68,6 +71,7 @@
                            class="text-xs text-slate-500 hover:underline">Clear</a>
                     {% endif %}
                 </form>
+                </div>
             </div>
             <!-- Render Polling Feed Partial -->
             {% include "core/_audit_feed.html" %}

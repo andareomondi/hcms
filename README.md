@@ -1,50 +1,138 @@
-# HCMS Rebuild: Foundation v2
+# HCMS Combined
 
-Staff side of the rebuilt Hospital Clinical Management System. The patient module is a placeholder until its design is decided.
+Hospital clinical management system. This project merges the legacy `hospital_cms` app with the `hcms_rebuild` foundation. Where both had a screen, the legacy screen and its page flow are kept. The rebuild's rules, models, sign-in and tested code are kept as they were.
 
-## What is in v2
-- Email-based staff sign-in with an email one-time code (OTP) as the second factor.
-- Registration with approval, role assignment, employee IDs and an approval queue.
-- Clocking in and out: shifts, locations, capacity flags, moves, a 15-hour cap and 9-hour rest.
-- Personal and admin dashboards with charts, a role guide, a read-only rules page and the audit log.
-- Scheduled jobs (APScheduler): overdue-shift closing, registration window, daily summaries, pending-request digest, daily database backup and weekly job-log cleanup.
-- All rules live in `rules/rules.py`. Code reads them through `rules/__init__.py` only.
+## What the system does
 
-## Not ported in v2
-- The access app and browser authorisation (`hcms_proof.js`, `/access/challenge/`, `/access/proof/`). The sign-in pages no longer load it and the "Trusted device" pill is hidden until that flow is rebuilt.
-- The legacy duty module pages and the other legacy modules.
-- The patient module (placeholder only).
+**Access and staff**
+- Email sign-in with a one-time code as the second factor. Idle timeout of one hour, with a warning before sign-out.
+- Staff self-registration with admin approval, roles, employee IDs, and department assignment.
+- Every capability is checked on the server. Templates only hide what the server already refuses.
+
+**Patients**
+- Registration, search across the registry, and a patient record with hospital number.
+- National ID is encrypted at rest. The full number is shown only on an explicit click, and each reveal is audited.
+- Merging duplicate records links them. It does not move visits or identifiers.
+- Relationships between patients are recorded.
+
+**Triage, doctors and nursing**
+- Triage with priority, a queue, and long-wait alerts.
+- Doctors' portal: consultation notes with templates, referrals, handover, and printable notes.
+- Nursing observations with an early-warning score, and the medication administration record.
+
+**Laboratory**
+- Test catalogue, panels, reference ranges with age and sex rules, flagged results, payment check before collection, and printable labels.
+- Results are paper-only. The system does not publish them to patients.
+
+**Pharmacy**
+- Prescriptions with allergy and interaction checks. Overrides need a reason.
+- Stock in batches with expiry. Receiving, dispensing with a second check, emergency dispensing with a reason, and stock adjustments that need a second person.
+- The interaction table is a starter set. It needs pharmacist review before use.
+
+**Radiology**
+- Orders and procedures with contrast flags. Payment check on arrival. Cancellation with a reason.
+- Credit approvals. Unreported-scan alerts every 15 minutes.
+
+**Wards and beds**
+- Wards, bed types with bed-day prices, admission, transfers, and discharge that is blocked while a balance is owed.
+- Bed days are posted by a scheduled job.
+
+**Maternity**
+- Pregnancy record for one female patient at a time. Antenatal visits. EDD from LMP when blank.
+- Labour board with labour beds, admission to labour, and move to a ward bed (a doctor admits).
+- Delivery is priced from the catalogue and billed to an open visit. Newborns are registered as patients at birth.
+- Name correction for a newborn needs a second person with patient-correct rights.
+- Vaccinations: 16-vaccine schedule generated at birth. Giving a dose draws one from pharmacy stock.
+- The vaccine schedule is ported from the legacy app. It must be checked against the national schedule before use. No reminders are sent.
+
+**Surgery**
+- Theatres and the procedure catalogue. Booking creates a provisional charge. Theatre overlap is refused.
+- Pre-op checklist. The case cannot start until the checklist is complete and a signed consent form is on file.
+- Team, anaesthetic events, recovery observations, complications from a fixed list, cancellation reasons from a fixed list.
+- Sign-off by surgeon and anaesthetist. They must be two different people.
+- Theatre stock in batches with expiry, recorded against a case in theatre. Post-op bed can be chosen at completion.
+
+**Billing**
+- Charges start provisional and must be approved. Reversals are new negative charges; the original stays.
+- Payments in cash or M-Pesa, allocated across charges oldest first. Receipts are numbered.
+- Discounts by the billing lead only, with a reason.
+- Refunds need three people: the officer requests, the billing lead approves, and a third person confirms the payout.
+- Prices are kept with their history. Printable PDF bill per visit.
+- Charts: aged debtors, revenue collected by service, daily collections, refunds.
+- Unpaid-charge alert every hour to on-duty nurses and reception for admitted patients.
+- Currency is KES. No VAT.
+
+**Clocking**
+- Shifts by location, with a 15-hour cap (auto-close and alert) and a 9-hour rest rule.
+- Capacity flags. The board shows present against maximum for each location.
+- Overtime above a standard 8-hour shift (editable in the rules editor), with an admin CSV.
+- Legacy duty URLs redirect to clocking.
+
+**Administration hub**
+- Top tasks: approve staff, change prices, manage wards and beds, browser approvals.
+- Pending decisions across patient changes, refunds, stock adjustments and name corrections.
+- System health: database size, last backup, scheduler status.
+- Search across patients and staff. Configuration changelog.
+- The rules editor and the Django data manager are for superusers only.
+
+**Dashboards and audit**
+- Charts per module, declared in `rules/rules.py` and laid out on the admin dashboard. Every feature model has a chart.
+- Audit trail is append-only, with checksums.
+- Clinical and audit records are read-only in the Django admin. Catalogues are editable.
+
+## Not in this version
+- Insurance claims. The claims app is kept as it was and has no new work.
+- ICD-10 coding. It needs the WHO list, which is not in the project.
+- Patient-facing results and any patient portal.
+- Browser-tested screens. Automated tests cover services and page logic only.
+
+## Rules
+
+Capabilities, roles, schedules, limits and chart declarations live in `rules/rules.py`. Code reads them through `rules/__init__.py` only. The principle test fails if a role or capability name is written inline anywhere else. Use `Role.X` and `Cap.X`.
 
 ## Setup
 
 Requirements: Python 3.13 (or 3.12+), PostgreSQL 14+, and `pg_dump` on the PATH for backups.
 
 ```bash
-python -m venv venv                  # create the venv inside the project folder
-source venv/bin/activate             # Windows: venv\Scripts\activate
+python -m venv .venv
+source .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env                 # then fill in the database settings
-createdb hcms_rebuild                # or create it in pgAdmin
+cp .env.example .env                 # then fill in the database and secret settings
+createdb hcms_combined               # or create it in pgAdmin
 python manage.py migrate
 python manage.py createsuperuser     # the first superuser, by email
 python manage.py runserver
 ```
 
-`.env` must set `DB_NAME` to a new database name (default `hcms_rebuild`). The legacy name `hospital_cms` is refused on purpose.
+- `.env` must set `DB_NAME`. The legacy database name `hospital_cms` is refused on purpose.
+- `HCMS_FIELD_KEY` is needed for encrypted fields (national ID, IP addresses). Without it, those fields are not stored.
+- The SMTP password lives in `.env` only.
+- Legacy `.env` files and database backups must never be copied into this project. Rotate any secret that was in the legacy `.env`.
 
 ## Scheduler
-- Jobs start from `CoreConfig.ready()` after a short delay, under `runserver`, gunicorn or uvicorn.
-- `SCHEDULER_ENABLED=false` in `.env` turns the scheduler off (for example for management commands or tests).
-- A PostgreSQL advisory lock (key `746201001`) makes sure only one worker runs the schedule, even with several gunicorn workers.
-- Schedule times and retention live in `rules/rules.py` under `SCHEDULE`.
-- Backups are written to `data_backups/` and the newest `backup_keep` copies are kept.
+
+- Runs inside Django with APScheduler. No external cron.
+- Starts from `CoreConfig.ready()` after a short delay. `SCHEDULER_ENABLED=false` turns it off, for management commands and tests.
+- A PostgreSQL advisory lock (key `746201001`) makes sure only one process runs the schedule.
+- Jobs: overdue-shift closing (every 5 minutes), long-wait alerts, bed-day posting, radiology unreported alerts (every 15 minutes), unpaid-charge alerts (hourly), registration window check, shift and pending-request digests, daily database backup, weekly job-log cleanup.
+- Times, intervals and retention live in `rules/rules.py` under `SCHEDULE`. Each job also needs an entry in `core/scheduler.py` and `core/test_scheduler.py`.
+- Backups go to `data_backups/`. The newest `backup_keep` copies are kept.
 
 ## Tests
-```bash
-python manage.py test
-```
-`tests/test_principles.py` fails if a role name, capability or rule value is written outside `rules/`.
 
-## Decision documents
-- `hcms-rebuild-staff-decisions.md`
-- `hcms-rebuild-login-and-clocking-decisions.md`
+```bash
+python manage.py test --noinput
+python manage.py makemigrations --check --dry-run
+```
+
+The full suite takes about six minutes. A stopped PostgreSQL shows as "connection refused"; start it and rerun.
+
+## Known limitations
+- The drug-interaction table needs pharmacist review.
+- The vaccine schedule needs checking against the national programme.
+- Pharmacy and lab label layouts have no automated tests.
+- Radiology cancellation does not void a provisional charge. Billing does that.
+- Theatre stock adjustments have no second-person approval.
+- Partial national ID search is disabled by design.
+- Merging patients links records but does not move visits or identifiers.

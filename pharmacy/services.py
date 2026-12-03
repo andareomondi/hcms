@@ -18,7 +18,7 @@ from core.audit import log_action
 from patients.services import require
 from rules import Cap
 
-from .models import Dispense, Medicine, Prescription, StockBatch, StockMovement
+from .models import Dispense, Medicine, Prescription, StockAdjustment, StockBatch, StockMovement
 
 EXPIRY_WARNING_DAYS = 90
 
@@ -111,6 +111,35 @@ def save_medicine(actor, data, medicine=None):
 # ---------------------------------------------------------------------------
 
 @transaction.atomic
+def allergy_conflicts(patient, medicine):
+    """Active allergies that match this medicine by name, brand, or its allergen class."""
+    from patients.services import allergy_status
+    names = {n.strip().lower() for n in (medicine.generic_name, medicine.brand_name) if n and n.strip()}
+    class_names = set()
+    if medicine.allergen_class_id:
+        class_names = {n.strip().lower() for n in
+                       medicine.allergen_class.allergens.filter(active=True).values_list("name", flat=True)}
+    hits = []
+    for allergy in patient.allergies.all():
+        sub = (allergy.substance or "").strip().lower()
+        if not sub or allergy_status(allergy) != "ACTIVE":
+            continue
+        if sub in class_names or any(sub == n or sub in n or n in sub for n in names):
+            hits.append(allergy)
+    return hits
+
+
+def interaction_conflicts(patient, medicine):
+    """Interactions between this medicine and the patient's recent, not cancelled, prescriptions."""
+    from datetime import timedelta
+    from .interactions import find_interactions
+    since = timezone.now() - timedelta(days=90)
+    others = (Prescription.objects.filter(encounter__patient=patient, prescribed_at__gte=since)
+              .exclude(status="CANCELLED").exclude(medicine=medicine).select_related("medicine"))
+    names = {rx.medicine.generic_name for rx in others}
+    return find_interactions(medicine.generic_name, sorted(names))
+
+
 def prescribe(actor, encounter, medicine, data):
     require(actor, Cap.PHARMACY_PRESCRIBE)
     if encounter.status != "OPEN":
@@ -128,10 +157,27 @@ def prescribe(actor, encounter, medicine, data):
     quantity = _int(data.get("quantity"), "quantity", errors)
     if errors:
         raise ValidationError(errors)
+    override = (data.get("allergy_override_reason") or "").strip()[:300]
+    interaction_override = (data.get("interaction_override_reason") or "").strip()[:300]
+    interactions = interaction_conflicts(encounter.patient, medicine)
+    if interactions and not interaction_override:
+        described = "; ".join(f"{name} ({sev.lower()}: {effect})" for name, sev, effect in interactions)
+        raise ValidationError(f"Possible drug interaction with {described}. "
+                              "Write an interaction override reason to prescribe anyway.")
+    conflicts = allergy_conflicts(encounter.patient, medicine)
+    if conflicts and not override:
+        names = ", ".join(a.substance for a in conflicts)
+        raise ValidationError(f"The patient has a recorded allergy to {names}. "
+                              "Write an override reason to prescribe anyway.")
     rx = Prescription.objects.create(
         encounter=encounter, medicine=medicine, dose=dose[:80], frequency=frequency[:80],
         duration_days=min(duration, 365), quantity=quantity,
-        instructions=(data.get("instructions") or "").strip(), prescribed_by=actor)
+        instructions=(data.get("instructions") or "").strip(), prescribed_by=actor,
+        allergy_override_reason=override if conflicts else "",
+        interaction_override_reason=interaction_override if interactions else "")
+    if conflicts:
+        log_action(actor, "pharmacy.allergy_override", encounter.patient,
+                   {"description": f"Allergy override for {medicine} on {encounter.patient.hospital_number}: {override}"})
     log_action(actor, "pharmacy.prescribed", encounter.patient,
                {"description": f"Prescribed {medicine} x{quantity} for {encounter.patient.hospital_number}."})
     return rx
@@ -160,7 +206,7 @@ def cancel_prescription(actor, rx, reason):
 
 @transaction.atomic
 def receive_stock(actor, medicine, data):
-    require(actor, Cap.PHARMACY_STOCK)
+    require(actor, Cap.PHARMACY_RECEIVE)
     errors = {}
     batch_number = (data.get("batch_number") or "").strip()
     if not batch_number:
@@ -172,7 +218,15 @@ def receive_stock(actor, medicine, data):
             errors["expiry_date"] = "Expiry date must be in the future."
     except ValueError:
         errors["expiry_date"] = "Enter a valid expiry date."
-    quantity = _int(data.get("quantity"), "quantity", errors)
+    if (data.get("packs") or "").strip():
+        if medicine.stock_unit_id is None:
+            errors["packs"] = "This medicine has no stock unit. Enter the quantity in single units."
+            quantity = None
+        else:
+            packs = _int(data.get("packs"), "packs", errors)
+            quantity = packs * medicine.stock_unit.units_per_pack if packs else None
+    else:
+        quantity = _int(data.get("quantity"), "quantity", errors)
     if errors:
         raise ValidationError(errors)
     batch, created = StockBatch.objects.get_or_create(
@@ -186,9 +240,7 @@ def receive_stock(actor, medicine, data):
     return batch
 
 
-@transaction.atomic
-def adjust_stock(actor, batch, change, reason, kind="ADJUST"):
-    require(actor, Cap.PHARMACY_STOCK)
+def _validated_change(change, kind, reason):
     reason = (reason or "").strip()
     if not reason:
         raise ValidationError({"reason": "Say why the stock is changed."})
@@ -202,12 +254,69 @@ def adjust_stock(actor, batch, change, reason, kind="ADJUST"):
         raise PharmacyError("That kind of stock change is not allowed here.")
     if kind == "WRITE_OFF" and change > 0:
         raise ValidationError({"quantity": "A write-off must reduce stock."})
-    if on_hand(StockBatch.objects.select_for_update().get(pk=batch.pk)) + change < 0:
+    return change, reason
+
+
+def request_adjustment(actor, batch, change, reason, kind="ADJUST"):
+    """A pharmacist asks for a stock change. Nothing changes until a different person approves it."""
+    require(actor, Cap.PHARMACY_STOCK)
+    change, reason = _validated_change(change, kind, reason)
+    if on_hand(batch) + change < 0:
         raise PharmacyError("This change would take the batch below zero. Negative stock is not allowed.")
-    StockMovement.objects.create(batch=batch, kind=kind, quantity=change, reason=reason, actor=actor)
-    log_action(actor, "pharmacy.stock_changed", None,
-               {"description": f"{kind} {change} on {batch.medicine} batch {batch.batch_number}: {reason}"})
-    return batch
+    adj = StockAdjustment.objects.create(batch=batch, kind=kind, change=change, reason=reason, requested_by=actor)
+    log_action(actor, "pharmacy.adjustment_requested", None,
+               {"description": f"{kind} {change} requested on {batch.medicine} batch {batch.batch_number}: {reason}"})
+    return adj
+
+
+@transaction.atomic
+def decide_adjustment(actor, adj, approve, note=""):
+    require(actor, Cap.PHARMACY_APPROVE)
+    adj = StockAdjustment.objects.select_for_update().get(pk=adj.pk)
+    if adj.status != "PENDING":
+        raise PharmacyError("This adjustment has already been decided.")
+    if adj.requested_by_id == actor.pk:
+        raise ValidationError("The person who asked for the change cannot approve it.")
+    note = (note or "").strip()[:300]
+    adj.decided_by = actor
+    adj.decided_at = timezone.now()
+    adj.decision_note = note
+    if not approve:
+        adj.status = "REJECTED"
+        adj.save(update_fields=["status", "decided_by", "decided_at", "decision_note"])
+        log_action(actor, "pharmacy.adjustment_rejected", None,
+                   {"description": f"Rejected {adj.kind} {adj.change} on {adj.batch.medicine}: {note}"})
+        return adj
+    batch = StockBatch.objects.select_for_update().get(pk=adj.batch_id)
+    if on_hand(batch) + adj.change < 0:
+        raise PharmacyError("Stock has changed since the request. This would take the batch below zero.")
+    movement = StockMovement.objects.create(batch=batch, kind=adj.kind, quantity=adj.change,
+                                            reason=adj.reason, actor=adj.requested_by)
+    adj.movement = movement
+    adj.status = "APPROVED"
+    adj.save(update_fields=["status", "decided_by", "decided_at", "decision_note", "movement"])
+    log_action(actor, "pharmacy.adjustment_approved", None,
+               {"description": f"Approved {adj.kind} {adj.change} on {batch.medicine} batch {batch.batch_number}: {adj.reason}"})
+    return adj
+
+
+@transaction.atomic
+def confirm_check(actor, rx):
+    """First and second check before dispensing. The same pharmacist must do both."""
+    require(actor, Cap.PHARMACY_DISPENSE)
+    rx = Prescription.objects.select_for_update().get(pk=rx.pk)
+    if rx.status not in Prescription.OPEN_STATES:
+        raise PharmacyError("This prescription is not open for dispensing.")
+    if rx.check_count >= 2:
+        raise PharmacyError("This prescription has already been checked twice. Dispense it or start again.")
+    if rx.checked_by_id not in (None, actor.pk):
+        raise PharmacyError("Checks must be done by the same pharmacist. Start the checks again.")
+    rx.checked_by = actor
+    rx.check_count += 1
+    rx.save(update_fields=["checked_by", "check_count"])
+    log_action(actor, "pharmacy.dispense_checked", rx.encounter.patient,
+               {"description": f"Check {rx.check_count} of 2 for {rx.medicine} on {rx.encounter.patient.hospital_number}."})
+    return rx
 
 
 # ---------------------------------------------------------------------------
@@ -215,16 +324,19 @@ def adjust_stock(actor, batch, change, reason, kind="ADJUST"):
 # ---------------------------------------------------------------------------
 
 @transaction.atomic
-def dispense(actor, rx, quantity, *, batch=None, patient_instructions=""):
+def dispense(actor, rx, quantity, *, batch=None, patient_instructions="", emergency_reason=""):
     require(actor, Cap.PHARMACY_DISPENSE)
     rx = Prescription.objects.select_for_update(of=("self",)).get(pk=rx.pk)
     if rx.status not in Prescription.OPEN_STATES:
         raise PharmacyError("This prescription is not open for dispensing.")
+    if rx.check_count < 2 or rx.checked_by_id != actor.pk:
+        raise PharmacyError("Check this prescription twice, as the same pharmacist, before dispensing.")
     dispensed = sum(d.quantity for d in rx.dispenses.all())
     remaining = rx.quantity - dispensed
     if quantity < 1 or quantity > remaining:
         raise ValidationError({"quantity": f"Enter between 1 and {remaining}."})
     medicine = rx.medicine
+    emergency_reason = (emergency_reason or "").strip()[:300]
     if medicine.price_item_id is None or not medicine.price_item.active:
         raise PharmacyError("This medicine has no price yet. Link a price in the catalogue first.")
     if batch is not None:
@@ -244,14 +356,21 @@ def dispense(actor, rx, quantity, *, batch=None, patient_instructions=""):
         raise PharmacyError("There is not enough unexpired stock of this medicine to dispense the quantity.")
     movement = StockMovement.objects.create(batch=chosen, kind="DISPENSE", quantity=-quantity, actor=actor,
                                             reason=f"Dispensed for prescription {rx.pk}")
-    charge = billing.create_service_charge(
-        actor, rx.encounter, price_item=medicine.price_item, amount=medicine.price_item.amount * quantity,
-        description=f"Medicine: {medicine} x{quantity}")
+    charge = None
+    if emergency_reason:
+        log_action(actor, "pharmacy.emergency_dispense", rx.encounter.patient,
+                   {"description": f"Emergency dispense without payment: {emergency_reason}"})
+    else:
+        charge = billing.create_service_charge(
+            actor, rx.encounter, price_item=medicine.price_item, amount=medicine.price_item.amount * quantity,
+            description=f"Medicine: {medicine} x{quantity}")
     record = Dispense.objects.create(prescription=rx, batch=chosen, quantity=quantity, charge=charge,
                                      patient_instructions=(patient_instructions or "").strip()[:2000],
-                                     dispensed_by=actor, movement=movement)
+                                     dispensed_by=actor, movement=movement, emergency_reason=emergency_reason)
     rx.status = "DISPENSED" if quantity == remaining else "PARTIAL"
-    rx.save(update_fields=["status"])
+    rx.check_count = 0
+    rx.checked_by = None
+    rx.save(update_fields=["status", "check_count", "checked_by"])
     log_action(actor, "pharmacy.dispensed", rx.encounter.patient,
                {"description": f"Dispensed {quantity} x {medicine} from batch {chosen.batch_number}."})
     return record

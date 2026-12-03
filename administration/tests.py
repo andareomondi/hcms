@@ -13,7 +13,7 @@ class HubTests(Base):
         self.client.force_login(self.admin)
         response = self.client.get(reverse("administration:hub"))
         self.assertEqual(response.status_code, 200)
-        for title in ["Wards and beds", "Service prices", "Laboratory tests", "Imaging procedures",
+        for title in ["Manage wards and beds", "Change prices", "Laboratory tests", "Imaging procedures",
                       "Surgery and theatres", "Staff and departments", "Audit log"]:
             self.assertContains(response, title)
         self.assertContains(response, f"{PriceItem.objects.count()} prices")
@@ -25,8 +25,8 @@ class HubTests(Base):
     def test_hub_hides_sections_the_user_cannot_change(self):
         self.client.force_login(self.billing_officer)
         response = self.client.get(reverse("administration:hub"))
-        self.assertContains(response, "Service prices")
-        self.assertNotContains(response, "Wards and beds")
+        self.assertContains(response, "Change prices")
+        self.assertNotContains(response, "Manage wards and beds")
 
     def test_department_navigation_no_longer_lists_configuration_screens(self):
         self.client.force_login(self.admin)

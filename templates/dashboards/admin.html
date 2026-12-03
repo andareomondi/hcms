@@ -1,4 +1,22 @@
 {% extends "base.html" %} {% block title %}Admin dashboard - HCMS{% endblock %} {% block content %}
+<section class="grid gap-6 md:grid-cols-2 mb-6">
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        <h2 class="font-bold text-slate-900 mb-2">Active emergency passes</h2>
+        {% for p in active_passes %}
+            <p class="text-sm py-1 border-t border-slate-100">Expires {{ p.expires_at|date:"Y-m-d H:i" }}</p>
+        {% empty %}
+            <p class="text-sm text-slate-500">None active.</p>
+        {% endfor %}
+    </div>
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        <h2 class="font-bold text-slate-900 mb-2">Documents expiring within 60 days</h2>
+        {% for d in expiring_docs %}
+            <p class="text-sm py-1 border-t border-slate-100">{{ d.staff.employee_id }} · {{ d.title }} · {{ d.expires_on|date:"Y-m-d" }}</p>
+        {% empty %}
+            <p class="text-sm text-slate-500">Nothing expiring soon.</p>
+        {% endfor %}
+    </div>
+</section>
 <div class="space-y-8">
     <div class="rounded-3xl bg-gradient-to-r from-teal-600 to-teal-800 text-white p-6 md:p-8 shadow-lg">
         <p class="text-teal-100 text-sm">{{ today_label }}</p>

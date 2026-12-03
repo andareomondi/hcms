@@ -5,6 +5,7 @@ from . import views
 app_name = "billing"
 
 urlpatterns = [
+    path("encounter/<uuid:pk>/bill.pdf", views.bill_pdf_view, name="bill_pdf"),
     path("", views.desk, name="desk"),
     path("encounters/<uuid:pk>/", views.encounter_billing, name="encounter"),
     path("encounters/<uuid:pk>/action/", views.encounter_action, name="action"),

@@ -1,3 +1,4 @@
+from django.views.generic import RedirectView
 from django.contrib import admin
 from . import views_pwa
 from django.urls import include, path
@@ -10,6 +11,12 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("staff/", include("staff.urls")),
     path("clocking/", include("clocking.urls")),
+    # Legacy duty pages now live in clocking. Old links redirect.
+    path("duty/board/", RedirectView.as_view(pattern_name="clocking:board", permanent=True)),
+    path("duty/clock-in/", RedirectView.as_view(pattern_name="clocking:clock_in", permanent=True)),
+    path("duty/clock-in/submit/", RedirectView.as_view(pattern_name="clocking:clock_in", permanent=True)),
+    path("duty/clock-out/", RedirectView.as_view(pattern_name="clocking:clock_in", permanent=True)),
+    path("duty/room/", RedirectView.as_view(pattern_name="clocking:locations", permanent=True)),
     path("dashboard/", include("dashboards.urls")),
     path("notifications/", include("notifications.urls")),
     path("patients/", include("patients.urls")),

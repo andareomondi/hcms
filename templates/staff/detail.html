@@ -71,4 +71,28 @@
         {% endif %}
     </form>
 </div>
+<section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 mt-6">
+    <h2 class="font-bold text-slate-900 mb-3">Licences and documents</h2>
+    <table class="w-full text-sm text-left">
+        <thead class="text-xs uppercase text-slate-500"><tr><th class="py-2">Title</th><th>Kind</th><th>Expires</th><th></th></tr></thead>
+        <tbody class="divide-y divide-slate-100">
+        {% for d in documents %}
+            <tr class="{% if d.expires_on and d.expires_on < today_plus_60 %}bg-amber-50{% endif %}">
+                <td class="py-2">{{ d.title }}</td>
+                <td>{{ d.get_kind_display }}</td>
+                <td>{% if d.expires_on %}{{ d.expires_on|date:"Y-m-d" }}{% else %}—{% endif %}</td>
+                <td><a class="text-xs font-bold text-teal-700 hover:underline" href="{% url 'staff:document_download' d.pk %}">Download</a></td>
+            </tr>
+        {% empty %}
+            <tr><td colspan="4" class="py-3 text-slate-500">No documents yet.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    <form method="post" enctype="multipart/form-data" class="mt-4 grid gap-3 md:grid-cols-2">
+        {% csrf_token %}
+        <input type="hidden" name="document" value="1">
+        {{ doc_form.as_p }}
+        <div><button class="bg-slate-900 text-white px-4 py-2 rounded-xl text-sm font-bold">Upload document</button></div>
+    </form>
+</section>
 {% endblock %}

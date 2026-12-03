@@ -61,7 +61,7 @@ class RegistrationTests(TestCase):
 
     def test_open_registration_creates_a_pending_request_with_hashed_password(self):
         with mock.patch.dict(rules.rules.REGISTRATION, OPEN):
-            req = submit_registration(email="New.Person@Hospital.local", first_name="New", last_name="Person",
+            req = submit_registration(national_id="1234567", email="New.Person@Hospital.local", first_name="New", last_name="Person",
                                       password="correct-horse-9")
         self.assertEqual(req.email, "new.person@hospital.local")
         self.assertNotEqual(req.password_hash, "correct-horse-9")
@@ -71,7 +71,7 @@ class RegistrationTests(TestCase):
     def test_same_response_for_existing_email(self):
         staff_member("taken@hospital.local", Role.DOCTOR)
         with mock.patch.dict(rules.rules.REGISTRATION, OPEN):
-            self.assertIsNone(submit_registration(email="taken@hospital.local", first_name="A", last_name="B",
+            self.assertIsNone(submit_registration(national_id="1234567", email="taken@hospital.local", first_name="A", last_name="B",
                                                   password="correct-horse-9"))
 
 
@@ -82,7 +82,7 @@ class ApprovalTests(TestCase):
         self.admin = staff_member("admin@hospital.local", Role.ADMIN)
         self.dept = department("CLINIC", DeptKind.CLINICAL)
         with mock.patch.dict(rules.rules.REGISTRATION, OPEN):
-            self.req = submit_registration(email="dr@hospital.local", first_name="Dana", last_name="Doc",
+            self.req = submit_registration(national_id="1234567", email="dr@hospital.local", first_name="Dana", last_name="Doc",
                                            password="correct-horse-9")
 
     def test_approval_creates_user_staff_record_and_roles(self):
@@ -142,7 +142,16 @@ class RoleAndStatusTests(TestCase):
     def test_only_superuser_can_grant_admin_role(self):
         target = staff_member("target@hospital.local", Role.RECEPTION)
         with self.assertRaises(PermissionDenied):
-            grant_role(target, role=Role.ADMIN, starts_on=date.today(), granter=self.admin.user)
+            grant_role(target, role=Role.ADMIN, starts_on=date.today(), granter=self.admin.user,
+                       confirmed_by=staff_member("second@hospital.local", Role.RECEPTION).user)
+
+    def test_role_change_needs_a_different_second_approver(self):
+        target = staff_member("target2@hospital.local", Role.RECEPTION)
+        with self.assertRaises(ValidationError):
+            grant_role(target, role=Role.RECEPTION, starts_on=date.today(), granter=self.admin.user)
+        with self.assertRaises(ValidationError):
+            grant_role(target, role=Role.RECEPTION, starts_on=date.today(), granter=self.admin.user,
+                       confirmed_by=self.admin.user)
 
 
 class LoginRoutingTests(TestCase):

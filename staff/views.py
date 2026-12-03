@@ -1,3 +1,4 @@
+from datetime import timedelta
 
 from core.pagination import keep_query, paginate
 from django.conf import settings
@@ -90,12 +91,38 @@ def profile_view(request):
         messages.success(request, "Your password has been changed.")
         return redirect("staff:profile")
     roles = list(current_assignments(staff).values_list("role", flat=True)) if staff else []
+    shifts = []
+    if staff:
+        from clocking.models import ShiftSession
+        shifts = ShiftSession.objects.filter(staff=staff).order_by("-started_at")[:20]
+    from access.models import AuthorisedBrowser
+    browsers = AuthorisedBrowser.objects.filter(user=request.user, status=AuthorisedBrowser.ACTIVE).order_by("-approved_at")
     return render(request, "staff/profile.html", {
         "staff": staff,
         "roles": [rules.role_label(r) for r in roles],
         "departments": staff.departments.all() if staff else [],
         "password_form": password_form,
+        "shifts": shifts,
+        "browsers": browsers,
     })
+
+
+def _staff_csv(request, queryset):
+    """Staff list export. Exporting personal data is audited."""
+    import csv
+    from django.http import HttpResponse
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="staff-{timezone.localdate()}.csv"'
+    writer = csv.writer(response)
+    writer.writerow(["employee_id", "first_name", "last_name", "email", "primary_department", "active"])
+    rows = 0
+    for member in queryset.iterator():
+        rows += 1
+        writer.writerow([member.employee_id, member.user.first_name, member.user.last_name, member.user.email,
+                         member.primary_department.name if member.primary_department else "",
+                         "yes" if member.user.is_active else "no"])
+    log_action(request.user, "STAFF_EXPORTED", detail={"rows": rows})
+    return response
 
 
 # ---------------------------------------------------------------------------
@@ -120,6 +147,7 @@ def register_view(request):
     if request.method == "POST" and form.is_valid():
         try:
             submit_registration(
+                national_id=form.cleaned_data["national_id"],
                 email=form.cleaned_data["email"],
                 first_name=form.cleaned_data["first_name"],
                 last_name=form.cleaned_data["last_name"],
@@ -184,8 +212,16 @@ def review_view(request, pk):
 
 @capability_required(Cap.STAFF_ASSIGN_ROLES)
 def staff_list(request):
-    staff = paginate(request, StaffMember.objects.select_related("user", "primary_department").order_by("employee_id"))
-    return render(request, "staff/list.html", {"staff": staff, "keep": keep_query(request)})
+    qs = StaffMember.objects.select_related("user", "primary_department").order_by("employee_id")
+    if request.GET.get("format") == "csv":
+        return _staff_csv(request, qs)
+    staff = paginate(request, qs)
+    from django.db.models import Count
+    dept_counts = list(StaffMember.objects.filter(deactivated_at__isnull=True)
+                       .values("primary_department__name").annotate(n=Count("id")).order_by("-n"))
+    return render(request, "staff/list.html", {"staff": staff, "keep": keep_query(request),
+                                               "dept_labels": [d["primary_department__name"] or "None" for d in dept_counts],
+                                               "dept_values": [d["n"] for d in dept_counts]})
 
 
 @capability_required(Cap.STAFF_ASSIGN_ROLES)
@@ -198,10 +234,17 @@ def staff_detail(request, pk):
         try:
             if "grant" in request.POST and grant_form.is_valid():
                 d = grant_form.cleaned_data
-                grant_role(member, role=d["role"], starts_on=d["starts_on"], ends_on=d["ends_on"] or None,
-                           granter=request.user)
-                messages.success(request, "Role granted.")
-                return redirect("staff:detail", pk=member.pk)
+                second = StaffMember.objects.select_related("user").filter(employee_id=d["second_approver"].strip()).first()
+                if second is None:
+                    grant_form.add_error("second_approver", "No staff member has that employee ID.")
+                else:
+                    try:
+                        grant_role(member, role=d["role"], starts_on=d["starts_on"], ends_on=d["ends_on"] or None,
+                                   granter=request.user, confirmed_by=second.user)
+                        messages.success(request, "Role granted.")
+                        return redirect("staff:detail", pk=member.pk)
+                    except (ValidationError, PermissionDenied) as exc:
+                        grant_form.add_error(None, " ".join(getattr(exc, "messages", [str(exc)])))
             if "revoke" in request.POST and reason_form.is_valid():
                 assignment = get_object_or_404(RoleAssignment, pk=request.POST["revoke"], staff=member)
                 revoke_role(assignment, actor=request.user, reason=reason_form.cleaned_data["reason"])
@@ -220,7 +263,22 @@ def staff_detail(request, pk):
             messages.error(request, "Check the form and try again. A reason is needed for this change.")
         except (PermissionDenied, ValidationError) as exc:
             messages.error(request, _message_text(exc))
+    from .forms import StaffDocumentForm
+    from .models import StaffDocument
+    doc_form = StaffDocumentForm(request.POST if request.method == "POST" and "document" in request.POST else None,
+                                 request.FILES or None)
+    if request.method == "POST" and "document" in request.POST and doc_form.is_valid():
+        doc = doc_form.save(commit=False)
+        doc.staff = member
+        doc.uploaded_by = request.user
+        doc.save()
+        log_action(request.user, "STAFF_DOCUMENT_UPLOADED", member, {"kind": doc.kind, "title": doc.title})
+        messages.success(request, "Document uploaded.")
+        return redirect("staff:detail", pk=member.pk)
     return render(request, "staff/detail.html", {
+        "documents": member.documents.all(),
+        "doc_form": doc_form,
+        "today_plus_60": timezone.localdate() + timedelta(days=60),
         "member": member,
         "assignments": paginate(request, member.role_assignments.all(), "assignments_page"),
         "keep": keep_query(request),
@@ -230,3 +288,14 @@ def staff_detail(request, pk):
         "can_deactivate": has_capability(request.user, Cap.STAFF_DEACTIVATE),
         "can_assign": has_capability(request.user, Cap.STAFF_ASSIGN_ROLES),
     })
+
+
+@capability_required(Cap.STAFF_ASSIGN_ROLES)
+def document_download(request, pk):
+    """Streams a staff document. Each download is audited."""
+    from django.http import FileResponse
+    from .models import StaffDocument
+    doc = get_object_or_404(StaffDocument.objects.select_related("staff"), pk=pk)
+    log_action(request.user, "STAFF_DOCUMENT_VIEWED", doc.staff, {"title": doc.title})
+    return FileResponse(doc.file.open("rb"), as_attachment=True, filename=doc.file.name.rsplit("/", 1)[-1])
+

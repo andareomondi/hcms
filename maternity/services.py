@@ -17,7 +17,17 @@ from patients import services as patient_services
 from patients.services import require
 from rules import Cap
 
-from .models import ANCVisit, Delivery, Newborn, Pregnancy
+from datetime import timedelta
+
+from billing import services as billing
+from billing.models import PriceItem
+from triage.models import Encounter
+
+from .models import (ANCVisit, Delivery, DeliveryPrice, LabourBed, LabourStay, NameCorrection, Newborn, Pregnancy,
+                     Vaccination)
+from .schedule import schedule_for
+
+EDD_DAYS = 280  # Naegele: LMP + 280 days, used only when the clinician left the due date blank
 
 
 def _int(value, label, errors, low, high, required=False):
@@ -70,6 +80,8 @@ def open_pregnancy(actor, patient, data):
         errors["lmp"] = "The last menstrual period cannot be in the future."
     if lmp and edd and edd < lmp:
         errors["edd"] = "The due date cannot be before the last menstrual period."
+    if lmp and not edd:
+        edd = lmp + timedelta(days=EDD_DAYS)
     if errors:
         raise ValidationError(errors)
     try:
@@ -142,12 +154,28 @@ def record_delivery(actor, pregnancy, data):
     attendant = (data.get("attendant") or "").strip()
     if not attendant:
         errors["attendant"] = "Name the attendant."
+    encounter = None
+    price = DeliveryPrice.objects.select_related("price_item").filter(
+        delivery_type=delivery_type, active=True).first() if delivery_type in dict(Delivery.TYPE) else None
+    if delivery_type in dict(Delivery.TYPE) and (price is None or not price.price_item.active):
+        errors["delivery_type"] = "This delivery type has no price yet. Set it in the maternity catalogue first."
+    if price is not None:
+        encounter = Encounter.objects.filter(pk=data.get("encounter") or None, patient=pregnancy.patient).first() \
+            if data.get("encounter") else None
+        if encounter is None or encounter.status != "OPEN":
+            errors["encounter"] = "Choose the open visit for this delivery, so the charge can be recorded."
     if errors:
         raise ValidationError(errors)
+    charge = None
+    if price is not None:
+        charge = billing.create_service_charge(actor, encounter, price_item=price.price_item,
+                                               description=f"Delivery: {price.get_delivery_type_display()}")
     delivery = Delivery.objects.create(
         pregnancy=pregnancy, delivered_at=delivered_at, delivery_type=delivery_type,
         outcome=outcome, attendant=attendant[:120], complications=(data.get("complications") or "").strip()[:4000],
-        recorded_by=actor)
+        encounter=encounter, charge=charge, recorded_by=actor)
+    LabourStay.objects.filter(pregnancy=pregnancy, status__in=["ACTIVE", "TO_WARD"]).update(
+        status="DELIVERED", left_at=timezone.now())
     pregnancy.status = "DELIVERED"
     pregnancy.save(update_fields=["status"])
     log_action(actor, "maternity.delivery_recorded", pregnancy.patient,
@@ -186,7 +214,175 @@ def add_newborn(actor, delivery, data):
     newborn = Newborn.objects.create(
         delivery=delivery, patient=baby, birth_order=order, temporary_name=name[:120], sex=sex,
         birth_weight_kg=weight, apgar_1=apgar_1, apgar_5=apgar_5, recorded_by=actor)
+    birth_date = timezone.localtime(delivery.delivered_at).date()
+    for code, vaccine, route, due in schedule_for(birth_date):
+        Vaccination.objects.create(newborn=newborn, code=code, name=vaccine, route=route, due_date=due)
     log_action(actor, "maternity.newborn_recorded", delivery.pregnancy.patient,
                {"description": f"Newborn {name} recorded (birth order {order})."})
     return newborn
 
+
+
+# ---------------------------------------------------------------------------
+# Catalogue
+
+@transaction.atomic
+def save_delivery_price(actor, data, price=None):
+    require(actor, Cap.MATERNITY_CATALOGUE)
+    kind = data.get("delivery_type") or ""
+    if kind not in dict(Delivery.TYPE):
+        raise ValidationError({"delivery_type": "Choose a delivery type."})
+    item = PriceItem.objects.filter(pk=data.get("price_item") or None, active=True).first() \
+        if data.get("price_item") else None
+    if item is None:
+        raise ValidationError({"price_item": "Choose an active price."})
+    if DeliveryPrice.objects.filter(delivery_type=kind).exclude(pk=getattr(price, "pk", None)).exists():
+        raise ValidationError({"delivery_type": "This delivery type already has a price."})
+    price = price or DeliveryPrice()
+    price.delivery_type, price.price_item = kind, item
+    price.active = bool(data.get("active", True))
+    price.save()
+    log_action(actor, "maternity.price_saved", None, {"description": f"Delivery price set for {kind}."})
+    return price
+
+
+@transaction.atomic
+def save_labour_bed(actor, data, bed=None):
+    require(actor, Cap.MATERNITY_CATALOGUE)
+    name = (data.get("name") or "").strip()
+    if not name:
+        raise ValidationError({"name": "Name the labour bed."})
+    if LabourBed.objects.filter(name=name).exclude(pk=getattr(bed, "pk", None)).exists():
+        raise ValidationError({"name": "A labour bed with this name already exists."})
+    bed = bed or LabourBed()
+    bed.name, bed.active = name[:40], bool(data.get("active", True))
+    bed.save()
+    return bed
+
+
+# ---------------------------------------------------------------------------
+# Labour ward
+
+@transaction.atomic
+def admit_labour(actor, pregnancy, bed, encounter):
+    require(actor, Cap.MATERNITY_RECORD)
+    if pregnancy.status != "ACTIVE":
+        raise ValidationError("This pregnancy is closed.")
+    if encounter is None or encounter.status != "OPEN" or encounter.patient_id != pregnancy.patient_id:
+        raise ValidationError("Admit to labour from an open visit for this patient.")
+    if LabourStay.objects.filter(pregnancy=pregnancy, status="ACTIVE").exists():
+        raise ValidationError("This patient is already in a labour bed.")
+    bed = LabourBed.objects.select_for_update().get(pk=bed.pk)
+    if not bed.active:
+        raise ValidationError("That labour bed is not in use.")
+    if LabourStay.objects.filter(bed=bed, status="ACTIVE").exists():
+        raise ValidationError("That labour bed is occupied.")
+    stay = LabourStay.objects.create(pregnancy=pregnancy, encounter=encounter, bed=bed, recorded_by=actor)
+    log_action(actor, "maternity.labour_admitted", pregnancy.patient,
+               {"description": f"Admitted to labour bed {bed.name}."})
+    return stay
+
+
+@transaction.atomic
+def move_to_ward(actor, stay, ward_bed, data):
+    """Moves a patient from labour to a ward bed through the ward admission rules (a doctor admits)."""
+    require(actor, Cap.MATERNITY_RECORD)
+    stay = LabourStay.objects.select_for_update().get(pk=stay.pk)
+    if stay.status != "ACTIVE":
+        raise ValidationError("This patient is not in a labour bed.")
+    from wards import services as ward_services
+    from wards.services import WardError
+    try:
+        admission = ward_services.admit(actor, stay.encounter, ward_bed, {
+            "admission_type": "MATERNITY", "reason": (data.get("reason") or "Maternity: after delivery").strip(),
+            "diagnosis": (data.get("diagnosis") or "").strip()})
+    except WardError as exc:
+        raise ValidationError(exc.messages)
+    except PermissionDenied:
+        raise ValidationError("Only a doctor can admit a patient from labour to a ward bed.")
+    stay.status, stay.left_at, stay.admission = "TO_WARD", timezone.now(), admission
+    stay.save(update_fields=["status", "left_at", "admission"])
+    log_action(actor, "maternity.moved_to_ward", stay.pregnancy.patient,
+               {"description": "Moved from labour to a ward bed."})
+    return admission
+
+
+# ---------------------------------------------------------------------------
+# Newborn name correction (two people) and vaccinations
+
+@transaction.atomic
+def request_name_correction(actor, newborn, data):
+    require(actor, Cap.MATERNITY_RECORD)
+    if newborn.patient_id is None:
+        raise ValidationError("This newborn has no patient record to correct.")
+    first = (data.get("first_name") or "").strip()
+    last = (data.get("last_name") or "").strip()
+    reason = (data.get("reason") or "").strip()
+    errors = {}
+    if not first:
+        errors["first_name"] = "Enter the corrected first name."
+    if not last:
+        errors["last_name"] = "Enter the corrected last name."
+    if not reason:
+        errors["reason"] = "Say why the name is being corrected."
+    if NameCorrection.objects.filter(newborn=newborn, status="PENDING").exists():
+        errors["first_name"] = "A correction is already waiting for approval."
+    if errors:
+        raise ValidationError(errors)
+    correction = NameCorrection.objects.create(newborn=newborn, first_name=first[:100], last_name=last[:100],
+                                               reason=reason[:2000], requested_by=actor)
+    log_action(actor, "maternity.name_correction_requested", newborn.patient,
+               {"description": "Name correction requested for a newborn; waiting for a second person."})
+    return correction
+
+
+@transaction.atomic
+def decide_name_correction(actor, correction, approve, note=""):
+    """A different person from the requester decides. Approval applies the change to the patient record."""
+    correction = NameCorrection.objects.select_for_update(of=("self",)).select_related("newborn__patient").get(
+        pk=correction.pk)
+    if correction.status != "PENDING":
+        raise ValidationError("This correction has already been decided.")
+    if actor.pk == correction.requested_by_id:
+        raise ValidationError("The person who asked for the correction cannot approve it.")
+    require(actor, Cap.PATIENT_CORRECT)
+    if approve:
+        profile = patient_services.current_profile(correction.newborn.patient)
+        patient_services.correct_profile(actor, correction.newborn.patient, first_name=correction.first_name,
+                                         last_name=correction.last_name, sex=profile.sex,
+                                         date_of_birth=profile.date_of_birth,
+                                         reason=f"Newborn name correction: {correction.reason}")
+        correction.status = "APPLIED"
+    else:
+        correction.status = "REJECTED"
+    correction.decided_by, correction.decided_at = actor, timezone.now()
+    correction.decision_note = (note or "").strip()[:2000]
+    correction.save(update_fields=["status", "decided_by", "decided_at", "decision_note"])
+    log_action(actor, "maternity.name_correction_decided", correction.newborn.patient,
+               {"description": f"Name correction {correction.get_status_display().lower()}."})
+    return correction
+
+
+@transaction.atomic
+def give_vaccine(actor, vaccination, batch, given_at):
+    """Records a vaccine given, drawing one dose from a pharmacy batch of the same vaccine code."""
+    from pharmacy.models import StockMovement
+    from pharmacy.services import on_hand
+    require(actor, Cap.MATERNITY_RECORD)
+    vaccination = Vaccination.objects.select_for_update().get(pk=vaccination.pk)
+    if vaccination.given_at is not None:
+        raise ValidationError("This vaccine has already been given.")
+    batch = type(batch).objects.select_for_update().select_related("medicine").get(pk=batch.pk)
+    if batch.medicine.code.upper() != vaccination.code:
+        raise ValidationError({"batch": "That stock batch is not this vaccine."})
+    if batch.expiry_date < timezone.localdate():
+        raise ValidationError({"batch": "That batch has expired."})
+    if on_hand(batch) < 1:
+        raise ValidationError({"batch": "No doses left in that batch."})
+    StockMovement.objects.create(batch=batch, kind="DISPENSE", quantity=-1, actor=actor,
+                                 reason=f"Vaccination {vaccination.code} for newborn")
+    vaccination.given_at, vaccination.batch, vaccination.given_by = given_at, batch, actor
+    vaccination.save(update_fields=["given_at", "batch", "given_by"])
+    log_action(actor, "maternity.vaccine_given", vaccination.newborn.patient,
+               {"description": f"{vaccination.name} given."})
+    return vaccination

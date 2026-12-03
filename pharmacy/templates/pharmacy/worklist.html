@@ -14,18 +14,25 @@
                 {% with rx=row.rx %}
                 <tr>
                     <td class="px-4 py-2"><div class="font-semibold">{{ row.name }}</div><div class="text-xs text-slate-500">{{ rx.encounter.patient.hospital_number }}</div></td>
-                    <td class="px-4 py-2">{{ rx.medicine }} <span class="text-xs text-slate-500">{{ rx.medicine.form }}</span></td>
+                    <td class="px-4 py-2">{{ rx.medicine }} <span class="text-xs text-slate-500">{{ rx.medicine.form }}</span>
+                        <div class="text-xs text-slate-500">{{ row.priority }} · waiting {{ row.age_hours }} h</div></td>
                     <td class="px-4 py-2 text-xs">{{ rx.dose }} · {{ rx.frequency }} · {{ rx.duration_days }} day(s)<br>Quantity {{ rx.quantity }} · remaining {{ row.remaining }}<br>{% if rx.instructions %}<span class="text-slate-600">{{ rx.instructions }}</span>{% endif %}</td>
                     <td class="px-4 py-2 {% if row.on_hand == 0 %}text-rose-600 font-bold{% endif %}">{{ row.on_hand }} {{ rx.medicine.unit }}</td>
                     <td class="px-4 py-2">
+                        <p class="text-xs mb-1">Checks {{ row.checks }}/2 (same pharmacist both times)</p>
+                        <form method="post" action="{% url 'pharmacy:check_dispense' rx.pk %}" class="mb-2">{% csrf_token %}
+                            <button class="border border-slate-300 rounded-lg px-2 py-1 text-xs font-bold" {% if row.checks >= 2 %}disabled{% endif %}>Check</button>
+                        </form>
                         {% if row.on_hand == 0 %}<span class="text-xs text-rose-600 font-bold">Out of stock</span>
                         {% else %}
                         <form method="post" action="{% url 'pharmacy:dispense' rx.pk %}" class="flex flex-col gap-1" novalidate>{% csrf_token %}
                             <div class="flex gap-2"><input name="quantity" required value="{{ row.remaining }}" class="border rounded-lg px-2 py-1 text-xs w-20">
-                            <button class="text-teal-700 font-bold text-xs">Dispense</button></div>
+                            <button class="text-teal-700 font-bold text-xs" {% if not row.can_dispense %}disabled title="Check twice first"{% endif %}>Dispense</button></div>
                             <input name="patient_instructions" placeholder="Patient instructions (optional)" class="border rounded-lg px-2 py-1 text-xs">
+                            <input name="emergency_reason" placeholder="Emergency: reason (skips payment)" class="border rounded-lg px-2 py-1 text-xs">
                         </form>
                         {% endif %}
+                        {% if row.last_dispense %}<a class="text-xs text-teal-700 font-bold" href="{% url 'pharmacy:dispense_label' row.last_dispense.pk %}">Print label</a>{% endif %}
                     </td>
                 </tr>
                 {% endwith %}

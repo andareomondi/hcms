@@ -1,3 +1,4 @@
+import re
 from django.conf import settings
 """
 Every staff rule that changes state lives here. Views call these functions; nothing else
@@ -65,7 +66,10 @@ def next_employee_id(role):
 # Registration
 # ---------------------------------------------------------------------------
 
-def submit_registration(*, email, first_name, last_name, password, ip=None):
+NATIONAL_ID_PATTERN = re.compile(r"^\d{6,9}$")
+
+
+def submit_registration(*, email, first_name, last_name, password, national_id="", ip=None):
     """
     Creates a pending request. Returns nothing a caller could use to learn whether
     an email already has an account: the response is the same either way.
@@ -76,9 +80,14 @@ def submit_registration(*, email, first_name, last_name, password, ip=None):
     if User.objects.filter(email=email).exists() or \
             RegistrationRequest.objects.filter(email=email, status="PENDING").exists():
         return None
+    national_id = (national_id or "").strip()
+    if not NATIONAL_ID_PATTERN.match(national_id):
+        raise ValidationError("Enter a valid national ID number (6 to 9 digits).")
+    from core.field_crypto import encrypt_text
     req = RegistrationRequest.objects.create(
         email=email, first_name=first_name.strip(), last_name=last_name.strip(),
         password_hash=make_password(password), submitted_ip=ip,
+        national_id_enc=encrypt_text(national_id),
     )
     log_action(None, "staff.registration_requested", req, {"email": email})
     return req
@@ -115,6 +124,7 @@ def approve_request(req, *, approver, roles, primary_department, extra_departmen
         approver_profile = getattr(approver, "staff_profile", None) if approver.is_authenticated else None
         staff = StaffMember.objects.create(
             user=user,
+            national_id_enc=req.national_id_enc,
             employee_id=next_employee_id(roles[0]),
             primary_department=primary_department,
             approved_by_name=approver.get_full_name(),
@@ -134,7 +144,9 @@ def approve_request(req, *, approver, roles, primary_department, extra_departmen
         req.reviewed_by = approver
         req.created_user = user
         req.password_hash = ""
-        req.save(update_fields=["status", "reviewed_at", "reviewed_by", "created_user", "password_hash"])
+        req.national_id_enc = ""
+        req.save(update_fields=["status", "reviewed_at", "reviewed_by", "created_user", "password_hash",
+                                "national_id_enc"])
 
     log_action(approver, "staff.approved", staff, {"roles": roles, "employee_id": staff.employee_id})
     from notifications.services import notify
@@ -154,7 +166,9 @@ def decline_request(req, *, approver, reason):
     req.reviewed_by = approver
     req.decline_reason = reason.strip()
     req.password_hash = ""
-    req.save(update_fields=["status", "reviewed_at", "reviewed_by", "decline_reason", "password_hash"])
+    req.national_id_enc = ""
+    req.save(update_fields=["status", "reviewed_at", "reviewed_by", "decline_reason", "password_hash",
+                            "national_id_enc"])
     log_action(approver, "staff.declined", req, {"reason": reason.strip()})
     return req
 
@@ -163,11 +177,18 @@ def decline_request(req, *, approver, reason):
 # Roles
 # ---------------------------------------------------------------------------
 
-def grant_role(staff, *, role, starts_on, ends_on=None, granter):
+def grant_role(staff, *, role, starts_on, ends_on=None, granter, confirmed_by=None):
+    """A role change needs a second, different person who can assign roles (decision: two-person control)."""
     if not has_capability(granter, Cap.STAFF_ASSIGN_ROLES):
         raise PermissionDenied("You cannot assign roles.")
+    if confirmed_by is None or confirmed_by.pk == granter.pk:
+        raise ValidationError("A role change needs a second approver who is not the person granting it.")
+    if not has_capability(confirmed_by, Cap.STAFF_ASSIGN_ROLES):
+        raise PermissionDenied("The second approver cannot assign roles.")
     if role == Role.ADMIN and not granter.is_superuser:
         raise PermissionDenied("Only a superuser can grant the administrator role.")
+    if role == Role.ADMIN and not confirmed_by.is_superuser:
+        raise PermissionDenied("The second approver for an administrator role must be a superuser.")
     if ends_on and ends_on < starts_on:
         raise ValidationError("The end date is before the start date.")
     validate_role_placement(role, staff.primary_department)
@@ -177,8 +198,10 @@ def grant_role(staff, *, role, starts_on, ends_on=None, granter):
         granted_by_name=granter.get_full_name(),
         granted_by_employee_id=profile.employee_id if profile else "",
     )
-    log_action(granter, "staff.role_granted", staff, {"role": role, "starts_on": str(starts_on),
-                                                     "ends_on": str(ends_on) if ends_on else None})
+    confirmer_profile = getattr(confirmed_by, "staff_profile", None)
+    log_action(granter, "staff.role_granted", staff, {
+        "role": role, "starts_on": str(starts_on), "ends_on": str(ends_on) if ends_on else None,
+        "second_approver": confirmer_profile.employee_id if confirmer_profile else str(confirmed_by)})
     return assignment
 
 

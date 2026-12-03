@@ -18,3 +18,20 @@ class AuditEventAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+from .models import MailCredential  # noqa: E402
+
+
+@admin.register(MailCredential)
+class MailCredentialAdmin(admin.ModelAdmin):
+    """Superusers only. The SMTP password is never shown (it lives in .env)."""
+
+    def get_fields(self, request, obj=None):
+        return [f.name for f in MailCredential._meta.fields if "password" not in f.name]
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+    def has_module_permission(self, request):
+        return request.user.is_superuser

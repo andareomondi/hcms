@@ -65,6 +65,7 @@ class SettingsViewTests(TestCase):
             "section": "SHIFT", "max_hours": max_hours,
             "min_rest_hours": self.original_shift["min_rest_hours"],
             "max_locations_at_once": self.original_shift["max_locations_at_once"],
+            "standard_hours": self.original_shift["standard_hours"],
         })
 
     def test_valid_change_saves_immediately_and_is_audited(self):

@@ -5,6 +5,7 @@ from . import views
 app_name = "staff"
 
 urlpatterns = [
+    path("documents/<uuid:pk>/download/", views.document_download, name="document_download"),
     path("login/", views.login_view, name="login"),
     path("profile/", views.profile_view, name="profile"),
     path("logout/", views.logout_view, name="logout"),

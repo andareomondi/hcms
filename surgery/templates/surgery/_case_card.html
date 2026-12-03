@@ -19,7 +19,8 @@
             {% if caps.SURGERY_BOOK %}
             <form method="post" action="{% url 'surgery:stop' c.pk %}" class="flex gap-1 items-center text-xs">{% csrf_token %}
                 <select name="kind" class="border rounded px-1 py-1"><option value="CANCELLED">Cancel</option><option value="POSTPONED">Postpone</option></select>
-                <input name="reason" required placeholder="Reason (required)" class="border rounded px-2 py-1 w-56">
+                <select name="reason_code" class="border rounded px-1 py-1">{% for v, l in cancel_reasons %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
+                <input name="reason" placeholder="Detail (required for Other)" class="border rounded px-2 py-1 w-56">
                 <button class="text-rose-700 font-bold">Save</button>
             </form>
             {% endif %}
@@ -28,6 +29,7 @@
                 <textarea name="procedure_performed" required data-required data-label="Procedure performed" rows="2" placeholder="Procedure performed" class="border rounded-lg px-2 py-1 md:col-span-3"></textarea>
                 <textarea name="findings" rows="2" placeholder="Findings" class="border rounded-lg px-2 py-1 md:col-span-2"></textarea>
                 <input name="anaesthesia_type" required data-required data-label="Anaesthesia" placeholder="Anaesthesia given" class="border rounded-lg px-2 py-1">
+                <select name="post_op_bed" class="border rounded-lg px-2 py-1"><option value="">Post-op bed (optional)</option>{% for b in vacant_beds %}<option value="{{ b.pk }}">{{ b.ward.name }} · {{ b.label }}</option>{% endfor %}</select>
                 <input name="anaesthetist" placeholder="Anaesthetist" class="border rounded-lg px-2 py-1">
                 <input name="ended_at" type="datetime-local" required data-required data-label="End time" class="border rounded-lg px-2 py-1">
                 <select name="recovery_disposition" required data-required data-label="Recovery" class="border rounded-lg px-2 py-1"><option value="">Recovery after theatre</option>{% for code, label in recovery %}<option value="{{ code }}">{{ label }}</option>{% endfor %}</select>

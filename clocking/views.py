@@ -14,6 +14,7 @@ from staff.permissions import current_assignments, has_capability
 from . import services
 from .forms import LocationForm
 from .models import CapacityFlag, Location, ShiftSession
+from .services import present_count
 
 
 def _staff_or_403(request):
@@ -90,7 +91,22 @@ def board_view(request):
         cards.append({"session": session, "stay": stay})
     my_session = ShiftSession.objects.filter(staff=getattr(request.user, "staff_profile", None),
                                              status="OPEN").first() if hasattr(request.user, "staff_profile") else None
-    return render(request, "clocking/board.html", {"cards": cards, "my_session": my_session})
+    loads = [{"location": loc, "present": present_count(loc), "capacity": loc.capacity}
+             for loc in Location.objects.filter(is_active=True).order_by("name")]
+    return render(request, "clocking/board.html", {"cards": cards, "my_session": my_session, "loads": loads})
+
+
+@capability_required(Cap.DASHBOARD_ADMIN)
+def overtime_csv(request):
+    import csv
+    from django.http import HttpResponse
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = 'attachment; filename="overtime-30-days.csv"'
+    writer = csv.writer(response)
+    writer.writerow(["Role", "Shifts", "Hours", "Overtime hours"])
+    for row in services.overtime_rows(days=30):
+        writer.writerow([row["role"], row["shifts"], row["hours"], row["overtime"]])
+    return response
 
 
 @capability_required(Cap.LOCATIONS_MANAGE)

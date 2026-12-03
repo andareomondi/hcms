@@ -13,9 +13,11 @@ from billing import services as billing
 from core.audit import log_action
 from patients.services import require
 from notifications.services import notify
-from rules import Cap, NotifKind
+from rules import Cap, NotifKind, Role
 
-from .models import ImagingOrder, ImagingProcedure, ImagingReport
+from .models import ImagingOrder, ImagingProcedure, ImagingReport, ImagingStudy
+
+UNREPORTED_HOURS = 4
 
 
 class RadiologyError(ValidationError):
@@ -99,6 +101,10 @@ def _advance(actor, order, cap, expect, new):
 
 @transaction.atomic
 def arrive(actor, order):
+    require(actor, Cap.RADIOLOGY_PERFORM)
+    if billing.balance(order.encounter) > 0 and order.credit_approved_at is None:
+        raise RadiologyError("This visit has an unpaid balance. Take payment, or approve credit with a reason, "
+                             "before the patient is scanned.")
     _advance(actor, order, Cap.RADIOLOGY_PERFORM, "ORDERED", "ARRIVED")
     order.arrived_at = timezone.now()
     order.save(update_fields=["status", "arrived_at"])
@@ -203,3 +209,91 @@ def amend(actor, order, data):
     log_action(actor, "radiology.amended", order.encounter.patient,
                {"description": f"Amended report for {order.procedure.name}: {reason}"})
     return order
+
+
+def radiologists_on_duty():
+    """Radiologists clocked in right now. Used for the unreported-scan alert."""
+    from clocking.models import ShiftSession
+    seen, users = set(), []
+    for session in (ShiftSession.objects.filter(status="OPEN", role=Role.RADIOLOGIST)
+                    .select_related("staff__user").order_by("started_at")):
+        if session.staff.user_id not in seen:
+            seen.add(session.staff.user_id)
+            users.append(session.staff.user)
+    return users
+
+
+@transaction.atomic
+def approve_credit(actor, order, reason):
+    """Billing lets a scan go ahead before payment. The reason is kept on the order."""
+    require(actor, Cap.BILLING_CREDIT)
+    reason = (reason or "").strip()
+    if not reason:
+        raise ValidationError({"reason": "Say why credit is given for this scan."})
+    if order.status == "CANCELLED":
+        raise RadiologyError("This order was cancelled.")
+    order.credit_reason = reason[:300]
+    order.credit_approved_by = actor
+    order.credit_approved_at = timezone.now()
+    order.save(update_fields=["credit_reason", "credit_approved_by", "credit_approved_at"])
+    log_action(actor, "radiology.credit_approved", order.encounter.patient,
+               {"description": f"Credit approved for {order.procedure.name}: {reason}"})
+    return order
+
+
+@transaction.atomic
+def cancel_order(actor, order, reason):
+    """Cancels a scan that has not been performed. A reason is required. Approved charges must be reversed in billing."""
+    require(actor, Cap.RADIOLOGY_ORDER)
+    reason = (reason or "").strip()
+    if not reason:
+        raise ValidationError({"reason": "Say why the scan is cancelled."})
+    if order.status not in ("ORDERED", "ARRIVED"):
+        raise RadiologyError("Only scans that have not been performed can be cancelled.")
+    if order.charge_id:
+        order.charge.refresh_from_db(fields=["status"])  # the caller may hold a copy from before approval
+    if order.charge_id and order.charge.status == "APPROVED":
+        raise RadiologyError("The charge for this scan is already approved. Reverse it in billing first.")
+    order.status = "CANCELLED"
+    order.cancel_reason = reason[:300]
+    order.cancelled_by = actor
+    order.cancelled_at = timezone.now()
+    order.save(update_fields=["status", "cancel_reason", "cancelled_by", "cancelled_at"])
+    log_action(actor, "radiology.cancelled", order.encounter.patient,
+               {"description": f"{order.procedure.name} cancelled: {reason}"})
+    return order
+
+
+@transaction.atomic
+def add_study(actor, order, dicom_reference=""):
+    """Records that images were taken, with a link or study UID to the imaging system. The images are not stored here."""
+    require(actor, Cap.RADIOLOGY_PERFORM)
+    if order.status not in ("ARRIVED", "PERFORMED", "REPORTED", "VERIFIED", "RELEASED"):
+        raise RadiologyError("The scan has not started yet.")
+    ref = (dicom_reference or "").strip()
+    if len(ref) > 300 or any(ch.isspace() for ch in ref):
+        raise ValidationError({"dicom_reference": "Enter the link or study UID with no spaces (300 characters at most)."})
+    study = ImagingStudy.objects.create(order=order, modality=order.procedure.modality, dicom_reference=ref,
+                                        recorded_by=actor)
+    log_action(actor, "radiology.study_recorded", order.encounter.patient,
+               {"description": f"Study recorded for {order.procedure.name}."})
+    return study
+
+
+def unreported_alerts(now=None):
+    """Tells radiologists on duty once for each performed scan with no report after 4 hours. Returns how many."""
+    from datetime import timedelta
+    now = now or timezone.now()
+    cutoff = now - timedelta(hours=UNREPORTED_HOURS)
+    due = ImagingOrder.objects.filter(status="PERFORMED", performed_at__lte=cutoff, unreported_alerted_at__isnull=True)
+    recipients = radiologists_on_duty()
+    sent = 0
+    for order in due:
+        if recipients:
+            notify(recipients, kind=NotifKind.UNREPORTED_SCAN,
+                   message=f"{order.procedure.name} for {order.encounter.patient.hospital_number} has no report after {UNREPORTED_HOURS} hours.")
+        order.unreported_alerted_at = now
+        order.save(update_fields=["unreported_alerted_at"])
+        sent += 1
+    return sent
+

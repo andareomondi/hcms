@@ -23,10 +23,6 @@ def _name(patient):
     return f"{profile.first_name} {profile.last_name}" if profile else ""
 
 
-def _show(request, exc):
-    for message in exc.messages:
-        messages.error(request, message)
-
 
 def worklist(request):
     user = request.user
@@ -41,12 +37,34 @@ def worklist(request):
     else:
         status = "open"
         qs = qs.filter(status__in=ImagingOrder.OPEN_STATES)
+    modality = request.GET.get("modality", "")
+    if modality == "ULTRASOUND":
+        qs = qs.filter(procedure__modality="US")
+    elif modality == "XRAY":
+        qs = qs.filter(procedure__modality="XR")
+    query = (request.GET.get("q") or "").strip()
+    if query:
+        qs = qs.filter(encounter__patient__hospital_number__icontains=query)
+    from django.utils import timezone
+    from billing import services as billing
     page = paginate(request, qs.order_by("-priority", "ordered_at"), "page")
-    rows = [{"order": o, "name": _name(o.encounter.patient), "report": rd.current_report(o)} for o in page]
+    now = timezone.now()
+    can_credit = has_capability(user, Cap.BILLING_CREDIT)
+    rows = []
+    for o in page:
+        needs_credit = (o.status == "ORDERED" and o.credit_approved_at is None
+                        and billing.balance(o.encounter) > 0)
+        rows.append({"order": o, "name": _name(o.encounter.patient), "report": rd.current_report(o),
+                     "needs_credit": needs_credit, "can_credit": can_credit,
+                     "turnaround": int((now - o.ordered_at).total_seconds() // 3600),
+                     "contrast": o.procedure.uses_contrast})
     caps = {name: has_capability(user, getattr(Cap, name)) for name in
             ("RADIOLOGY_PERFORM", "RADIOLOGY_REPORT", "RADIOLOGY_VERIFY")}
+    from radiology.services import radiologists_on_duty
     return render(request, "radiology/worklist.html", {
-        "page_obj": page, "rows": rows, "status": status, "statuses": ImagingOrder.STATUS, "caps": caps})
+        "page_obj": page, "rows": rows, "status": status, "statuses": ImagingOrder.STATUS, "caps": caps,
+        "modality": modality, "query": query, "on_duty": radiologists_on_duty(),
+        "can_cancel": has_capability(user, Cap.RADIOLOGY_ORDER)})
 
 
 @require_POST
@@ -96,3 +114,40 @@ def save_procedure(request, pk=None):
     except ValidationError as exc:
         _show(request, exc)
     return redirect(reverse("radiology:catalogue"))
+
+
+@require_POST
+@capability_required(Cap.RADIOLOGY_ORDER)
+def cancel(request, pk):
+    order = get_object_or_404(ImagingOrder, pk=pk)
+    try:
+        rd.cancel_order(request.user, order, request.POST.get("reason", ""))
+        messages.success(request, "Scan cancelled.")
+    except ValidationError as exc:
+        _show(request, exc)
+    return redirect("radiology:worklist")
+
+
+@require_POST
+@capability_required(Cap.BILLING_CREDIT)
+def approve_credit(request, pk):
+    order = get_object_or_404(ImagingOrder, pk=pk)
+    try:
+        rd.approve_credit(request.user, order, request.POST.get("reason", ""))
+        messages.success(request, "Credit approved. The patient can be scanned.")
+    except ValidationError as exc:
+        _show(request, exc)
+    return redirect("radiology:worklist")
+
+
+@require_POST
+@capability_required(Cap.RADIOLOGY_PERFORM)
+def add_study(request, pk):
+    order = get_object_or_404(ImagingOrder, pk=pk)
+    try:
+        rd.add_study(request.user, order, request.POST.get("dicom_reference", ""))
+        messages.success(request, "Study recorded.")
+    except ValidationError as exc:
+        _show(request, exc)
+    return redirect("radiology:worklist")
+

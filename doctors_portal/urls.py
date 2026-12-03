@@ -14,4 +14,7 @@ urlpatterns = [
     path("consultation/<uuid:pk>/imaging/", views.order_imaging, name="order_imaging"),
     path("consultation/<uuid:pk>/complete/", views.complete, name="complete"),
     path("note/<uuid:pk>/addendum/", views.add_addendum, name="add_addendum"),
+    path("note/<uuid:pk>/pdf/", views.note_pdf, name="note_pdf"),
+    path("consultation/<uuid:pk>/refer/", views.refer, name="refer"),
+    path("handover/", views.handover, name="handover"),
 ]

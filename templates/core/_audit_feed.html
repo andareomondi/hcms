@@ -34,7 +34,14 @@
                                 <span class="bg-slate-100 text-slate-800 text-xs px-2.5 py-1 rounded-full font-semibold">{{ log.action }}</span>
                             {% endif %}
                         </td>
-                        <td class="p-3.5 text-slate-700 text-xs max-w-md leading-relaxed">{{ log.description }}</td>
+                        <td class="p-3.5 text-slate-700 text-xs max-w-md leading-relaxed">{{ log.description }}
+                            {% if log.has_ip %}
+                                <span class="block mt-1 text-slate-500">IP:
+                                    <button type="button" hx-post="{% url 'core:reveal_ip' log.pk %}" hx-swap="outerHTML"
+                                            class="text-teal-700 font-semibold hover:underline">hidden. Click to reveal</button>
+                                </span>
+                            {% endif %}
+                        </td>
                         <td class="p-3.5 text-xs text-slate-500 font-mono">{% if log.target_type %}{{ log.target_type }}{% else %}N/A{% endif %}</td>
                     </tr>
                 {% empty %}

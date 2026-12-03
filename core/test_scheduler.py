@@ -4,6 +4,9 @@ from core import scheduler
 
 EXPECTED_JOBS = {
     "close_overdue_shifts",
+    "unpaid_charge_alerts",
+    "triage_long_waits",
+    "radiology_unreported_alerts",
     "registration_window_check",
     "shift_summary_digest",
     "pending_registrations_digest",

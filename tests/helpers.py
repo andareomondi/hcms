@@ -40,3 +40,18 @@ def ensure_counter():
 
 def now():
     return timezone.now()
+
+
+def priced_delivery(admin, reception, patient):
+    """Sets a price for every delivery type and opens a visit for the mother. Returns the visit."""
+    from decimal import Decimal
+
+    from billing.models import PriceItem
+    from maternity import services as mat
+    from maternity.models import Delivery
+    from triage import services as triage
+
+    for code, _label in Delivery.TYPE:
+        item = PriceItem.objects.create(code=f"DEL_{code}", name=f"Delivery {code}", amount=Decimal("15000.00"))
+        mat.save_delivery_price(admin, {"delivery_type": code, "price_item": str(item.pk)})
+    return triage.open_encounter(reception, patient, encounter_type="EMERGENCY", chief_complaint="Labour")

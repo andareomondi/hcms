@@ -7,5 +7,84 @@
     {% for row in rows %}
     {% include "surgery/_case_card.html" %}
     {% endfor %}
+    {% if caps.SURGERY_RECORD and rows %}{% with c=rows.0.case %}
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-5 text-sm">
+        <div>
+            <h2 class="font-bold text-slate-900">Signed consent</h2>
+            {% if consent %}<p class="text-xs">{{ consent.signed_by_name }} signed {{ consent.signed_at|date:"d M Y H:i" }}, witnessed by {{ consent.witnessed_by }}. <a class="text-teal-700 font-bold" href="{{ consent.form.url }}">Open form</a></p>
+            {% elif c.status == "BOOKED" or c.status == "READY" %}
+            <form method="post" action="{% url 'surgery:record' c.pk 'consent' %}" enctype="multipart/form-data" class="grid md:grid-cols-4 gap-2 text-xs">{% csrf_token %}
+                <input name="signed_by_name" required placeholder="Signed by" class="border rounded-lg px-2 py-1">
+                <input name="witnessed_by" required placeholder="Witness" class="border rounded-lg px-2 py-1">
+                <input name="signed_at" type="datetime-local" required class="border rounded-lg px-2 py-1">
+                <input name="form" type="file" accept=".pdf,.jpg,.jpeg,.png" required class="border rounded-lg px-2 py-1">
+                <button class="text-teal-700 font-bold md:col-span-4 text-left">Save consent</button>
+            </form>
+            {% else %}<p class="text-xs text-slate-600">No consent form on file.</p>{% endif %}
+        </div>
+        <div>
+            <h2 class="font-bold text-slate-900">Team</h2>
+            <ul class="text-xs list-disc ml-5">{% for m in team %}<li>{{ m.get_role_display }}: {{ m.name }}</li>{% empty %}<li>No team recorded.</li>{% endfor %}</ul>
+            {% if c.status != "COMPLETED" %}
+            <form method="post" action="{% url 'surgery:record' c.pk 'team' %}" class="flex flex-wrap gap-2 text-xs mt-2">{% csrf_token %}
+                <select name="role" class="border rounded-lg px-2 py-1">{% for v, l in team_roles %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
+                <input name="name" required placeholder="Name" class="border rounded-lg px-2 py-1">
+                <button class="text-teal-700 font-bold">Add</button>
+            </form>{% endif %}
+        </div>
+        {% if c.status == "IN_THEATRE" %}
+        <div>
+            <h2 class="font-bold text-slate-900">Theatre stock used</h2>
+            <form method="post" action="{% url 'surgery:use_stock' c.pk %}" class="flex flex-wrap gap-2 text-xs mt-2">{% csrf_token %}
+                <select name="batch" required class="border rounded-lg px-2 py-1"><option value="">Batch</option>{% for b in stock_batches %}<option value="{{ b.pk }}">{{ b.item.name }} · {{ b.batch_number }} · exp {{ b.expiry_date|date:"M Y" }}</option>{% endfor %}</select>
+                <input name="quantity" inputmode="numeric" required placeholder="Qty" class="border rounded-lg px-2 py-1 w-20">
+                <button class="text-teal-700 font-bold">Record use</button>
+            </form>
+        </div>
+        <div>
+            <h2 class="font-bold text-slate-900">Anaesthetic events</h2>
+            <ul class="text-xs list-disc ml-5">{% for e in events %}<li>{{ e.at|date:"H:i" }} {{ e.event }}</li>{% endfor %}</ul>
+            <form method="post" action="{% url 'surgery:record' c.pk 'anaesthetic' %}" class="flex flex-wrap gap-2 text-xs mt-2">{% csrf_token %}
+                <input name="at" type="datetime-local" required class="border rounded-lg px-2 py-1">
+                <input name="event" required placeholder="Event" class="border rounded-lg px-2 py-1 w-72">
+                <button class="text-teal-700 font-bold">Add event</button>
+            </form>
+        </div>
+        <div>
+            <h2 class="font-bold text-slate-900">Complications</h2>
+            <ul class="text-xs list-disc ml-5">{% for k in complications %}<li>{{ k.get_kind_display }} {{ k.description }}</li>{% empty %}<li>None recorded.</li>{% endfor %}</ul>
+            <form method="post" action="{% url 'surgery:record' c.pk 'complication' %}" class="flex flex-wrap gap-2 text-xs mt-2">{% csrf_token %}
+                <select name="kind" class="border rounded-lg px-2 py-1">{% for v, l in complication_kinds %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
+                <input name="description" placeholder="Detail" class="border rounded-lg px-2 py-1 w-64">
+                <button class="text-teal-700 font-bold">Add complication</button>
+            </form>
+        </div>
+        {% endif %}
+        {% if c.status == "COMPLETED" %}
+        <div>
+            <h2 class="font-bold text-slate-900">Recovery observations</h2>
+            <ul class="text-xs list-disc ml-5">{% for o in observations %}<li>{{ o.at|date:"d M H:i" }} HR {{ o.pulse|default:"-" }} BP {{ o.systolic|default:"-" }}/{{ o.diastolic|default:"-" }} SpO2 {{ o.spo2|default:"-" }} pain {{ o.pain_score|default:"-" }} {{ o.notes }}</li>{% empty %}<li>None yet.</li>{% endfor %}</ul>
+            <form method="post" action="{% url 'surgery:record' c.pk 'recovery' %}" class="flex flex-wrap gap-2 text-xs mt-2">{% csrf_token %}
+                <input name="at" type="datetime-local" required class="border rounded-lg px-2 py-1">
+                <input name="pulse" inputmode="numeric" placeholder="HR" class="border rounded-lg px-2 py-1 w-16">
+                <input name="systolic" inputmode="numeric" placeholder="SBP" class="border rounded-lg px-2 py-1 w-16">
+                <input name="diastolic" inputmode="numeric" placeholder="DBP" class="border rounded-lg px-2 py-1 w-16">
+                <input name="spo2" inputmode="numeric" placeholder="SpO2" class="border rounded-lg px-2 py-1 w-16">
+                <input name="pain_score" inputmode="numeric" placeholder="Pain 0-10" class="border rounded-lg px-2 py-1 w-20">
+                <input name="notes" placeholder="Notes" class="border rounded-lg px-2 py-1 w-40">
+                <button class="text-teal-700 font-bold">Add observation</button>
+            </form>
+        </div>
+        <div>
+            <h2 class="font-bold text-slate-900">Sign-off</h2>
+            <ul class="text-xs list-disc ml-5">{% for g in signoffs %}<li>{{ g.get_role_display }} signed by {{ g.signed_by.get_full_name|default:g.signed_by.email }} at {{ g.signed_at|date:"d M H:i" }}</li>{% empty %}<li>Not signed yet. The surgeon and the anaesthetist sign separately.</li>{% endfor %}</ul>
+            <form method="post" action="{% url 'surgery:record' c.pk 'signoff' %}" class="flex gap-2 text-xs mt-2">{% csrf_token %}
+                <select name="role" class="border rounded-lg px-2 py-1">{% for v, l in signoff_roles %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
+                <button class="text-teal-700 font-bold">Sign off</button>
+            </form>
+        </div>
+        {% endif %}
+    </section>
+    {% endwith %}{% endif %}
 </div>
 {% endblock %}

@@ -1,4 +1,5 @@
-{% extends "base.html" %} {% block title %}Staff directory - HCMS{% endblock %} {% block content %}
+{% extends "base.html" %}
+{% load static %} {% block title %}Staff directory - HCMS{% endblock %} {% block content %}
 <div class="space-y-6">
     <div>
         <h1 class="text-2xl font-bold text-slate-900">Staff directory</h1>
@@ -25,4 +26,23 @@
 {% include "includes/_pagination.html" with page_obj=staff param="page" keep=keep %}
     </div>
 </div>
+<section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 mb-6">
+    <h2 class="font-bold text-slate-900 mb-3">Headcount by department (active staff)</h2>
+    <canvas id="headcount-chart" height="120" role="img" aria-label="Headcount by department"></canvas>
+</section>
+{{ dept_labels|json_script:"dept-labels" }}
+{{ dept_values|json_script:"dept-values" }}
+<script src="{% static 'js/chart.js' %}"></script>
+<script>
+(function () {
+    var labels = JSON.parse(document.getElementById('dept-labels').textContent);
+    var values = JSON.parse(document.getElementById('dept-values').textContent);
+    if (!labels.length || !window.Chart) { return; }
+    new Chart(document.getElementById('headcount-chart'), {
+        type: 'bar',
+        data: {labels: labels, datasets: [{label: 'Staff', data: values, backgroundColor: '#0f766e'}]},
+        options: {plugins: {legend: {display: false}}, scales: {y: {beginAtZero: true, ticks: {precision: 0}}}}
+    });
+})();
+</script>
 {% endblock %}

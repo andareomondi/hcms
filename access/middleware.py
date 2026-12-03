@@ -2,9 +2,10 @@ from urllib.parse import quote
 
 from django.conf import settings
 from django.http import HttpResponseForbidden
-from django.shortcuts import redirect
+from django.shortcuts import redirect, render
 
 from . import services
+from .audit_actions import AuditAction
 
 # Reachable by anyone. Enrolment, approval-code entry, emergency page and static files.
 PUBLIC_PREFIXES = ("/static/", "/access/enrol/", "/access/redeem/", "/access/emergency/")
@@ -22,8 +23,13 @@ CHECK_PAGE = (b'<!doctype html><html><head><meta charset="utf-8"><title>Checking
               b'<script src="/static/js/hcms_proof.js"></script></body></html>')
 
 
-def _refused():
-    return HttpResponseForbidden(REFUSED_BODY)
+def _refused(request):
+    """Every refusal is logged one by one (decision), then the legacy 403 page is shown."""
+    services.audit(AuditAction.BROWSER_REFUSED,
+                   f"Refused {request.method} {request.path} from an unapproved or mismatched browser.",
+                   actor=request.user if request.user.is_authenticated else None,
+                   ip=services.client_ip(request))
+    return render(request, "403.html", status=403)
 
 
 def _check_page():
@@ -53,7 +59,7 @@ class BrowserAuthorisationMiddleware:
 
         browser = services.browser_for_request(request)
         if browser is None:
-            return _refused()
+            return _refused(request)
 
         services.note_ip(browser=browser, ip=services.client_ip(request), session=request.session)
         request.authorised_browser = browser
@@ -66,7 +72,7 @@ class BrowserAuthorisationMiddleware:
 
         if request.user.is_authenticated:
             if browser.user_id != request.user.id:
-                return _refused()
+                return _refused(request)
             if not path.startswith(OTP_EXEMPT_PREFIXES) and not services.otp_satisfied(
                     browser=browser, session=request.session):
                 return redirect(f"/access/otp/?next={quote(path)}")

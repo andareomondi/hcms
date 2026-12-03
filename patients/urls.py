@@ -14,6 +14,7 @@ urlpatterns = [
     path("<uuid:pk>/", views.detail, name="detail"),
     path("<uuid:pk>/file/", views.patient_file, name="file"),
     path("<uuid:pk>/print/", views.print_file, name="print_file"),
+    path("<uuid:pk>/relationships/add/", views.add_relationship, name="add_relationship"),
     path("<uuid:pk>/action/", views.detail_action, name="detail_action"),
     path("deaths/<uuid:pk>/decide/", views.decide_death, name="decide_death"),
     path("duplicates/<uuid:pk>/resolve/", views.resolve_duplicate, name="resolve_duplicate"),

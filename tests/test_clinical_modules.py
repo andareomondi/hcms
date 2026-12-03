@@ -20,7 +20,7 @@ from pharmacy.models import Dispense, Medicine, Prescription, StockBatch
 from radiology import services as rd
 from radiology.models import ImagingOrder, ImagingProcedure
 from rules import Role
-from tests.helpers import staff_member
+from tests.helpers import priced_delivery, staff_member
 from triage import services as t
 from triage.models import QueueEntry
 from wards import services as w
@@ -39,6 +39,7 @@ class Base(TestCase):
         self.doctor = staff_member("doc@hospital.local", Role.DOCTOR).user
         self.other_doctor = staff_member("doc2@hospital.local", Role.DOCTOR).user
         self.pharmacist = staff_member("pharm@hospital.local", Role.PHARMACIST).user
+        self.manager = staff_member("mgr@hospital.local", Role.PHARMACY_MANAGER).user
         self.radiologist = staff_member("rad@hospital.local", Role.RADIOLOGIST).user
         self.radiologist2 = staff_member("rad2@hospital.local", Role.RADIOLOGIST).user
         self.admin = staff_member("adm@hospital.local", Role.ADMIN).user
@@ -64,8 +65,17 @@ class Base(TestCase):
         return ph.save_medicine(self.pharmacist, data)
 
     def stock(self, medicine, batch, expiry, qty):
-        return ph.receive_stock(self.pharmacist, medicine,
+        return ph.receive_stock(self.manager, medicine,
                                 {"batch_number": batch, "expiry_date": expiry, "quantity": str(qty)})
+
+    def dispense_checked(self, rx, quantity, **kwargs):
+        ph.confirm_check(self.pharmacist, rx)
+        ph.confirm_check(self.pharmacist, rx)
+        return ph.dispense(self.pharmacist, rx, quantity, **kwargs)
+
+    def adjust(self, batch, change, reason):
+        adj = ph.request_adjustment(self.pharmacist, batch, change, reason)
+        return ph.decide_adjustment(self.manager, adj, True)
 
     def rx(self, medicine, qty=10):
         return ph.prescribe(self.doctor, self.enc, medicine,
@@ -78,7 +88,7 @@ class PharmacyTests(Base):
         med = self.medicine()
         later = self.stock(med, "B-LATE", (timezone.localdate() + timedelta(days=300)).isoformat(), 20)
         early = self.stock(med, "B-EARLY", (timezone.localdate() + timedelta(days=60)).isoformat(), 20)
-        record = ph.dispense(self.pharmacist, self.rx(med, 5), 5)
+        record = self.dispense_checked(self.rx(med, 5), 5)
         self.assertEqual(record.batch, early)
         self.assertEqual(ph.on_hand(early), 15)
         self.assertEqual(ph.on_hand(later), 20)
@@ -89,29 +99,29 @@ class PharmacyTests(Base):
                                             received_by=self.pharmacist)
         ph.StockMovement.objects.create(batch=expired, kind="RECEIPT", quantity=50, actor=self.pharmacist)
         self.stock(med, "NEW", FUTURE, 10)
-        record = ph.dispense(self.pharmacist, self.rx(med, 3), 3)
+        record = self.dispense_checked(self.rx(med, 3), 3)
         self.assertEqual(record.batch.batch_number, "NEW")
 
     def test_dispensing_more_than_stock_is_refused_and_stock_stays_put(self):
         med = self.medicine()
         batch = self.stock(med, "B1", FUTURE, 4)
         with self.assertRaises(ValidationError):
-            ph.dispense(self.pharmacist, self.rx(med, 10), 10)
+            self.dispense_checked(self.rx(med, 10), 10)
         self.assertEqual(ph.on_hand(batch), 4)
 
     def test_adjustment_below_zero_is_refused(self):
         med = self.medicine()
         batch = self.stock(med, "B1", FUTURE, 3)
         with self.assertRaises(ValidationError):
-            ph.adjust_stock(self.pharmacist, batch, "-4", "Count")
-        ph.adjust_stock(self.pharmacist, batch, "-3", "Breakage")
+            ph.request_adjustment(self.pharmacist, batch, "-4", "Count")
+        self.adjust(batch, "-3", "Breakage")
         self.assertEqual(ph.on_hand(batch), 0)
 
     def test_dispense_is_billed_as_provisional_charge_for_the_quantity(self):
         med = self.medicine(price="10.00")
         self.stock(med, "B1", FUTURE, 30)
         before = billing.billed(self.enc)
-        record = ph.dispense(self.pharmacist, self.rx(med, 6), 6)
+        record = self.dispense_checked(self.rx(med, 6), 6)
         self.assertEqual(record.charge.status, "PROVISIONAL")
         self.assertEqual(record.charge.amount, Decimal("60.00"))
         self.assertEqual(billing.billed(self.enc), before)
@@ -122,14 +132,14 @@ class PharmacyTests(Base):
         med = self.medicine()
         self.stock(med, "B1", FUTURE, 30)
         rx = self.rx(med, 10)
-        ph.dispense(self.pharmacist, rx, 4)
+        self.dispense_checked(rx, 4)
         rx.refresh_from_db()
         self.assertEqual(rx.status, "PARTIAL")
-        ph.dispense(self.pharmacist, rx, 6)
+        self.dispense_checked(rx, 6)
         rx.refresh_from_db()
         self.assertEqual(rx.status, "DISPENSED")
         with self.assertRaises(ValidationError):
-            ph.dispense(self.pharmacist, rx, 1)
+            self.dispense_checked(rx, 1)
 
     def test_unpriced_medicine_cannot_be_dispensed(self):
         med = self.medicine()
@@ -137,7 +147,7 @@ class PharmacyTests(Base):
         med.price_item = None
         med.save()
         with self.assertRaises(ValidationError):
-            ph.dispense(self.pharmacist, self.rx(med, 2), 2)
+            self.dispense_checked(self.rx(med, 2), 2)
 
     def test_roles_for_prescribing_and_dispensing(self):
         med = self.medicine()
@@ -166,7 +176,7 @@ class PharmacyTests(Base):
         rx.refresh_from_db()
         self.assertEqual(rx.status, "CANCELLED")
         rx2 = self.rx(med, 2)
-        ph.dispense(self.pharmacist, rx2, 1)
+        self.dispense_checked(rx2, 1)
         with self.assertRaises(ValidationError):
             ph.cancel_prescription(self.doctor, rx2, "Too late")
 
@@ -414,9 +424,11 @@ class MaternityTests(Base):
 
     def test_delivery_closes_the_pregnancy_and_newborns_are_numbered(self):
         preg = mat.open_pregnancy(self.nurse, self.mother, self.form)
+        visit = priced_delivery(self.admin, self.reception, self.mother)
         when = (timezone.now() - timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M")
         delivery = mat.record_delivery(self.nurse, preg, {"delivered_at": when, "delivery_type": "VAGINAL",
-                                                          "outcome": "LIVE_BIRTH", "attendant": "Midwife A"})
+                                                          "outcome": "LIVE_BIRTH", "attendant": "Midwife A",
+                                                          "encounter": str(visit.pk)})
         preg.refresh_from_db()
         self.assertEqual(preg.status, "DELIVERED")
         twin = {"temporary_name": "Baby A", "sex": "F", "birth_order": "1", "apgar_1": "8", "apgar_5": "9"}
@@ -430,13 +442,16 @@ class MaternityTests(Base):
 
     def test_apgar_out_of_range_and_future_delivery_are_refused(self):
         preg = mat.open_pregnancy(self.nurse, self.mother, self.form)
+        visit = priced_delivery(self.admin, self.reception, self.mother)
         future = (timezone.now() + timedelta(days=2)).strftime("%Y-%m-%dT%H:%M")
         with self.assertRaises(ValidationError):
             mat.record_delivery(self.nurse, preg, {"delivered_at": future, "delivery_type": "VAGINAL",
-                                                   "outcome": "LIVE_BIRTH", "attendant": "A"})
+                                                   "outcome": "LIVE_BIRTH", "attendant": "A",
+                                                   "encounter": str(visit.pk)})
         delivery = mat.record_delivery(self.nurse, preg, {
             "delivered_at": (timezone.now() - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M"),
-            "delivery_type": "CAESAREAN", "outcome": "LIVE_BIRTH", "attendant": "Dr X"})
+            "delivery_type": "CAESAREAN", "outcome": "LIVE_BIRTH", "attendant": "Dr X",
+            "encounter": str(visit.pk)})
         with self.assertRaises(ValidationError):
             mat.add_newborn(self.nurse, delivery, {"temporary_name": "B", "sex": "F", "birth_order": "1",
                                                    "apgar_1": "11"})

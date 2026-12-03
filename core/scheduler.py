@@ -35,6 +35,9 @@ def build_schedule():
     s = rules.schedule
     return [
         ("close_overdue_shifts", jobs.close_overdue_shifts, _trigger(s("close_overdue_shifts"))),
+        ("unpaid_charge_alerts", jobs.unpaid_charge_alerts, _trigger(s("unpaid_charge_alerts"))),
+        ("triage_long_waits", jobs.triage_long_waits, _trigger(s("triage_long_waits"))),
+        ("radiology_unreported_alerts", jobs.radiology_unreported_alerts, _trigger(s("radiology_unreported_alerts"))),
         ("registration_window_check", jobs.registration_window_check, _trigger(s("registration_window_check"))),
         ("post_bed_days", jobs.post_bed_days, _trigger(s("post_bed_days"))),
         ("shift_summary_digest", jobs.shift_summary_digest, _trigger(s("shift_summary_digest"))),
@@ -71,3 +74,12 @@ def start():
     scheduler.start()
     logger.info("Scheduler started with %s jobs.", len(build_schedule()))
     return scheduler
+
+
+def running_elsewhere():
+    """True when some process holds the scheduler's leader lock (PostgreSQL only; otherwise unknown)."""
+    if connection.vendor != "postgresql":
+        return None
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND granted)")
+        return bool(cursor.fetchone()[0])

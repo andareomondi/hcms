@@ -1,0 +1,35 @@
+{% extends "base.html" %} {% block title %}Labour board{% endblock %} {% block content %}
+<div class="space-y-6">
+    <div class="flex flex-wrap justify-between gap-2">
+        <h1 class="text-2xl font-bold text-slate-900">Labour board</h1>
+        <a href="{% url 'maternity:list' %}" class="text-teal-700 text-sm font-bold">Maternity</a>
+    </div>
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-3">
+        <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">In labour</h2>
+        <table class="min-w-full text-sm">
+            <thead class="text-xs uppercase text-slate-500"><tr><th class="text-left py-1">Patient</th><th class="text-left py-1">Bed</th><th class="text-left py-1">Since</th><th class="text-left py-1">Move to ward</th></tr></thead>
+            <tbody class="divide-y divide-slate-100">
+            {% for r in rows %}
+                <tr><td class="py-1"><a class="text-teal-700 font-bold" href="{% url 'maternity:detail' r.s.pregnancy.pk %}">{{ r.name }}</a> · {{ r.s.pregnancy.patient.hospital_number }}</td>
+                    <td class="py-1">{{ r.s.bed.name }}</td><td class="py-1">{{ r.s.admitted_at|date:"d M H:i" }}</td>
+                    <td class="py-1"><form method="post" action="{% url 'maternity:move_to_ward' r.s.pk %}" class="flex flex-wrap gap-1">{% csrf_token %}
+                        <select name="ward_bed" required class="border rounded px-1 py-1"><option value="">Ward bed</option>{% for b in ward_beds %}<option value="{{ b.pk }}">{{ b.ward.name }} · {{ b.label|default:b.pk }}</option>{% endfor %}</select>
+                        <input name="reason" placeholder="Reason" class="border rounded px-2 py-1">
+                        <button class="text-teal-700 font-bold">Move</button></form></td></tr>
+            {% empty %}<tr><td colspan="4" class="py-1 text-slate-500 italic">No one in labour.</td></tr>{% endfor %}
+            </tbody>
+        </table>
+    </section>
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-3">
+        <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">Admit to a labour bed</h2>
+        <form method="post" action="{% url 'maternity:admit_labour' %}" class="grid md:grid-cols-4 gap-2 text-sm">{% csrf_token %}
+            <select name="pregnancy" required class="border rounded-lg px-2 py-1"><option value="">Pregnancy</option>{% for p in pregnancies %}<option value="{{ p.pk }}">{{ p.patient.hospital_number }} · G{{ p.gravida }}P{{ p.parity }}</option>{% endfor %}</select>
+            <select name="bed" required class="border rounded-lg px-2 py-1"><option value="">Labour bed</option>{% for b in free_beds %}<option value="{{ b.pk }}">{{ b.name }}</option>{% endfor %}</select>
+            <select name="encounter" required class="border rounded-lg px-2 py-1"><option value="">Open visit</option>{% for e in open_encounters %}<option value="{{ e.pk }}">{{ e.patient.hospital_number }} · {{ e.opened_at|date:"d M H:i" }}</option>{% endfor %}</select>
+            <button class="bg-teal-600 text-white px-3 py-1 rounded-lg text-xs font-bold">Admit to labour</button>
+        </form>
+        {% if not free_beds %}<p class="text-xs text-slate-500">No free labour beds.</p>{% endif %}
+    </section>
+    {% if can_catalogue %}<p class="text-xs text-slate-500">Labour beds and delivery prices are set in the admin catalogue.</p>{% endif %}
+</div>
+{% endblock %}

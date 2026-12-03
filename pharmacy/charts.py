@@ -3,8 +3,9 @@ from collections import Counter
 
 from triage.charts import _bar, _doughnut, _per_day
 
-from .models import Dispense, Medicine, Prescription, StockBatch, StockMovement
+from .models import Dispense, Medicine, Prescription, StockAdjustment, StockBatch, StockMovement
 from .services import expiry_state
+from .services import on_hand as ph_on_hand
 
 
 def medicines_by_form(scope=None):
@@ -43,7 +44,24 @@ def stock_movements_by_kind(scope=None):
     return _doughnut([labels[k] for k in keys], [counts.get(k, 0) for k in keys], "Stock movements by kind")
 
 
+def stock_value_by_medicine(scope=None):
+    totals = {}
+    for batch in StockBatch.objects.select_related("medicine__price_item"):
+        price = batch.medicine.price_item.amount if batch.medicine.price_item_id else 0
+        totals[str(batch.medicine)] = totals.get(str(batch.medicine), 0) + ph_on_hand(batch) * float(price)
+    labels = sorted(totals)
+    return _bar(labels, [("Stock value", [round(totals[k], 2) for k in labels])], "Stock value by medicine")
+
+
+def stock_adjustments_by_status(scope=None):
+    counts = Counter(StockAdjustment.objects.values_list("status", flat=True))
+    labels = [dict(StockAdjustment.STATUS).get(k, k) for k in counts]
+    return _bar(labels, [("Adjustments", list(counts.values()))], "Stock adjustments by status")
+
+
 BUILDERS = {
+    "stock_value_by_medicine": stock_value_by_medicine,
+    "stock_adjustments_by_status": stock_adjustments_by_status,
     "medicines_by_form": medicines_by_form,
     "prescriptions_by_status": prescriptions_by_status,
     "dispensed_per_day": dispensed_per_day,

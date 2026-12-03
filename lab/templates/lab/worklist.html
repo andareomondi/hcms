@@ -20,7 +20,7 @@
                 {% with o=row.order r=row.result %}
                 <tr>
                     <td class="px-4 py-2"><div class="font-semibold">{{ row.name }}</div><div class="text-xs text-slate-500">{{ o.encounter.patient.hospital_number }} · ordered {{ o.ordered_at|date:"d M H:i" }}</div></td>
-                    <td class="px-4 py-2">{{ o.test.name }} <span class="text-xs text-slate-500">{{ o.test.specimen }}</span></td>
+                    <td class="px-4 py-2">{{ o.test.name }} <span class="text-xs text-slate-500">{{ o.test.specimen }}</span> <a class="text-xs text-teal-700 font-bold" href="{% url 'lab:order_label' o.pk %}">Label</a></td>
                     <td class="px-4 py-2">{{ o.get_status_display }}</td>
                     <td class="px-4 py-2">{% if r %}{{ r.value_text }} {{ o.test.unit }} <span class="text-xs font-bold {% if r.flag == 'NORMAL' or r.flag == 'NONE' %}text-slate-500{% else %}text-rose-600{% endif %}">{{ r.get_flag_display }}</span>{% else %}—{% endif %}</td>
                     <td class="px-4 py-2">

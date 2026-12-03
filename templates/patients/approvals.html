@@ -35,6 +35,12 @@
                 <input name="note" required placeholder="What you decided" class="flex-1 border border-slate-300 rounded-lg px-3 py-1.5 text-xs">
                 <button class="bg-teal-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold">Mark reviewed</button>
             </form>
+            <form method="post" action="{% url 'patients:resolve_duplicate' d.pk %}" class="mt-2 flex flex-wrap gap-2">{% csrf_token %}
+                <input name="merge_into" required placeholder="Keep this hospital number" class="w-48 border border-slate-300 rounded-lg px-3 py-1.5 text-xs">
+                <input name="note" required placeholder="Why these are the same person" class="flex-1 border border-slate-300 rounded-lg px-3 py-1.5 text-xs">
+                <button class="bg-slate-800 text-white px-3 py-1.5 rounded-lg text-xs font-bold">Merge this record into it</button>
+            </form>
+            <p class="text-xs text-slate-500">Merging keeps every visit on both records. The merged record can take no new visits.</p>
         </div>
         {% empty %}<p class="text-slate-500 italic text-sm">No open reviews.</p>{% endfor %}
     {% include "includes/_pagination.html" with page_obj=duplicates param="dups_page" keep=keep %}

@@ -216,3 +216,30 @@ def auto_close_overdue(now=None):
             logger.warning("Auto-closed shift %s for %s", session.pk, session.staff.employee_id)
             closed.append(session)
     return closed
+
+
+# ---------------------------------------------------------------------------
+# Overtime: hours worked beyond the standard shift length, per closed shift.
+
+def shift_hours(session):
+    end = session.ended_at or timezone.now()
+    return (end - session.started_at).total_seconds() / 3600
+
+
+def overtime_hours(session):
+    return max(0.0, shift_hours(session) - rules.standard_shift_hours())
+
+
+def overtime_rows(days=30, now=None):
+    """Hours and overtime by role over the last `days` days, for closed shifts only."""
+    from collections import defaultdict
+    since = (now or timezone.now()) - timedelta(days=days)
+    totals = defaultdict(lambda: {"shifts": 0, "hours": 0.0, "overtime": 0.0})
+    closed = ShiftSession.objects.filter(ended_at__gte=since).exclude(status="OPEN")
+    for session in closed.select_related("staff"):
+        row = totals[session.role]
+        row["shifts"] += 1
+        row["hours"] += shift_hours(session)
+        row["overtime"] += overtime_hours(session)
+    return [{"role": role, **{k: round(v, 2) if isinstance(v, float) else v for k, v in data.items()}}
+            for role, data in sorted(totals.items())]

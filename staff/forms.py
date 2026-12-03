@@ -19,6 +19,8 @@ class RegistrationForm(TailwindFormMixin, forms.Form):
     first_name = forms.CharField(max_length=150)
     last_name = forms.CharField(max_length=150)
     email = forms.EmailField()
+    national_id = forms.CharField(label="National ID number", max_length=12,
+                                  help_text="Required. Stored encrypted and used to verify your identity.")
     password1 = forms.CharField(label="Password", widget=forms.PasswordInput)
     password2 = forms.CharField(label="Confirm password", widget=forms.PasswordInput)
 
@@ -40,6 +42,8 @@ class ApproveForm(TailwindFormMixin, forms.Form):
                                                        widget=forms.CheckboxSelectMultiple)
     starts_on = forms.DateField(widget=forms.DateInput(attrs={"type": "date"}), required=False)
     ends_on = forms.DateField(widget=forms.DateInput(attrs={"type": "date"}), required=False)
+    second_approver = forms.CharField(label="Second approver's employee ID", max_length=30,
+                                      help_text="Another person who can assign roles must confirm this change.")
 
     def clean_roles(self):
         return list(self.cleaned_data["roles"])
@@ -57,3 +61,20 @@ class GrantRoleForm(TailwindFormMixin, forms.Form):
     role = forms.ChoiceField(choices=rules.role_choices)
     starts_on = forms.DateField(widget=forms.DateInput(attrs={"type": "date"}))
     ends_on = forms.DateField(widget=forms.DateInput(attrs={"type": "date"}), required=False)
+
+
+class StaffDocumentForm(TailwindFormMixin, forms.ModelForm):
+    class Meta:
+        from .models import StaffDocument
+        model = StaffDocument
+        fields = ["kind", "title", "file", "expires_on"]
+        widgets = {"expires_on": forms.DateInput(attrs={"type": "date"})}
+
+    def clean_file(self):
+        f = self.cleaned_data["file"]
+        if f.size > 10 * 1024 * 1024:
+            raise forms.ValidationError("The file is larger than 10 MB.")
+        if not f.name.lower().endswith((".pdf", ".jpg", ".jpeg", ".png")):
+            raise forms.ValidationError("Upload a PDF, JPG or PNG file.")
+        return f
+

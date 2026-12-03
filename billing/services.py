@@ -16,7 +16,8 @@ from core.audit import log_action
 from patients.services import require
 from rules import Cap
 
-from .models import Charge, PriceItem, PriceRevision, Payment, ReceiptCounter, Refund
+from .models import (BillingAccount, Charge, Discount, Payment, PaymentAllocation, PriceItem, PriceRevision,
+                     ReceiptCounter, Refund, RefundRequest)
 
 ZERO = Decimal("0.00")
 
@@ -25,8 +26,19 @@ def _sum(queryset):
     return queryset.aggregate(total=Sum("amount"))["total"] or ZERO
 
 
+def discounts_on(charge):
+    return _sum(Discount.objects.filter(charge=charge))
+
+
+def allocated_to(charge):
+    return _sum(PaymentAllocation.objects.filter(charge=charge))
+
+
 def billed(encounter):
-    return _sum(Charge.objects.filter(encounter=encounter, status="APPROVED"))
+    """Approved charges, less any discounts granted on them."""
+    gross = _sum(Charge.objects.filter(encounter=encounter, status="APPROVED"))
+    discounts = _sum(Discount.objects.filter(charge__encounter=encounter))
+    return gross - discounts
 
 
 def paid(encounter):
@@ -99,6 +111,7 @@ def approve_charge(actor, charge):
         raise BillingError("This charge is not waiting for approval.")
     charge.status, charge.approved_by, charge.approved_at = "APPROVED", actor, timezone.now()
     charge.save(update_fields=["status", "approved_by", "approved_at"])
+    refresh_account(charge.encounter.patient)
     log_action(actor, "billing.approved", charge.encounter.patient,
                {"description": f"Approved {charge.description} (KES {charge.amount})."})
     return charge
@@ -112,6 +125,7 @@ def approve_charges(actor, encounter):
     if count == 0:
         raise BillingError("Nothing is waiting for approval on this visit.")
     pending.update(status="APPROVED", approved_by=actor, approved_at=timezone.now())
+    refresh_account(encounter.patient)
     log_action(actor, "billing.approved", encounter.patient,
                {"description": f"Approved {count} charge(s) on {encounter.patient.hospital_number}."})
     return count
@@ -184,6 +198,34 @@ def create_price_item(actor, code, name, amount, reason):
     return item
 
 
+def refresh_account(patient):
+    """Recomputes the patient's running balance from every visit. Called after each posting that moves money."""
+    from triage.models import Encounter
+    total = ZERO
+    for encounter in Encounter.objects.filter(patient=patient):
+        total += balance(encounter)
+    account, _ = BillingAccount.objects.get_or_create(patient=patient)
+    account.balance = total
+    account.save(update_fields=["balance", "updated_at"])
+    return account
+
+
+def _allocate(payment, encounter, amount):
+    """Spreads a payment over the approved patient charges still owing, oldest first."""
+    remaining = amount
+    charges = Charge.objects.filter(encounter=encounter, status="APPROVED", amount__gt=0) \
+        .order_by("approved_at", "created_at")
+    for charge in charges:
+        if remaining <= ZERO:
+            break
+        due = charge.amount - discounts_on(charge) - allocated_to(charge)
+        if due <= ZERO:
+            continue
+        take = min(due, remaining)
+        PaymentAllocation.objects.create(payment=payment, charge=charge, amount=take)
+        remaining -= take
+
+
 def _next_receipt():
     ReceiptCounter.objects.get_or_create(key="receipts")
     counter = ReceiptCounter.objects.select_for_update().get(key="receipts")
@@ -217,6 +259,8 @@ def record_payment(actor, encounter, *, amount, method, reference="", payer_type
         reference=reference.strip().upper(), payer_type=payer_type, payer_name=payer_name.strip(),
         payer_relationship=payer_relationship.strip(), payer_id_number=payer_id_number.strip(),
         payer_phone=payer_phone.strip(), recorded_by=actor)
+    _allocate(payment, encounter, amount)
+    refresh_account(encounter.patient)
     log_action(actor, "billing.payment_recorded", encounter.patient,
                {"description": f"{payment.receipt_number}: KES {amount} by {method}."})
     return payment
@@ -243,15 +287,94 @@ def reverse_charge(actor, charge, *, amount, reason):
         encounter=charge.encounter, price_item=charge.price_item, kind="REVERSAL",
         description=f"Reversal of {charge.description}", amount=-amount, reversal_of=charge,
         status="APPROVED", reason=reason, created_by=actor, approved_by=actor, approved_at=timezone.now())
+    refresh_account(charge.encounter.patient)
     log_action(actor, "billing.charge_reversed", charge.encounter.patient,
                {"description": f"Reversed KES {amount} of {charge.description}: {reason}"})
     return reversal
 
 
 @transaction.atomic
-def pay_refund(actor, encounter, *, amount, method, reason, reference=""):
-    """Pays money back to the patient. Only possible for money the patient has overpaid."""
+def request_refund(actor, encounter, *, amount, method, reason, reference=""):
+    """Step 1 of a refund: the billing officer asks. Nothing is paid yet."""
     require(actor, Cap.BILLING_REFUND)
+    amount = _money(amount, "Refund amount")
+    reason = (reason or "").strip()
+    if not reason:
+        raise BillingError("Say why the money is being paid back.")
+    if method not in dict(Refund.METHOD):
+        raise BillingError("Choose cash or M-Pesa.")
+    if method == "MPESA" and not reference.strip():
+        raise BillingError("Enter the M-Pesa transaction code.")
+    due = owed_back(encounter)
+    if due <= ZERO:
+        raise BillingError("Nothing is owed back on this visit.")
+    if amount > due:
+        raise BillingError(f"At most KES {due} can be paid back on this visit.")
+    if RefundRequest.objects.filter(encounter=encounter, status__in=["PENDING", "APPROVED"]).exists():
+        raise BillingError("A refund for this visit is already waiting. Finish or reject it first.")
+    req = RefundRequest.objects.create(encounter=encounter, amount=amount, reason=reason, method=method,
+                                       reference=reference.strip().upper(), requested_by=actor)
+    log_action(actor, "billing.refund_requested", encounter.patient,
+               {"description": f"Refund of KES {amount} by {method} requested: {reason}"})
+    return req
+
+
+@transaction.atomic
+def decide_refund(actor, req, approve, note=""):
+    """Step 2: the billing lead approves or rejects. The requester cannot decide their own request."""
+    require(actor, Cap.BILLING_LEAD)
+    req = RefundRequest.objects.select_for_update().get(pk=req.pk)
+    if req.status != "PENDING":
+        raise BillingError("This refund is not waiting for a decision.")
+    if actor.pk == req.requested_by_id:
+        raise BillingError("The person who asked for the refund cannot approve it.")
+    req.status = "APPROVED" if approve else "REJECTED"
+    req.approved_by, req.decided_at, req.decision_note = actor, timezone.now(), (note or "").strip()
+    req.save(update_fields=["status", "approved_by", "decided_at", "decision_note"])
+    log_action(actor, "billing.refund_decided", req.encounter.patient,
+               {"description": f"Refund of KES {req.amount} {req.get_status_display().lower()}."})
+    return req
+
+
+@transaction.atomic
+def confirm_refund(actor, req):
+    """Step 3: a third person confirms the payout. It must not be the requester or the approver."""
+    require(actor, Cap.BILLING_REFUND)
+    req = RefundRequest.objects.select_for_update().select_related("encounter").get(pk=req.pk)
+    if req.status != "APPROVED":
+        raise BillingError("This refund has not been approved, or is already paid.")
+    if actor.pk in (req.requested_by_id, req.approved_by_id):
+        raise BillingError("The payout must be confirmed by a third person, not the requester or the approver.")
+    refund = _pay_refund(actor, req.encounter, amount=req.amount, method=req.method,
+                         reason=req.reason, reference=req.reference)
+    req.status, req.paid_by, req.refund = "PAID", actor, refund
+    req.save(update_fields=["status", "paid_by", "refund"])
+    return req
+
+
+@transaction.atomic
+def grant_discount(actor, charge, *, amount, reason):
+    """A discount on an approved charge. Billing lead only. Reason required. Append-only."""
+    require(actor, Cap.BILLING_LEAD)
+    amount = _money(amount, "Discount")
+    reason = (reason or "").strip()
+    if not reason:
+        raise BillingError("Say why the discount is granted.")
+    charge = Charge.objects.select_for_update().get(pk=charge.pk)
+    if charge.status != "APPROVED" or charge.amount <= ZERO:
+        raise BillingError("A discount can only be given on an approved patient charge.")
+    left = charge.amount - discounts_on(charge)
+    if amount > left:
+        raise BillingError(f"Only KES {left} of this charge can still be discounted.")
+    discount = Discount.objects.create(charge=charge, amount=amount, reason=reason, granted_by=actor)
+    refresh_account(charge.encounter.patient)
+    log_action(actor, "billing.discount_granted", charge.encounter.patient,
+               {"description": f"Discount KES {amount} on {charge.description}: {reason}"})
+    return discount
+
+
+def _pay_refund(actor, encounter, *, amount, method, reason, reference=""):
+    """The payout itself. Only confirm_refund calls this, after the two-person checks."""
     amount = _money(amount, "Refund amount")
     reason = (reason or "").strip()
     if not reason:
@@ -267,6 +390,7 @@ def pay_refund(actor, encounter, *, amount, method, reason, reference=""):
         raise BillingError(f"At most KES {due} can be paid back on this visit.")
     refund = Refund.objects.create(encounter=encounter, amount=amount, reason=reason, method=method,
                                    reference=reference.strip(), paid_by=actor)
+    refresh_account(encounter.patient)
     log_action(actor, "billing.refund_paid", encounter.patient,
                {"description": f"Paid back KES {amount} by {method}: {reason}"})
     return refund

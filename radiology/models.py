@@ -22,6 +22,7 @@ class ImagingProcedure(models.Model):
     modality = models.CharField(max_length=10, choices=MODALITY)
     body_part = models.CharField(max_length=80, blank=True)
     price_item = models.ForeignKey(PriceItem, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    uses_contrast = models.BooleanField(default=False, help_text="Iodinated or other contrast is given.")
     active = models.BooleanField(default=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -34,7 +35,7 @@ class ImagingProcedure(models.Model):
 
 class ImagingOrder(models.Model):
     STATUS = [("ORDERED", "Ordered"), ("ARRIVED", "Arrived"), ("PERFORMED", "Performed"), ("REPORTED", "Reported"),
-              ("VERIFIED", "Verified"), ("RELEASED", "Released")]
+              ("VERIFIED", "Verified"), ("RELEASED", "Released"), ("CANCELLED", "Cancelled")]
     OPEN_STATES = ["ORDERED", "ARRIVED", "PERFORMED", "REPORTED", "VERIFIED"]
     PRIORITY = [("ROUTINE", "Routine"), ("URGENT", "Urgent")]
 
@@ -53,9 +54,31 @@ class ImagingOrder(models.Model):
                                      related_name="+")
     performed_at = models.DateTimeField(null=True, blank=True)
     released_at = models.DateTimeField(null=True, blank=True)
+    cancel_reason = models.CharField(max_length=300, blank=True)
+    cancelled_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+                                     related_name="+")
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    credit_reason = models.CharField(max_length=300, blank=True)
+    credit_approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+                                           related_name="+")
+    credit_approved_at = models.DateTimeField(null=True, blank=True)
+    unreported_alerted_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["ordered_at"]
+
+
+class ImagingStudy(models.Model):
+    """The images taken for one order. Only a reference to the DICOM study is stored; images stay in the imaging system."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    order = models.ForeignKey(ImagingOrder, on_delete=models.PROTECT, related_name="studies")
+    modality = models.CharField(max_length=10)
+    dicom_reference = models.CharField(max_length=300, blank=True)
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    recorded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["recorded_at"]
 
 
 class ImagingReport(models.Model):

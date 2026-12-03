@@ -1,5 +1,6 @@
 {% extends "base.html" %} {% block title %}{{ profile.first_name }} {{ profile.last_name }} - Patient Profile{% endblock %}
 {% block content %}
+{% if merged_into %}<div class="mb-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-sm">This record was merged into <a class="font-bold underline" href="{% url 'patients:detail' merged_into.survivor.pk %}">{{ merged_into.survivor.hospital_number }}</a>. Visits stay here. No new visits can be opened on it.</div>{% endif %}
 <div class="mb-3"><a href="{% url 'patients:file' patient.pk %}" class="text-teal-700 font-bold text-sm">Open patient file (visits, notes, orders)</a></div>
 {% comment %}Layout follows the legacy patient file: header, allergy banner, metric cards, tabs, section tables.{% endcomment %}
 <div class="space-y-6" x-data="{ activeTab: 'overview' }">
@@ -109,7 +110,7 @@
                     <thead class="bg-slate-100/70 text-slate-600 text-xs uppercase tracking-wider border-b border-slate-200"><tr><th class="p-3.5">Type</th><th class="p-3.5">Value</th><th class="p-3.5">Recorded</th></tr></thead>
                     <tbody class="divide-y divide-slate-100 text-sm">
                         {% for i in identifiers %}
-                        <tr class="hover:bg-slate-50"><td class="p-3.5 font-semibold">{{ i.get_kind_display }}</td><td class="p-3.5 font-mono text-xs">{{ i.value }}</td><td class="p-3.5 text-xs text-slate-500">{{ i.changed_at|date:"d M Y H:i" }}</td></tr>
+                        <tr class="hover:bg-slate-50"><td class="p-3.5 font-semibold">{{ i.get_kind_display }}</td><td class="p-3.5 font-mono text-xs">{{ i.shown }}</td><td class="p-3.5 text-xs text-slate-500">{{ i.changed_at|date:"d M Y H:i" }}</td></tr>
                         {% empty %}<tr><td colspan="3" class="p-8 text-center text-slate-500 italic">No identifier on record.</td></tr>{% endfor %}
                     </tbody>
                 </table>
@@ -169,7 +170,8 @@
         <form method="post" action="{% url 'patients:detail_action' patient.pk %}" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 grid grid-cols-1 sm:grid-cols-5 gap-3">{% csrf_token %}
             <input type="hidden" name="action" value="add_allergy">
             <h3 class="sm:col-span-5 font-bold text-slate-800 text-xs uppercase tracking-wider">Record an allergy</h3>
-            <input name="substance" required placeholder="Substance" class="border border-slate-300 rounded-xl px-3 py-2 text-sm sm:col-span-2">
+            <input name="substance" required list="allergen-options" placeholder="Substance (pick or type)" class="border border-slate-300 rounded-xl px-3 py-2 text-sm sm:col-span-2">
+            <datalist id="allergen-options">{% for name, cls in allergen_options %}<option value="{{ name }}">{{ cls }}</option>{% endfor %}</datalist>
             <select name="category" class="border border-slate-300 rounded-xl px-3 py-2 text-sm">{% for k, v in allergy_categories %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
             <select name="severity" class="border border-slate-300 rounded-xl px-3 py-2 text-sm">{% for k, v in allergy_severities %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
             <input name="reaction" placeholder="Reaction" class="border border-slate-300 rounded-xl px-3 py-2 text-sm">

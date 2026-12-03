@@ -1,0 +1,47 @@
+{% extends "base.html" %} {% block title %}Theatre stock{% endblock %} {% block content %}
+<div class="space-y-6">
+    <div class="flex flex-wrap justify-between gap-2">
+        <h1 class="text-2xl font-bold text-slate-900">Theatre stock</h1>
+        <a href="{% url 'surgery:list' %}" class="text-teal-700 text-sm font-bold">Theatre cases</a>
+    </div>
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-3">
+        <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">Items and receipts</h2>
+        <table class="min-w-full text-sm">
+            <thead class="text-xs uppercase text-slate-500"><tr><th class="text-left py-1">Item</th><th class="text-left py-1">Reorder level</th><th class="text-left py-1">Receive a batch</th></tr></thead>
+            <tbody class="divide-y divide-slate-100">
+            {% for i in items %}
+                <tr><td class="py-1">{{ i.code }} {{ i.name }} ({{ i.unit }})</td><td class="py-1">{{ i.reorder_level }}</td>
+                    <td class="py-1"><form method="post" action="{% url 'surgery:receive_stock' i.pk %}" class="flex flex-wrap gap-1">{% csrf_token %}
+                        <input name="batch_number" required placeholder="Batch" class="border rounded px-2 py-1 w-28">
+                        <input name="expiry_date" type="date" required class="border rounded px-2 py-1">
+                        <input name="quantity" inputmode="numeric" required placeholder="Qty" class="border rounded px-2 py-1 w-20">
+                        <button class="text-teal-700 font-bold">Receive</button></form></td></tr>
+            {% empty %}<tr><td colspan="3" class="py-1 text-slate-500 italic">No items yet.</td></tr>{% endfor %}
+            </tbody>
+        </table>
+        {% if can_catalogue %}
+        <form method="post" action="{% url 'surgery:save_stock_item' %}" class="flex flex-wrap gap-2 text-sm">{% csrf_token %}
+            <input name="code" required placeholder="Code" class="border rounded-lg px-2 py-1 w-28">
+            <input name="name" required placeholder="Name" class="border rounded-lg px-2 py-1">
+            <input name="unit" placeholder="Unit" class="border rounded-lg px-2 py-1 w-24">
+            <input name="reorder_level" inputmode="numeric" placeholder="Reorder level" class="border rounded-lg px-2 py-1 w-32">
+            <button class="bg-teal-600 text-white px-3 py-1 rounded-lg text-xs font-bold">Add item</button>
+        </form>{% endif %}
+    </section>
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-3">
+        <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">Batches on hand</h2>
+        <table class="min-w-full text-sm">
+            <thead class="text-xs uppercase text-slate-500"><tr><th class="text-left py-1">Item</th><th class="text-left py-1">Batch</th><th class="text-left py-1">Expiry</th><th class="text-left py-1">On hand</th><th class="text-left py-1">Adjust</th></tr></thead>
+            <tbody class="divide-y divide-slate-100">
+            {% for r in rows %}
+                <tr class="{% if r.expired %}text-rose-700{% endif %}"><td class="py-1">{{ r.b.item.name }}</td><td class="py-1">{{ r.b.batch_number }}</td><td class="py-1">{{ r.b.expiry_date|date:"d M Y" }}{% if r.expired %} (expired){% endif %}</td><td class="py-1">{{ r.on_hand }}</td>
+                    <td class="py-1">{% if can_catalogue %}<form method="post" action="{% url 'surgery:adjust_stock' r.b.pk %}" class="flex gap-1">{% csrf_token %}
+                        <input name="change" inputmode="numeric" required placeholder="+/-" class="border rounded px-2 py-1 w-20">
+                        <input name="reason" required placeholder="Reason" class="border rounded px-2 py-1">
+                        <button class="text-teal-700 font-bold">Save</button></form>{% endif %}</td></tr>
+            {% empty %}<tr><td colspan="5" class="py-1 text-slate-500 italic">No batches yet.</td></tr>{% endfor %}
+            </tbody>
+        </table>
+    </section>
+</div>
+{% endblock %}

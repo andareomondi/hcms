@@ -14,7 +14,8 @@ from staff.permissions import has_capability
 from triage.models import Encounter
 
 from . import services as b
-from .models import Charge, PriceItem, PriceRevision, Payment, Refund
+from .models import Charge, Discount, PriceItem, PriceRevision, Payment, Refund, RefundRequest  # noqa: F401
+from .pdf import bill_pdf
 
 BILLING_CAPS = (Cap.BILLING_POST, Cap.BILLING_PAY, Cap.BILLING_REFUND)
 
@@ -81,7 +82,11 @@ def encounter_billing(request, pk):
         "can_post": has_capability(request.user, Cap.BILLING_POST),
         "can_pay": has_capability(request.user, Cap.BILLING_PAY),
         "can_refund": has_capability(request.user, Cap.BILLING_REFUND),
-        "methods": Payment.METHOD, "refund_methods": Refund.METHOD})
+        "methods": Payment.METHOD, "refund_methods": Refund.METHOD,
+        "refund_requests": encounter.refund_requests.order_by("-requested_at")[:10],
+        "can_lead": has_capability(request.user, Cap.BILLING_LEAD),
+        "discountable": [c for c in encounter.charges.filter(status="APPROVED", amount__gt=0).order_by("created_at")
+                         if c.amount - b.discounts_on(c) > 0]})
 
 
 @require_POST
@@ -115,10 +120,23 @@ def encounter_action(request, pk):
             charge = get_object_or_404(Charge, pk=p.get("charge_id"), encounter=encounter)
             b.reverse_charge(user, charge, amount=p.get("amount", ""), reason=p.get("reason", ""))
             messages.success(request, "Charge reversed. The original stays on the record.")
-        elif action == "refund":
-            b.pay_refund(user, encounter, amount=p.get("amount", ""), method=p.get("method", ""),
-                         reason=p.get("reason", ""), reference=p.get("reference", ""))
-            messages.success(request, "Refund recorded.")
+        elif action == "refund_request":
+            b.request_refund(user, encounter, amount=p.get("amount", ""), method=p.get("method", ""),
+                             reason=p.get("reason", ""), reference=p.get("reference", ""))
+            messages.success(request, "Refund requested. The billing lead must approve it.")
+        elif action in ("refund_approve", "refund_reject"):
+            req = get_object_or_404(RefundRequest, pk=p.get("refund_id"), encounter=encounter)
+            b.decide_refund(user, req, action == "refund_approve", p.get("note", ""))
+            messages.success(request, "Refund approved. A third person now confirms the payout."
+                             if action == "refund_approve" else "Refund rejected.")
+        elif action == "refund_confirm":
+            req = get_object_or_404(RefundRequest, pk=p.get("refund_id"), encounter=encounter)
+            b.confirm_refund(user, req)
+            messages.success(request, "Refund paid and recorded.")
+        elif action == "discount":
+            charge = get_object_or_404(Charge, pk=p.get("charge_id"), encounter=encounter)
+            b.grant_discount(user, charge, amount=p.get("amount", ""), reason=p.get("reason", ""))
+            messages.success(request, "Discount recorded.")
         else:
             raise Http404
     except ValidationError as exc:
@@ -160,3 +178,14 @@ def set_price(request, pk):
     except ValidationError as exc:
         _fail(request, exc)
     return redirect("billing:prices")
+
+
+@login_required
+def bill_pdf_view(request, pk):
+    if not _any_billing(request.user):
+        raise PermissionDenied
+    encounter = get_object_or_404(Encounter.objects.select_related("patient"), pk=pk)
+    from django.http import HttpResponse
+    response = HttpResponse(bill_pdf(encounter, _name(encounter.patient)), content_type="application/pdf")
+    response["Content-Disposition"] = f'inline; filename="bill-{encounter.patient.hospital_number}.pdf"'
+    return response

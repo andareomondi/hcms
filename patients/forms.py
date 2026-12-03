@@ -130,3 +130,12 @@ class DeathForm(forms.Form):
 
 class DuplicateReviewForm(forms.Form):
     note = forms.CharField(max_length=500)
+
+
+class RelationshipForm(forms.Form):
+    full_name = forms.CharField(max_length=150)
+    relation = forms.ChoiceField(choices=[("SPOUSE", "Spouse"), ("PARENT", "Parent"), ("CHILD", "Child"),
+                                          ("SIBLING", "Sibling"), ("GUARDIAN", "Guardian"), ("OTHER", "Other")])
+    phone = forms.CharField(max_length=20, required=False)
+    next_of_kin = forms.BooleanField(required=False)
+

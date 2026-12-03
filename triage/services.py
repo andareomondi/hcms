@@ -178,3 +178,29 @@ def complete(actor, entry):
 def queue_state(entry):
     """What the queue shows for a waiting patient: ready to call, or waiting for payment."""
     return "READY" if billing.prepay_cleared(entry.encounter) else "AWAITING_PAYMENT"
+
+
+PRIORITY_ALERT_MIN_LEVEL = 2  # emergency, maternity and resuscitation (see rules.encounter_types)
+LONG_WAIT_MINUTES = 30
+
+
+def long_wait_alerts(now=None):
+    """Tells the doctors on duty once when a priority patient has waited over 30 minutes. Returns how many were sent."""
+    from datetime import timedelta
+    from notifications.services import notify
+    from rules import NotifKind
+    now = now or timezone.now()
+    cutoff = now - timedelta(minutes=LONG_WAIT_MINUTES)
+    waiting = QueueEntry.objects.filter(status="WAITING", priority__gte=PRIORITY_ALERT_MIN_LEVEL,
+                                        joined_at__lte=cutoff, wait_alerted_at__isnull=True)
+    sent = 0
+    recipients = doctors_on_duty()
+    for entry in waiting:
+        if recipients:
+            notify(recipients, kind=NotifKind.LONG_WAIT,
+                   message=f"A priority patient has waited over {LONG_WAIT_MINUTES} minutes in the queue.")
+        entry.wait_alerted_at = now
+        entry.save(update_fields=["wait_alerted_at"])
+        sent += 1
+    return sent
+

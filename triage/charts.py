@@ -15,8 +15,12 @@ from .models import Encounter, QueueEntry, TriageVitals
 
 
 def _bar(labels, values, title):
-    return {"type": "bar", "title": title,
-            "data": {"labels": labels, "datasets": [{"label": title, "data": values}]}}
+    """values is either a list of numbers (one series) or a list of (series name, numbers) pairs (several series)."""
+    if values and isinstance(values[0], tuple):
+        datasets = [{"label": name, "data": data} for name, data in values]
+    else:
+        datasets = [{"label": title, "data": values}]
+    return {"type": "bar", "title": title, "data": {"labels": labels, "datasets": datasets}}
 
 
 def _doughnut(labels, values, title):

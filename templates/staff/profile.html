@@ -22,4 +22,35 @@
         <button type="submit" class="bg-teal-600 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-teal-700">Save password</button>
     </form>
 </div>
+{% if shifts %}
+<section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 mt-6">
+    <h2 class="font-bold text-slate-900 mb-3">My recent clocking</h2>
+    <table class="w-full text-sm text-left">
+        <thead class="text-xs uppercase text-slate-500"><tr><th class="py-2">Started</th><th>Ended</th><th>Role</th><th>Status</th></tr></thead>
+        <tbody class="divide-y divide-slate-100">
+        {% for shift in shifts %}
+            <tr><td class="py-2">{{ shift.started_at|date:"Y-m-d H:i" }}</td>
+                <td>{% if shift.ended_at %}{{ shift.ended_at|date:"Y-m-d H:i" }}{% else %}—{% endif %}</td>
+                <td>{{ shift.get_role_display|default:shift.role }}</td>
+                <td>{{ shift.get_status_display }}</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</section>
+{% endif %}
+<section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 mt-6">
+    <h2 class="font-bold text-slate-900 mb-1">My approved browsers</h2>
+    <p class="text-xs text-slate-500 mb-3">Remove any browser you no longer use. Its IP address is shown hidden.</p>
+    {% for b in browsers %}
+        <div class="flex items-center justify-between py-2 border-t border-slate-100 text-sm">
+            <span>{{ b.user_agent|default:"Browser"|truncatechars:60 }} <span class="text-xs text-slate-500">· IP {{ b.enrolled_ip_masked|default:"not recorded" }}</span></span>
+            <form method="post" action="{% url 'access:my_browser_revoke' b.pk %}">
+                {% csrf_token %}
+                <button class="text-xs font-bold text-red-700 hover:underline">Remove</button>
+            </form>
+        </div>
+    {% empty %}
+        <p class="text-sm text-slate-500">No approved browsers.</p>
+    {% endfor %}
+</section>
 {% endblock %}

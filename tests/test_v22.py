@@ -1,3 +1,4 @@
+from django.core.files.uploadedfile import SimpleUploadedFile
 """v22: nursing observations and MAR, surgery booking and theatre, SHA claim records, bed days, critical
 acknowledgements, self-verified radiology reports and newborn registration."""
 from datetime import date, timedelta
@@ -22,7 +23,7 @@ from radiology import services as rd
 from rules import NotifKind, Role
 from surgery import services as s
 from surgery.models import SurgicalCase
-from tests.helpers import staff_member
+from tests.helpers import priced_delivery, staff_member
 from tests.test_clinical_modules import Base, RadiologyTests
 from wards import services as w
 from wards.models import BedDay
@@ -58,6 +59,8 @@ class NursingTests(WardBase):
         rx = self.rx(med)
         with self.assertRaises(ValidationError):
             nurs.record_administration(self.nurse, self.adm, rx, "GIVEN", "1 tab")
+        ph.confirm_check(self.pharmacist, rx)
+        ph.confirm_check(self.pharmacist, rx)
         ph.dispense(self.pharmacist, rx, 3)
         with self.assertRaises(ValidationError):
             nurs.record_administration(self.nurse, self.adm, rx, "GIVEN", "")
@@ -87,6 +90,9 @@ class SurgeryTests(Base):
             "priority": "ROUTINE", "indication": "Appendicitis"})
 
     def checklist(self, case):
+        s.record_consent(self.doctor, case, {"signed_by_name": "Ann Wanjiru", "witnessed_by": "Nurse Joy",
+                                             "signed_at": timezone.now().isoformat(timespec="minutes")},
+                         SimpleUploadedFile("consent.pdf", b"%PDF-1.4 test", content_type="application/pdf"))
         return s.update_checklist(self.doctor, case, {f: "on" for f, _ in SurgicalCase.CHECKLIST})
 
     def test_booking_then_full_checklist_makes_the_case_ready(self):
@@ -209,9 +215,10 @@ class NewbornTests(Base):
                                    date_of_birth=date(1995, 3, 3))
         preg = mat.open_pregnancy(self.nurse, mother, {"gravida": "1", "parity": "0", "lmp": "2026-01-01",
                                                        "edd": "2026-10-08", "risk_factors": ""})
+        visit = priced_delivery(self.admin, self.reception, mother)
         delivery = mat.record_delivery(self.nurse, preg, {
             "delivered_at": (timezone.now() - timedelta(hours=1)).isoformat(), "delivery_type": "VAGINAL",
-            "outcome": "LIVE_BIRTH", "attendant": "Dr Otieno"})
+            "outcome": "LIVE_BIRTH", "attendant": "Dr Otieno", "encounter": str(visit.pk)})
         mat.add_newborn(self.nurse, delivery, {"temporary_name": "Baby Akinyi", "sex": "F", "birth_order": "1",
                                                "birth_weight_kg": "3.2", "apgar_1": "8", "apgar_5": "9"})
         newborn = Newborn.objects.get(delivery=delivery)

@@ -26,6 +26,11 @@ class Observation(models.Model):
     recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     recorded_at = models.DateTimeField(auto_now_add=True, db_index=True)
 
+    @property
+    def news2(self):
+        from .news import news2
+        return news2(self)
+
     class Meta:
         ordering = ["-recorded_at"]
 

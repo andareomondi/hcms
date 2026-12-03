@@ -16,11 +16,12 @@ from django.utils import timezone
 
 import rules
 from core.audit import log_action
+from .identifier_crypto import index_for, stored_value
 from notifications.services import notify
 from rules import Cap, NotifKind
 from staff.permissions import has_capability, users_with_capability
 
-from .models import (Patient, PatientAllergy, PatientAllergyStatus, PatientChangeRequest, PatientConsent,
+from .models import (Patient, PatientAllergy, PatientRelationship, PatientAllergyStatus, PatientChangeRequest, PatientConsent,
                      PatientContact, PatientDeath, PatientIdentifier, PatientNumberCounter, PatientProfile,
                      PatientStatusChange, PossibleDuplicate)
 
@@ -154,7 +155,7 @@ def find_candidates(*, first_name="", last_name="", date_of_birth=None, identifi
     """
     first = _clean(first_name)
     last = _clean(last_name)
-    norm_ids = [(k, normalise_identifier(v)) for k, v in identifiers if normalise_identifier(v)]
+    norm_ids = [(k, index_for(k, v)) for k, v in identifiers if index_for(k, v)]
     try:
         norm_phone = normalise_phone(phone) if phone else ""
     except ValidationError:
@@ -251,8 +252,11 @@ def _token_match(token):
         Q(first_name__icontains=token) | Q(last_name__icontains=token)).values("patient_id"))
     compact = normalise_identifier(token)
     if compact:
+        # Exact national ID (encrypted, so matched by its HMAC index). Partial IDs are not searchable by design.
+        national = index_for("NATIONAL_ID", token)
         cond |= Q(id__in=PatientIdentifier.objects.filter(superseded_at__isnull=True).filter(
-            Q(normalised__contains=compact) | Q(value__icontains=token)).values("patient_id"))
+            Q(normalised__contains=compact) | Q(value__icontains=token) | Q(kind="NATIONAL_ID", normalised=national))
+            .values("patient_id"))
     significant = re.sub(r"\D", "", token).lstrip("0")
     if len(significant) >= 6:  # short digit runs are hospital numbers or dates, not phone numbers
         cond |= Q(id__in=PatientContact.objects.filter(superseded_at__isnull=True).filter(
@@ -269,9 +273,17 @@ def search_patients(user, query=""):
     The registry search across every column, as a queryset for the view to paginate.
     Each word must match something, so more words narrow the list. Voided records only show to admin and superuser.
     """
+    words = (query or "").split()
     qs = Patient.objects.all()
-    for token in (query or "").split():
+    for token in words:
         qs = qs.filter(_token_match(token))
+    if len(words) > 1:
+        # "12 345 678" is one national ID split into words, so also accept the whole query as an exact ID.
+        whole = index_for("NATIONAL_ID", " ".join(words))
+        if whole:
+            by_id = PatientIdentifier.objects.filter(superseded_at__isnull=True, kind="NATIONAL_ID",
+                                                     normalised=whole).values("patient_id")
+            qs = Patient.objects.filter(Q(id__in=by_id) | Q(id__in=qs.values("id")))
     if not can_see_voided(user):
         qs = qs.exclude(id__in=_voided_ids())
     return qs.order_by("hospital_number")
@@ -308,7 +320,7 @@ def create_patient(actor, *, first_name, last_name, sex, date_of_birth, identifi
             continue
         if kind not in rules.catalogue("PATIENT_IDENTIFIER_KINDS"):
             raise ValidationError("Unknown identifier type.")
-        norm = normalise_identifier(value)
+        norm = index_for(kind, value)
         taken = PatientIdentifier.objects.filter(superseded_at__isnull=True, kind=kind, normalised=norm).first()
         if taken:
             raise ValidationError(f"This {rules.catalogue('PATIENT_IDENTIFIER_KINDS')[kind].lower()} is already "
@@ -336,7 +348,7 @@ def create_patient(actor, *, first_name, last_name, sex, date_of_birth, identifi
     PatientProfile.objects.create(patient=patient, first_name=first, last_name=last, sex=sex,
                                   date_of_birth=date_of_birth, changed_by=actor, reason="Registered")
     for kind, value, norm in clean_ids:
-        PatientIdentifier.objects.create(patient=patient, kind=kind, value=value, normalised=norm,
+        PatientIdentifier.objects.create(patient=patient, kind=kind, value=stored_value(kind, value), normalised=norm,
                                          changed_by=actor, reason="Registered")
     if phone_norm:
         PatientContact.objects.create(patient=patient, value=phone.strip(), normalised=phone_norm,
@@ -401,7 +413,7 @@ def correct_identifier(actor, patient, *, kind, value, reason):
         raise ValidationError("A correction needs a reason.")
     if kind not in rules.catalogue("PATIENT_IDENTIFIER_KINDS"):
         raise ValidationError("Unknown identifier type.")
-    norm = normalise_identifier(value)
+    norm = index_for(kind, value)
     if not norm:
         raise ValidationError("Enter the identifier.")
     taken = (PatientIdentifier.objects.filter(superseded_at__isnull=True, kind=kind, normalised=norm)
@@ -410,7 +422,7 @@ def correct_identifier(actor, patient, *, kind, value, reason):
         raise ValidationError(f"This identifier is already on record for {taken.patient.hospital_number}.")
     old = current_identifiers(patient).filter(kind=kind).first()
     _supersede(old, None)
-    row = PatientIdentifier.objects.create(patient=patient, kind=kind, value=value.strip(), normalised=norm,
+    row = PatientIdentifier.objects.create(patient=patient, kind=kind, value=stored_value(kind, value), normalised=norm,
                                            supersedes=old, changed_by=actor, reason=reason)
     log_action(actor, "patient.identifier_corrected", patient,
                {"description": f"{kind} changed on {patient.hospital_number}: {reason}"})
@@ -611,3 +623,50 @@ def resolve_duplicate(actor, dup, note):
     log_action(actor, "patient.duplicate_resolved", dup.patient,
                {"description": f"Possible duplicate reviewed: {note}"})
     return dup
+
+
+def add_relationship(actor, patient, full_name, relation, phone="", next_of_kin=False):
+    """Records a relative or contact against a patient. Relationships are kept, never deleted."""
+    require(actor, Cap.PATIENT_REGISTER)
+    full_name = (full_name or "").strip()
+    if not full_name:
+        raise ValidationError("Write the relative's name.")
+    with transaction.atomic():
+        if next_of_kin:
+            # only one next of kin at a time; the previous one is switched off, not deleted
+            PatientRelationship.objects.filter(patient=patient, next_of_kin=True).update(next_of_kin=False)
+        rel = PatientRelationship.objects.create(patient=patient, full_name=full_name, relation=relation,
+                                                 phone=phone.strip(), next_of_kin=next_of_kin, recorded_by=actor)
+        log_action(actor, "RELATIONSHIP_ADDED", patient, {"relation": relation, "next_of_kin": next_of_kin})
+    return rel
+
+
+def allergen_options():
+    """Active catalogue names for the allergy form suggestions, as (name, class name)."""
+    from .models import Allergen
+    return list(Allergen.objects.filter(active=True, allergen_class__active=True)
+                .values_list("name", "allergen_class__name"))
+
+
+def merge_patients(actor, duplicate, survivor, reason):
+    """
+    Marks the duplicate record as merged into the survivor. Nothing clinical moves: the duplicate keeps its visits,
+    its identifiers stay where they are, and the duplicate can take no new visits. Admin-level action.
+    """
+    from .models import PatientMerge
+    require(actor, Cap.PATIENT_CORRECT)
+    reason = (reason or "").strip()
+    if not reason:
+        raise ValidationError("Write why these records are the same person.")
+    if duplicate.pk == survivor.pk:
+        raise ValidationError("Choose a different record to keep.")
+    for patient in (duplicate, survivor):
+        if current_status(patient) in ("VOIDED", "MERGED"):
+            raise ValidationError(f"{patient.hospital_number} is {current_status(patient).lower()} and cannot be merged.")
+    with transaction.atomic():
+        PatientStatusChange.objects.create(patient=duplicate, status="MERGED", changed_by=actor,
+                                           reason=f"Merged into {survivor.hospital_number}: {reason}"[:300])
+        link = PatientMerge.objects.create(duplicate=duplicate, survivor=survivor, reason=reason, merged_by=actor)
+        log_action(actor, "patient.merged", duplicate,
+                   {"description": f"{duplicate.hospital_number} merged into {survivor.hospital_number}: {reason}"})
+    return link

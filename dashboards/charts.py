@@ -13,7 +13,7 @@ from django.utils import timezone
 from clocking.models import CapacityFlag, Level, Location, LocationStay, ShiftSession, Site
 from clocking.services import present_count
 from core.models import AuditEvent
-from staff.models import Department, RegistrationRequest, RoleAssignment, StaffMember
+from staff.models import Department, RegistrationRequest, RoleAssignment, StaffMember, StaffDocument
 
 import rules
 from patients.charts import BUILDERS as PATIENT_BUILDERS
@@ -28,6 +28,7 @@ from nursing.charts import BUILDERS as NURSING_BUILDERS
 from surgery.charts import BUILDERS as SURGERY_BUILDERS
 from claims.charts import BUILDERS as CLAIMS_BUILDERS
 from doctors_portal.charts import BUILDERS as DOCTOR_BUILDERS
+from clocking.charts import BUILDERS as CLOCKING_BUILDERS
 
 PERSONAL_CHARTS = {"hours_per_day", "sessions_by_status", "stays_per_location"}
 
@@ -51,6 +52,12 @@ def staff_by_role(scope):
     counts = Counter(RoleAssignment.objects.filter(revoked_at__isnull=True).values_list("role", flat=True))
     labels = [rules.role_label(r) for r in counts]
     return _bar(labels, [("Current assignments", list(counts.values()))], "Current role assignments")
+
+
+def staff_documents_by_kind(scope):
+    counts = Counter(StaffDocument.objects.values_list("kind", flat=True))
+    labels = [dict(StaffDocument.KIND).get(k, k) for k in counts]
+    return _bar(labels, [("Documents on file", list(counts.values()))], "Staff documents on file, by kind")
 
 
 def staff_by_department(scope):
@@ -155,6 +162,7 @@ def audit_by_action(scope):
 BUILDERS = {
     "staff_by_role": staff_by_role,
     "staff_by_department": staff_by_department,
+    "staff_documents_by_kind": staff_documents_by_kind,
     "roles_over_time": roles_over_time,
     "registrations_by_status": registrations_by_status,
     "coverage_by_site": coverage_by_site,
@@ -174,4 +182,5 @@ BUILDERS = {
     **SURGERY_BUILDERS,
     **CLAIMS_BUILDERS,
     **DOCTOR_BUILDERS,
+    **CLOCKING_BUILDERS,
 }

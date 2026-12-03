@@ -34,6 +34,39 @@ class TestCatalogue(models.Model):
         return f"{self.code} {self.name}"
 
 
+class LabReferenceRange(models.Model):
+    """Reference limits for one sex and age band. The first matching band is used; the test's own limits are the fallback."""
+    SEX = [("ANY", "Any"), ("M", "Male"), ("F", "Female")]
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    test = models.ForeignKey(TestCatalogue, on_delete=models.PROTECT, related_name="reference_ranges")
+    sex = models.CharField(max_length=3, choices=SEX, default="ANY")
+    age_min_years = models.PositiveSmallIntegerField(default=0)
+    age_max_years = models.PositiveSmallIntegerField(default=150)
+    ref_low = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
+    ref_high = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
+    critical_low = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
+    critical_high = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
+
+    class Meta:
+        ordering = ["test__name", "sex", "age_min_years"]
+
+
+class LabPanel(models.Model):
+    """Tests ordered together at one bundle price."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    code = models.CharField(max_length=20, unique=True)
+    name = models.CharField(max_length=120)
+    price_item = models.ForeignKey(PriceItem, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    tests = models.ManyToManyField(TestCatalogue, related_name="panels", blank=True)
+    active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
 class LabOrder(models.Model):
     STATUS = [("ORDERED", "Ordered"), ("COLLECTED", "Collected"), ("RECEIVED", "Received"),
               ("RESULTED", "Result entered"), ("VERIFIED", "Verified"), ("RELEASED", "Released"),
@@ -44,6 +77,7 @@ class LabOrder(models.Model):
     encounter = models.ForeignKey(Encounter, on_delete=models.PROTECT, related_name="lab_orders")
     test = models.ForeignKey(TestCatalogue, on_delete=models.PROTECT, related_name="orders")
     charge = models.ForeignKey(Charge, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    panel = models.ForeignKey(LabPanel, on_delete=models.PROTECT, null=True, blank=True, related_name="orders")
     status = models.CharField(max_length=15, choices=STATUS, default="ORDERED", db_index=True)
     ordered_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     ordered_at = models.DateTimeField(auto_now_add=True, db_index=True)

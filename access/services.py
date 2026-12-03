@@ -1,3 +1,4 @@
+from core.ip_crypto import decrypt_ip, encrypt_ip
 """
 All browser-authorisation, OTP, backup-code, audit and alert rules. Views, middleware and signals
 call these functions; nothing else decides access.
@@ -35,7 +36,8 @@ logger = logging.getLogger(__name__)
 COOKIE_NAME = "hcms_browser"
 PROOF_COOKIE = "hcms_proof"
 OTP_RESEND_WAIT = timedelta(seconds=60)
-OTP_MAX_FAILURES = 3
+OTP_MAX_FAILURES = 5
+OTP_LOCK_DURATION = timedelta(minutes=15)
 TRUST_DURATION = timedelta(hours=12)
 BROWSER_LIFETIME = timedelta(days=90)
 REDEEM_LIFETIME = timedelta(minutes=30)
@@ -191,10 +193,10 @@ def request_enrolment(*, user, request):
     ip = client_ip(request)
     ua = (request.META.get("HTTP_USER_AGENT") or "")[:300]
     recent = AuthorisedBrowser.objects.filter(
-        user=user, status=AuthorisedBrowser.PENDING, enrolled_ip=ip,
+        user=user, status=AuthorisedBrowser.PENDING, enrolled_ip=encrypt_ip(ip),
         requested_at__gte=_now() - timedelta(hours=24)).exists()
     if not recent:
-        AuthorisedBrowser.objects.create(user=user, enrolled_ip=ip, user_agent=ua)
+        AuthorisedBrowser.objects.create(user=user, enrolled_ip=encrypt_ip(ip), user_agent=ua)
         audit(AuditAction.BROWSER_REQUESTED, f"Browser approval requested from {ip}.", actor=user, ip=ip)
 
 
@@ -235,11 +237,13 @@ def revoke_browser(*, browser, admin, ip=None):
 @transaction.atomic
 def unlock_browser(*, browser, admin, ip=None):
     browser = AuthorisedBrowser.objects.select_for_update().get(pk=browser.pk)
-    if browser.status != AuthorisedBrowser.LOCKED:
+    timed_lock = bool(browser.locked_until and browser.locked_until > _now())
+    if browser.status != AuthorisedBrowser.LOCKED and not timed_lock:
         raise AccessError("This browser is not locked.")
     browser.status = AuthorisedBrowser.ACTIVE
     browser.otp_failures = 0
-    browser.save(update_fields=["status", "otp_failures"])
+    browser.locked_until = None
+    browser.save(update_fields=["status", "otp_failures", "locked_until"])
     audit(AuditAction.BROWSER_UNLOCKED, f"Unlocked a browser of {browser.user}.", actor=admin, ip=ip)
 
 
@@ -288,7 +292,7 @@ def _redeem_in_transaction(code, digest, key, token, user_agent, ip):
         browser.redeem_hash = ""
         browser.redeem_expires_at = None
         browser.expires_at = _now() + BROWSER_LIFETIME
-        browser.last_ip = ip
+        browser.last_ip = encrypt_ip(ip)
         browser.user_agent = user_agent[:300]
         browser.save()
         audit(AuditAction.BROWSER_REDEEMED, "Browser authorised with an approval code.",
@@ -304,7 +308,7 @@ def _redeem_in_transaction(code, digest, key, token, user_agent, ip):
         emergency.save(update_fields=["used"])
         browser = AuthorisedBrowser.objects.create(
             user=emergency.admin, status=AuthorisedBrowser.ACTIVE, token_hash=_hash(token),
-            public_key_jwk=key, expires_at=_now() + BROWSER_LIFETIME, last_ip=ip, is_emergency=True,
+            public_key_jwk=key, expires_at=_now() + BROWSER_LIFETIME, last_ip=encrypt_ip(ip), is_emergency=True,
             user_agent=user_agent[:300], approved_by=emergency.admin, approved_at=_now())
         alert_admins(f"An emergency pass was used by {emergency.admin} from {ip}.",
                      action=AuditAction.EMERGENCY_PASS_USED, ip=ip)
@@ -317,14 +321,14 @@ def _redeem_in_transaction(code, digest, key, token, user_agent, ip):
 
 def note_ip(*, browser, ip, session):
     """A changed address clears the trust window and this session's OTP. The user must verify again."""
-    if ip is None or browser.last_ip == ip:
+    if ip is None or decrypt_ip(browser.last_ip) == ip:
         return
     if browser.last_ip:
         session.pop("otp_ok", None)
         browser.trusted_until = None
-        audit(AuditAction.IP_CHANGED, f"Address changed from {browser.last_ip} to {ip}.",
+        audit(AuditAction.IP_CHANGED, f"Address changed (previous address hidden) for {browser.user}.",
               actor=browser.user, ip=ip)
-    browser.last_ip = ip
+    browser.last_ip = encrypt_ip(ip)
     browser.save(update_fields=["last_ip", "trusted_until"])
 
 
@@ -405,7 +409,7 @@ def enrol_user(user, *, ip=None):
 
 def verify_login_code(*, browser, session, code, ip=None):
     """
-    Accepts the emailed code, or one unused backup code. Three wrong codes lock the browser and alert admins.
+    Accepts the emailed code, or one unused backup code. Five wrong codes lock the browser for 15 minutes and alert admins.
     State changes are committed in a block BEFORE any error is raised, so failure counts and audit rows survive.
     """
     code = (code or "").strip()
@@ -415,6 +419,9 @@ def verify_login_code(*, browser, session, code, ip=None):
         browser = AuthorisedBrowser.objects.select_for_update().get(pk=browser.pk)
         if browser.status == AuthorisedBrowser.LOCKED:
             error = "This browser is locked after too many wrong codes. Ask an administrator to unlock it."
+        elif browser.locked_until and browser.locked_until > _now():
+            minutes = max(1, int((browser.locked_until - _now()).total_seconds() // 60) + 1)
+            error = f"Too many wrong codes. Try again in {minutes} minute(s)."
         else:
             otp = (EmailOTP.objects.filter(browser=browser, purpose=EmailOTP.LOGIN, used=False)
                    .order_by("-created_at").first())
@@ -434,13 +441,14 @@ def verify_login_code(*, browser, session, code, ip=None):
             else:
                 browser.otp_failures += 1
                 if browser.otp_failures >= OTP_MAX_FAILURES:
-                    browser.status = AuthorisedBrowser.LOCKED
+                    browser.locked_until = _now() + OTP_LOCK_DURATION
+                    browser.otp_failures = 0
                     locked_now = True
-                    error = "Too many wrong codes. This browser is locked until an administrator unlocks it."
+                    error = "Too many wrong codes. This browser is locked for 15 minutes."
                 else:
                     error = (f"That code is wrong or has expired. "
                              f"{OTP_MAX_FAILURES - browser.otp_failures} attempt(s) left.")
-                browser.save(update_fields=["otp_failures", "status"])
+                browser.save(update_fields=["otp_failures", "locked_until"])
                 audit(AuditAction.OTP_FAILED, f"A wrong sign-in code was entered ({browser.otp_failures}).",
                       actor=browser.user, ip=ip)
                 if locked_now:

@@ -20,6 +20,7 @@ class Role:
     DOCTOR = "DOCTOR"
     NURSE = "NURSE"
     PHARMACIST = "PHARMACIST"
+    PHARMACY_MANAGER = "PHARMACY_MANAGER"
     RADIOLOGIST = "RADIOLOGIST"
     BILLING = "BILLING"
     LAB_TECHNICIAN = "LAB_TECHNICIAN"
@@ -40,7 +41,9 @@ class Cap:
     BILLING_POST = "billing.post"
     BILLING_PAY = "billing.pay"
     BILLING_REFUND = "billing.refund"
+    BILLING_CREDIT = "billing.credit"
     BILLING_PRICES = "billing.prices"
+    BILLING_LEAD = "billing.lead"
     ENCOUNTER_OPEN = "encounter.open"
     TRIAGE_CALL = "triage.call"
     LAB_RECEIVE = "lab.receive"
@@ -53,6 +56,8 @@ class Cap:
     PHARMACY_PRESCRIBE = "pharmacy.prescribe"
     PHARMACY_CATALOGUE = "pharmacy.catalogue"
     PHARMACY_STOCK = "pharmacy.stock"
+    PHARMACY_RECEIVE = "pharmacy.receive"
+    PHARMACY_APPROVE = "pharmacy.approve"
     RADIOLOGY_ORDER = "radiology.order"
     RADIOLOGY_PERFORM = "radiology.perform"
     RADIOLOGY_VERIFY = "radiology.verify"
@@ -61,6 +66,7 @@ class Cap:
     BED_MANAGE = "bed.manage"
     ADMISSION_TRANSFER = "admission.transfer"
     MATERNITY_RECORD = "maternity.record"
+    MATERNITY_CATALOGUE = "maternity.catalogue"
     SURGERY_BOOK = "surgery.book"
     SURGERY_RECORD = "surgery.record"
     SURGERY_CATALOGUE = "surgery.catalogue"
@@ -95,6 +101,7 @@ class DeptKind:
 class NotifKind:
     SHIFT_AUTO_CLOSED = "SHIFT_AUTO_CLOSED"
     CAPACITY_FLAG = "CAPACITY_FLAG"
+    UNPAID_CHARGES = "UNPAID_CHARGES"
     REGISTRATION_PENDING = "REGISTRATION_PENDING"
     REGISTRATION_WINDOW_CLOSED = "REGISTRATION_WINDOW_CLOSED"
     SHIFT_SUMMARY = "SHIFT_SUMMARY"
@@ -105,6 +112,9 @@ class NotifKind:
     PATIENT_DEATH_PENDING = "PATIENT_DEATH_PENDING"
     PATIENT_DUPLICATE_REVIEW = "PATIENT_DUPLICATE_REVIEW"
     CRITICAL_RESULT = "CRITICAL_RESULT"
+    LONG_WAIT = "LONG_WAIT"
+    REFERRAL = "REFERRAL"
+    UNREPORTED_SCAN = "UNREPORTED_SCAN"
 
 
 class LocKind:
@@ -130,6 +140,7 @@ ROLES = {
     Role.DOCTOR:         {"code": "DOC", "label": "Physician",              "requestable": True},
     Role.NURSE:          {"code": "NUR", "label": "Ward / Injection Nurse", "requestable": True},
     Role.PHARMACIST:     {"code": "PHA", "label": "Pharmacist",             "requestable": True},
+    Role.PHARMACY_MANAGER: {"code": "PHM", "label": "Pharmacy manager", "requestable": True},
     Role.RADIOLOGIST:    {"code": "RAD", "label": "Radiologist",            "requestable": True},
     Role.BILLING:        {"code": "BIL", "label": "Billing Officer",        "requestable": True},
     Role.LAB_TECHNICIAN: {"code": "LAB", "label": "Laboratory technician",  "requestable": False},
@@ -152,21 +163,23 @@ CAPABILITIES = {
                  Cap.MATERNITY_RECORD, Cap.SURGERY_RECORD],
     Role.PHARMACIST: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.PHARMACY_DISPENSE, Cap.PHARMACY_CATALOGUE,
                       Cap.PHARMACY_STOCK],
+    Role.PHARMACY_MANAGER: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.PHARMACY_DISPENSE, Cap.PHARMACY_CATALOGUE,
+                            Cap.PHARMACY_STOCK, Cap.PHARMACY_RECEIVE, Cap.PHARMACY_APPROVE],
     Role.RADIOLOGIST: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.RADIOLOGY_REPORT, Cap.RADIOLOGY_PERFORM,
                        Cap.RADIOLOGY_VERIFY, Cap.RADIOLOGY_CATALOGUE],
-    Role.BILLING: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.BILLING_POST, Cap.BILLING_PAY,
+    Role.BILLING: [Cap.BILLING_CREDIT, Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.BILLING_POST, Cap.BILLING_PAY,
                    Cap.BILLING_REFUND, Cap.BILLING_PRICES, Cap.CLAIM_MANAGE, Cap.BEDDAY_POST],
     Role.LAB_TECHNICIAN: [Cap.SHIFT_CLOCK, Cap.LAB_RECEIVE, Cap.LAB_ENTER_RESULT],
     Role.LAB_SUPERVISOR: [Cap.SHIFT_CLOCK, Cap.LAB_RECEIVE, Cap.LAB_ENTER_RESULT,
                           Cap.LAB_VERIFY, Cap.LAB_AMEND, Cap.LAB_CATALOGUE],
-    Role.ADMIN: [Cap.STAFF_APPROVE, Cap.STAFF_ASSIGN_ROLES, Cap.STAFF_DEACTIVATE,
+    Role.ADMIN: [Cap.RADIOLOGY_CATALOGUE, Cap.STAFF_APPROVE, Cap.STAFF_ASSIGN_ROLES, Cap.STAFF_DEACTIVATE,
                  Cap.STAFF_REACTIVATE, Cap.LOCATIONS_MANAGE, Cap.DASHBOARD_ADMIN,
-                 Cap.AUDIT_VIEW, Cap.RULES_VIEW, Cap.RULES_EDIT, Cap.BROWSERS_MANAGE, Cap.BILLING_POST, Cap.BILLING_PAY, Cap.BILLING_REFUND, Cap.BILLING_PRICES,
+                 Cap.AUDIT_VIEW, Cap.RULES_VIEW, Cap.RULES_EDIT, Cap.BROWSERS_MANAGE, Cap.BILLING_POST, Cap.BILLING_PAY, Cap.BILLING_REFUND, Cap.BILLING_PRICES, Cap.BILLING_LEAD,
                  Cap.ENCOUNTER_OPEN,
                  Cap.PATIENT_REGISTER, Cap.PATIENT_VIEW, Cap.PATIENT_CORRECT, Cap.PATIENT_VOID,
                  Cap.DEATH_REQUEST, Cap.DEATH_APPROVE, Cap.LAB_CATALOGUE, Cap.PHARMACY_CATALOGUE,
                  Cap.RADIOLOGY_CATALOGUE, Cap.WARD_CONFIGURE, Cap.SURGERY_CATALOGUE, Cap.CLAIM_MANAGE,
-                 Cap.BEDDAY_POST],
+                 Cap.BEDDAY_POST, Cap.MATERNITY_CATALOGUE],
 }
 
 # ---------------------------------------------------------------------------
@@ -180,6 +193,7 @@ ROLE_DEPARTMENT_KINDS = {
     Role.DOCTOR: [DeptKind.CLINICAL, DeptKind.WARD, DeptKind.DIAGNOSTIC],
     Role.NURSE: [DeptKind.WARD, DeptKind.CLINICAL],
     Role.PHARMACIST: [DeptKind.PHARMACY],
+    Role.PHARMACY_MANAGER: [DeptKind.PHARMACY],
     Role.RADIOLOGIST: [DeptKind.DIAGNOSTIC],
     Role.BILLING: [DeptKind.BILLING, DeptKind.ADMIN],
     Role.LAB_TECHNICIAN: [DeptKind.DIAGNOSTIC],
@@ -221,6 +235,7 @@ LOCATION_KINDS = {
 SHIFT = {
     "max_hours": 15,  # auto-close cap, measured from clock-in
     "min_rest_hours": 9,  # clock-out to next clock-in
+    "standard_hours": 8,  # hours before a shift counts as overtime
     "max_locations_at_once": 1,
 }
 
@@ -247,7 +262,7 @@ EMAIL = {  # SUPERUSER_ONLY
     "relay_host": "smtp.gmail.com",
     "relay_port": 587,
     "from_address": "",          # blank means the sign-in address
-    "otp_minutes": 2,
+    "otp_minutes": 10,
 }
 
 # ---------------------------------------------------------------------------
@@ -263,6 +278,7 @@ ADMIN_CREATION = {  # SUPERUSER_ONLY
 NOTIFICATION_KINDS = [
     ("SHIFT_AUTO_CLOSED", "Shift closed automatically"),
     ("CAPACITY_FLAG", "Location full"),
+    ("UNPAID_CHARGES", "Unpaid charges on an admitted patient"),
     ("REGISTRATION_PENDING", "Registration requests waiting"),
     ("REGISTRATION_WINDOW_CLOSED", "Registration window closed"),
     ("SHIFT_SUMMARY", "Shift summary"),
@@ -273,6 +289,9 @@ NOTIFICATION_KINDS = [
     ("PATIENT_DEATH_PENDING", "Death record waiting for approval"),
     ("PATIENT_DUPLICATE_REVIEW", "Possible duplicate patient to review"),
     ("CRITICAL_RESULT", "Critical result needs acknowledgement"),
+    ("LONG_WAIT", "Priority patient waiting over 30 minutes"),
+    ("REFERRAL", "Patient referred to you"),
+    ("UNREPORTED_SCAN", "Scan not reported after 4 hours"),
 ]
 
 # ---------------------------------------------------------------------------
@@ -329,6 +348,7 @@ PATIENT_STATUSES = {
     "ACTIVE": "Active",
     "DEACTIVATED": "Deactivated",
     "VOIDED": "Voided (admin only)",
+    "MERGED": "Merged into another record",
 }
 CONSENT_RELATIONSHIPS = {"MOTHER": "Mother", "FATHER": "Father", "GUARDIAN": "Guardian", "SPOUSE": "Spouse", "OTHER": "Other"}
 CONSENT_STATUSES = {"GIVEN": "Given", "WITHDRAWN": "Withdrawn"}
@@ -352,6 +372,9 @@ PASSWORD = {  # SUPERUSER_ONLY
 
 SCHEDULE = {  # SUPERUSER_ONLY
     "close_overdue_shifts": {"every_minutes": 5},
+    "unpaid_charge_alerts": {"every_minutes": 60},
+    "triage_long_waits": {"every_minutes": 5},
+    "radiology_unreported_alerts": {"every_minutes": 15},
     "registration_window_check": {"hour": 0, "minute": 10},
     "post_bed_days": {"hour": 0, "minute": 5},
     "shift_summary_digest": {"hour": 7, "minute": 0},
@@ -382,6 +405,7 @@ EDITABLE = {
     "SHIFT": {"editable_by": "admin", "label": "Shifts and clocking", "fields": {
         "max_hours": {"label": "Maximum shift length (hours)", "type": "int", "min": 1, "max": 24},
         "min_rest_hours": {"label": "Minimum rest, clock-out to clock-in (hours)", "type": "int", "min": 0, "max": 24},
+        "standard_hours": {"label": "Standard shift length before overtime (hours)", "type": "int", "min": 1, "max": 15},
         "max_locations_at_once": {"label": "Locations held at once", "type": "int", "min": 1, "max": 5},
     }},
     "REGISTRATION": {"editable_by": "superuser", "label": "Staff registration", "fields": {
@@ -417,10 +441,12 @@ CHART_DECLARATIONS = {
     "pharmacy.Medicine":          ["medicines_by_form"],
     "pharmacy.Prescription":      ["prescriptions_by_status"],
     "pharmacy.Dispense":          ["dispensed_per_day"],
-    "pharmacy.StockBatch":        ["stock_expiry_status"],
+    "pharmacy.StockBatch":        ["stock_expiry_status", "stock_value_by_medicine"],
+    "pharmacy.StockAdjustment":   ["stock_adjustments_by_status"],
     "pharmacy.StockMovement":     ["stock_movements_by_kind"],
-    "radiology.ImagingProcedure": ["procedures_by_modality"],
-    "radiology.ImagingOrder":     ["imaging_by_status", "imaging_per_day"],
+    "radiology.ImagingProcedure": ["procedures_by_modality", "imaging_by_status", "imaging_per_day"],
+    "radiology.ImagingStudy":     ["imaging_per_day"],
+    "radiology.ImagingOrder":     ["backlog_by_modality", "cancellations_by_modality", "turnaround_hours_by_modality"],
     "radiology.ImagingReport":    ["reports_by_critical"],
     "wards.Ward":                 ["occupancy_by_ward"],
     "wards.Bed":                  ["bed_status"],
@@ -429,15 +455,27 @@ CHART_DECLARATIONS = {
     "wards.Transfer":             ["transfers_per_day"],
     "maternity.Pregnancy":        ["pregnancies_by_status"],
     "maternity.ANCVisit":         ["anc_visits_per_month"],
-    "maternity.Delivery":         ["deliveries_by_type"],
-    "maternity.Newborn":          ["newborns_by_sex"],
+    "maternity.Delivery":         ["deliveries_by_type", "births_today", "deliveries_per_week", "caesarean_rate"],
+    "maternity.Newborn":          ["newborns_by_sex", "birth_weight_bands"],
+    "maternity.LabourStay":       ["labour_occupancy"],
+    "maternity.NameCorrection":   ["name_corrections_by_status"],
+    "maternity.Vaccination":      ["vaccinations_status"],
+    "surgery.TheatreStockItem":   ["stock_on_hand_by_item"],
+    "surgery.TheatreStockBatch":  ["batches_expiring"],
+    "surgery.TheatreStockMovement": ["stock_use_by_item"],
     "lab.LabOrder":               ["lab_orders_by_status", "lab_orders_per_day"],
     "nursing.Observation":        ["observations_per_day"],
     "nursing.Administration":     ["administrations_by_outcome"],
     "surgery.Theatre":            ["cases_by_theatre"],
     "surgery.SurgicalProcedure":  ["procedures_booked"],
-    "surgery.SurgicalCase":       ["cases_by_status", "cases_per_day"],
+    "surgery.SurgicalCase":       ["cases_by_status", "cases_per_day", "cancellations_by_reason", "cases_by_surgeon"],
     "surgery.TheatreRecord":      ["complications_by_flag"],
+    "surgery.SurgicalComplication": ["complications_by_kind"],
+    "surgery.SurgicalConsent":    ["consents_per_week"],
+    "surgery.SurgicalTeamMember": ["team_roles"],
+    "surgery.AnaestheticEvent":   ["anaesthetic_events_per_day"],
+    "surgery.RecoveryObservation": ["pain_scores"],
+    "surgery.SurgicalSignOff":    ["signoffs_by_role"],
     "claims.ClaimRecord":         ["claims_by_status", "claimed_vs_approved"],
     "wards.BedType":              ["bed_types_occupancy"],
     "wards.BedDay":               ["bed_days_per_day"],
@@ -447,12 +485,13 @@ CHART_DECLARATIONS = {
     "staff.Department":           ["staff_by_department"],
     "staff.EmployeeIdCounter":    ["employee_ids_by_role_code"],
     "staff.StaffMember":          ["staff_by_role", "staff_by_department"],
+    "staff.StaffDocument":        ["staff_documents_by_kind"],
     "staff.RoleAssignment":       ["roles_over_time"],
     "staff.RegistrationRequest":  ["registrations_by_status"],
     "clocking.Site":              ["coverage_by_site"],
     "clocking.Level":             ["coverage_by_level"],
     "clocking.Location":          ["coverage_by_location"],
-    "clocking.ShiftSession":      ["hours_per_day", "sessions_by_status"],
+    "clocking.ShiftSession":      ["hours_per_day", "sessions_by_status", "hours_by_role", "overtime_by_role"],
     "clocking.LocationStay":      ["stays_per_location"],
     "clocking.CapacityFlag":      ["flags_per_location"],
     "core.AuditEvent":            ["audit_by_action"],
@@ -475,6 +514,17 @@ CHART_DECLARATIONS = {
     "billing.Charge":                 ["charges_by_status", "billed_by_service"],
     "billing.Payment":                ["payments_by_method", "payments_per_day"],
     "billing.Refund":                 ["refunds_per_month"],
+    "billing.BillingAccount":         ["aged_debtors"],
+    "billing.PaymentAllocation":      ["revenue_by_service"],
+    "billing.Discount":               ["discounts_per_month"],
+    "billing.RefundRequest":          ["refund_requests_by_status"],
     "doctors_portal.ClinicalNote":    ["consultation_notes_per_day"],
     "doctors_portal.ClinicalNoteAddendum": ["consultation_notes_per_day"],
+    "doctors_portal.Referral":    ["referrals_per_day"],
 }
+
+
+# Audit action prefixes that count as configuration changes on the administration hub changelog.
+CHANGELOG_PREFIXES = ("billing.price", "surgery.procedure", "surgery.stock_item", "maternity.price",
+                      "maternity.labour_bed", "pharmacy.medicine", "pharmacy.catalogue", "ward.", "bed.",
+                      "lab.catalogue", "radiology.catalogue", "staff.", "clocking.location", "rules.", "core.setting")

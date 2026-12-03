@@ -13,7 +13,7 @@ from staff.decorators import capability_required
 from staff.permissions import has_capability
 
 from . import services as ph
-from .models import Medicine, Prescription, StockBatch
+from .models import Medicine, Prescription, StockAdjustment, StockBatch
 
 DISPENSE_CAPS = (Cap.PHARMACY_DISPENSE,)
 
@@ -32,8 +32,21 @@ def _show(request, exc):
 def worklist(request):
     rx = paginate(request, Prescription.objects.filter(status__in=Prescription.OPEN_STATES)
                   .select_related("encounter__patient", "medicine").order_by("prescribed_at"), "page")
-    rows = [{"rx": p, "name": _name(p.encounter.patient), "on_hand": ph.total_on_hand(p.medicine),
-             "remaining": p.quantity - sum(d.quantity for d in p.dispenses.all())} for p in rx]
+    from django.utils import timezone
+    from rules import queue_priorities
+    from triage.models import QueueEntry
+    now = timezone.now()
+    rows = []
+    for p in rx:
+        priority = QueueEntry.objects.filter(encounter=p.encounter).values_list("priority", flat=True).first() or 1
+        last = p.dispenses.last()
+        rows.append({"rx": p, "name": _name(p.encounter.patient), "on_hand": ph.total_on_hand(p.medicine),
+                     "remaining": p.quantity - sum(d.quantity for d in p.dispenses.all()),
+                     "priority": queue_priorities().get(priority, "Routine"), "priority_level": priority,
+                     "age_hours": int((now - p.prescribed_at).total_seconds() // 3600),
+                     "checks": p.check_count, "can_dispense": p.check_count >= 2 and p.checked_by_id == request.user.pk,
+                     "last_dispense": last})
+    rows.sort(key=lambda r: (-r["priority_level"], r["rx"].prescribed_at))
     return render(request, "pharmacy/worklist.html", {"page_obj": rx, "rows": rows})
 
 
@@ -54,8 +67,9 @@ def dispense(request, pk):
             batch = None
     try:
         ph.dispense(request.user, rx, quantity, batch=batch,
-                    patient_instructions=request.POST.get("patient_instructions", ""))
-        messages.success(request, "Dispensed and added to the bill as provisional.")
+                    patient_instructions=request.POST.get("patient_instructions", ""),
+                    emergency_reason=request.POST.get("emergency_reason", ""))
+        messages.success(request, "Dispensed. Billed as provisional, or recorded as an emergency with no payment.")
     except ValidationError as exc:
         _show(request, exc)
     return redirect("pharmacy:worklist")
@@ -74,6 +88,7 @@ def stock(request):
     can_catalogue = has_capability(request.user, Cap.PHARMACY_CATALOGUE)
     can_stock = has_capability(request.user, Cap.PHARMACY_STOCK)
     return render(request, "pharmacy/stock.html", {
+        "pending_adjustments": StockAdjustment.objects.filter(status="PENDING").select_related("batch__medicine", "requested_by")[:50],
         "page_obj": medicines, "medicines": medicines, "editing": editing, "batch_rows": batch_rows,
         "low": low, "prices": PriceItem.objects.filter(active=True).order_by("name"),
         "can_catalogue": can_catalogue, "can_stock": can_stock})
@@ -111,9 +126,76 @@ def change_stock(request, pk):
     batch = get_object_or_404(StockBatch, pk=pk)
     kind = request.POST.get("kind", "ADJUST")
     try:
-        ph.adjust_stock(request.user, batch, request.POST.get("quantity", ""), request.POST.get("reason", ""),
-                        kind=kind)
-        messages.success(request, "Stock changed and recorded.")
+        ph.request_adjustment(request.user, batch, request.POST.get("quantity", ""), request.POST.get("reason", ""),
+                              kind=kind)
+        messages.success(request, "Change requested. It applies when a different pharmacy manager approves it.")
     except ValidationError as exc:
         _show(request, exc)
     return redirect(reverse("pharmacy:stock"))
+
+
+@require_POST
+@capability_required(Cap.PHARMACY_DISPENSE)
+def check_dispense(request, pk):
+    rx = get_object_or_404(Prescription, pk=pk)
+    try:
+        ph.confirm_check(request.user, rx)
+        messages.success(request, "Check recorded.")
+    except ValidationError as exc:
+        _show(request, exc)
+    return redirect("pharmacy:worklist")
+
+
+@require_POST
+@capability_required(Cap.PHARMACY_APPROVE)
+def decide_adjustment(request, pk):
+    adj = get_object_or_404(StockAdjustment, pk=pk)
+    approve = request.POST.get("decision") == "approve"
+    try:
+        ph.decide_adjustment(request.user, adj, approve, request.POST.get("note", ""))
+        messages.success(request, "Adjustment approved and applied." if approve else "Adjustment rejected.")
+    except ValidationError as exc:
+        _show(request, exc)
+    return redirect(reverse("pharmacy:stock"))
+
+
+@capability_required(Cap.PHARMACY_DISPENSE)
+def dispense_label(request, pk):
+    """A printable label for one dispense: patient, medicine, dose, batch and expiry."""
+    import io
+    from django.http import HttpResponse
+    from reportlab.lib.pagesizes import A6
+    from reportlab.pdfgen import canvas
+    from core.audit import log_action
+    from xml.sax.saxutils import escape as _esc  # noqa: F401  (kept for parity with other PDFs)
+    from pharmacy.models import Dispense
+    record = get_object_or_404(Dispense.objects.select_related("prescription__medicine",
+                                                               "prescription__encounter__patient", "batch"), pk=pk)
+    rx = record.prescription
+    patient = rx.encounter.patient
+    buf = io.BytesIO()
+    pdf = canvas.Canvas(buf, pagesize=A6)
+    width, height = A6
+    y = height - 24
+    lines = [
+        (f"{_name(patient)}", "Helvetica-Bold", 11),
+        (f"Hospital number: {patient.hospital_number}", "Helvetica", 9),
+        (f"{rx.medicine}", "Helvetica-Bold", 10),
+        (f"Dose: {rx.dose} · {rx.frequency} · {rx.duration_days} day(s)", "Helvetica", 9),
+        (f"Quantity dispensed: {record.quantity}", "Helvetica", 9),
+        (f"Batch {record.batch.batch_number} · expires {record.batch.expiry_date:%d %b %Y}", "Helvetica", 9),
+    ]
+    if record.patient_instructions or rx.instructions:
+        lines.append((f"Instructions: {record.patient_instructions or rx.instructions}"[:140], "Helvetica", 9))
+    lines.append((f"Dispensed {record.dispensed_at:%d %b %Y %H:%M} by {record.dispensed_by.email}", "Helvetica", 7))
+    for text, font, size in lines:
+        pdf.setFont(font, size)
+        pdf.drawString(16, y, text[:90])
+        y -= size + 8
+    pdf.showPage()
+    pdf.save()
+    log_action(request.user, "pharmacy.label_printed", patient,
+               {"description": f"Dispense label printed for {patient.hospital_number}."})
+    response = HttpResponse(buf.getvalue(), content_type="application/pdf")
+    response["Content-Disposition"] = f'inline; filename="label-{patient.hospital_number}.pdf"'
+    return response

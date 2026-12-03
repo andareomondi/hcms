@@ -1,3 +1,4 @@
+from core.ip_crypto import encrypt_ip
 """Browser authorisation, browser key, OTP, backup codes, audit, alerts and emergency access."""
 import base64
 import secrets
@@ -49,7 +50,7 @@ def _authorise(client, user, *, trusted=True, last_ip="127.0.0.1"):
     token = secrets.token_urlsafe(32)
     browser = AuthorisedBrowser.objects.create(
         user=user, status=AuthorisedBrowser.ACTIVE, token_hash=services._hash(token),
-        public_key_jwk=jwk, expires_at=timezone.now() + timedelta(days=90), last_ip=last_ip,
+        public_key_jwk=jwk, expires_at=timezone.now() + timedelta(days=90), last_ip=encrypt_ip(last_ip),
         trusted_until=timezone.now() + timedelta(hours=12) if trusted else None)
     client.cookies[services.COOKIE_NAME] = token
     return browser, private
@@ -81,10 +82,11 @@ class BaseAccessTest(TestCase):
 
 
 class BrowserGateTests(BaseAccessTest):
-    def test_unknown_browser_gets_bare_403(self):
+    def test_unknown_browser_gets_403_page_and_is_logged(self):
         response = Client().get(NO_PROFILE_PAGE)
         self.assertEqual(response.status_code, 403)
-        self.assertEqual(response.content, b"")
+        self.assertContains(response, "Not permitted for your role", status_code=403)
+        self.assertTrue(AuditEvent.objects.filter(action="BROWSER_REFUSED").exists())
 
     def test_login_page_is_refused_for_unknown_browser(self):
         self.assertEqual(Client().get("/staff/login/").status_code, 403)
@@ -219,13 +221,15 @@ class LoginOtpTests(BaseAccessTest):
         self.assertEqual(len(shown.context["codes"]), services.BACKUP_CODE_COUNT)
         self.assertEqual(self.client.get("/access/backup-codes/show/").status_code, 302)  # shown once
 
-    def test_three_wrong_codes_lock_the_browser_and_alert_admins(self):
+    def test_five_wrong_codes_lock_the_browser_for_15_minutes_and_alert_admins(self):
         self._login()
         self._send_code()
-        for _ in range(3):
+        for _ in range(5):
             self.client.post("/access/otp/?next=/patients/", {"code": "000000", "next": NO_PROFILE_PAGE})
         self.browser.refresh_from_db()
-        self.assertEqual(self.browser.status, AuthorisedBrowser.LOCKED)
+        self.assertIsNotNone(self.browser.locked_until)
+        self.assertGreater(self.browser.locked_until, timezone.now() + timedelta(minutes=14))
+        self.assertLessEqual(self.browser.locked_until, timezone.now() + timedelta(minutes=15, seconds=5))
         self.assertTrue(AuditEvent.objects.filter(action="BROWSER_LOCKED").exists())
         self.assertTrue(Notification.objects.filter(recipient__in=_admin_profile_ids(),
                                                     kind="SECURITY_ALERT").exists())

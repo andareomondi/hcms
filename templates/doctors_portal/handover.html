@@ -1,0 +1,26 @@
+{% extends "base.html" %} {% block title %}Handover - HCMS{% endblock %} {% block content %}
+<div class="space-y-5">
+    <div>
+        <h1 class="text-xl font-bold text-slate-800">Handover</h1>
+        <p class="text-sm text-slate-600">Your notes from today, one line per visit, for the next doctor on shift. The newest note is shown; open a visit to read it in full.</p>
+    </div>
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-x-auto">
+        <table class="min-w-full text-sm">
+            <thead class="bg-slate-50 text-xs uppercase text-slate-600"><tr>
+                <th class="text-left p-3">Patient</th><th class="text-left p-3">Diagnosis</th><th class="text-left p-3">Plan</th><th class="text-left p-3">Still open</th><th class="p-3"></th>
+            </tr></thead>
+            <tbody class="divide-y divide-slate-100">
+            {% for row in rows %}
+                <tr class="hover:bg-slate-50">
+                    <td class="p-3 font-mono text-xs">{{ row.note.encounter.patient.hospital_number }}</td>
+                    <td class="p-3">{{ row.note.diagnosis|truncatechars:120 }}</td>
+                    <td class="p-3 text-slate-600">{{ row.note.plan|default:"-"|truncatechars:120 }}</td>
+                    <td class="p-3">{% if row.still_open %}<span class="rounded bg-amber-100 px-2 text-xs text-amber-800">Open</span>{% else %}<span class="text-xs text-slate-500">Closed</span>{% endif %}</td>
+                    <td class="p-3 text-right"><a class="text-teal-700 font-bold text-xs" href="{% url 'doctors_portal:consultation' row.note.encounter.pk %}">Open</a></td>
+                </tr>
+            {% empty %}<tr><td colspan="5" class="p-8 text-center text-slate-500 italic">No notes written today.</td></tr>{% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

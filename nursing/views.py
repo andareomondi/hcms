@@ -46,7 +46,9 @@ def patient(request, pk):
     obs = paginate(request, adm.observations.order_by("-recorded_at"), "obs_page")
     history = paginate(request, adm.administrations.select_related("prescription__medicine")
                        .order_by("-recorded_at"), "mar_page")
+    latest = adm.observations.order_by("-recorded_at").first()
     return render(request, "nursing/patient.html", {
+        "latest_news2": latest.news2 if latest else None,
         "adm": adm, "name": _name(adm.patient), "prescriptions": prescriptions,
         "obs": obs, "history": history, "overdue": n.overdue(adm),
         "interval": adm.bed.ward.observation_interval_hours, "outcomes": Administration.OUTCOME})

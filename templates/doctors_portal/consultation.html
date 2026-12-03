@@ -1,5 +1,11 @@
 {% extends "base.html" %} {% block title %}Consultation - {{ name }}{% endblock %} {% block content %}
 <div class="space-y-6" x-data="{ addendum: null }">
+    {% if allergies %}
+    <div class="rounded-2xl border-2 border-rose-300 bg-rose-50 px-5 py-3 text-sm">
+        <p class="font-bold text-rose-800 uppercase text-xs tracking-wider">Allergies</p>
+        <p class="text-rose-900">{% for a in allergies %}{{ a.substance }} ({{ a.get_severity_display|default:a.severity }}){% if not forloop.last %}, {% endif %}{% endfor %}</p>
+    </div>
+    {% endif %}
     <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
             <a href="{% url 'doctors_portal:dashboard' %}" class="text-xs text-slate-500 hover:underline">← My patients</a>
@@ -38,6 +44,15 @@
 
         <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 md:col-span-2 space-y-4">
             <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">New clinical note</h2>
+            {% if note_templates and in_progress %}
+            <label class="block text-xs font-semibold uppercase text-slate-600">Start from a template (fills empty fields)
+                <select id="note-template" class="mt-1 w-full border rounded-xl px-3 py-2 text-sm font-normal normal-case">
+                    <option value="">No template</option>
+                    {% for t in note_templates %}<option value="{{ t.name }}">{{ t.name }}</option>{% endfor %}
+                </select>
+            </label>
+            {{ note_templates|json_script:"note-templates" }}
+            {% endif %}
             <form method="post" action="{% url 'doctors_portal:add_note' encounter.pk %}" class="space-y-3" novalidate data-validate>
                 {% csrf_token %}
                 <div data-field="presenting_complaint">
@@ -68,6 +83,7 @@
         <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">Laboratory</h2>
         {% if in_progress %}
         <form method="post" action="{% url 'doctors_portal:order_lab' encounter.pk %}" class="flex flex-wrap gap-2 items-end">{% csrf_token %}
+            <select name="panel" class="border rounded-xl px-3 py-2 text-sm" {% if not panels %}disabled{% endif %}><option value="">Or choose a panel (one bill)</option>{% for p in panels %}<option value="{{ p.pk }}">{{ p.name }}</option>{% endfor %}</select>
             <label class="flex-1 min-w-[16rem] space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Order a test</span>
                 <select name="test" class="w-full border rounded-xl px-3 py-2 text-sm" {% if not tests %}disabled{% endif %}>
                     {% for t in tests %}<option value="{{ t.pk }}">{{ t.name }} ({{ t.code }}) · KES {{ t.price_item.amount }}</option>{% endfor %}
@@ -101,6 +117,7 @@
             <input name="duration_days" required inputmode="numeric" data-required data-label="Duration (days)" placeholder="Days" class="border rounded-xl px-2 py-2">
             <input name="quantity" required inputmode="numeric" data-required data-label="Quantity" placeholder="Quantity" class="border rounded-xl px-2 py-2">
             <input name="instructions" placeholder="Instructions" class="border rounded-xl px-2 py-2 md:col-span-4">
+            <input name="allergy_override_reason" placeholder="Allergy override reason (only if warned)" class="border rounded-xl px-2 py-2 md:col-span-6">
             <button class="bg-teal-600 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-teal-700 md:col-span-2" {% if not medicines %}disabled{% endif %}>Prescribe</button>
             {% if not medicines %}<p class="text-xs text-slate-500 md:col-span-6">No priced medicines are in the pharmacy catalogue yet.</p>{% endif %}
         </form>
@@ -146,7 +163,8 @@
 <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
         <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">Imaging</h2>
         {% if in_progress %}
-        <form method="post" action="{% url 'doctors_portal:order_imaging' encounter.pk %}" class="grid md:grid-cols-5 gap-2 items-end text-sm" novalidate data-validate>{% csrf_token %}
+        {% if contrast_allergies %}<p class="text-xs font-bold text-rose-700 mb-2">Contrast allergy recorded ({% for a in contrast_allergies %}{{ a.substance }}{% if not forloop.last %}, {% endif %}{% endfor %}). Check before ordering a contrast scan.</p>{% endif %}
+            <form method="post" action="{% url 'doctors_portal:order_imaging' encounter.pk %}" class="grid md:grid-cols-5 gap-2 items-end text-sm" novalidate data-validate>{% csrf_token %}
             <label class="md:col-span-2 space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Study</span>
                 <select name="procedure" required data-required data-label="Study" class="w-full border rounded-xl px-2 py-2"><option value="">Choose</option>
                     {% for p in procedures %}<option value="{{ p.pk }}">{{ p.name }} ({{ p.get_modality_display }}) · KES {{ p.price_item.amount }}</option>{% endfor %}</select></label>
@@ -195,13 +213,20 @@
     </section>
 
     <section class="space-y-4">
-        <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">Clinical notes</h2>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">Clinical notes</h2>
+            <form method="get" class="flex gap-2">
+                <input name="q" value="{{ search_q }}" placeholder="Search notes" class="border rounded-lg px-3 py-1.5 text-xs">
+                <button class="text-teal-700 text-xs font-bold">Search</button>
+            </form>
+        </div>
         {% for note in notes %}
         <article class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-2">
             <p class="text-xs text-slate-500">{{ note.created_at|date:"d M Y H:i" }} · Dr. {{ note.author.get_full_name|default:note.author.email }}</p>
             <p class="text-sm"><span class="font-bold">Complaint:</span> {{ note.presenting_complaint }}</p>
             {% if note.examination %}<p class="text-sm"><span class="font-bold">Examination:</span> {{ note.examination }}</p>{% endif %}
             <p class="text-sm"><span class="font-bold">Diagnosis:</span> {{ note.diagnosis }}</p>
+            <a href="{% url 'doctors_portal:note_pdf' note.pk %}" class="text-xs font-bold text-teal-700 hover:underline">Download PDF</a>
             {% if note.plan %}<p class="text-sm"><span class="font-bold">Plan:</span> {{ note.plan }}</p>{% endif %}
             {% for add in note.addenda.all %}
             <div class="mt-2 border-l-4 border-slate-200 pl-3 text-xs text-slate-600">Addendum {{ add.created_at|date:"d M H:i" }} · {{ add.author.email }}: {{ add.text }}</div>
@@ -217,4 +242,43 @@
         {% include "includes/_pagination.html" with page_obj=notes param="notes_page" keep=keep %}
     </section>
 </div>
+
+    {% if previous_encounters %}
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-2">
+        <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">Previous visits</h2>
+        <ul class="text-sm space-y-1">{% for e in previous_encounters %}<li>{{ e.opened_at|date:"d M Y" }} · {{ e.get_encounter_type_display|default:e.encounter_type }} · {{ e.get_status_display|default:e.status }}</li>{% endfor %}</ul>
+    </section>
+    {% endif %}
+    {% if in_progress and referral_doctors %}
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-3">
+        <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">Refer to another doctor on duty</h2>
+        <form method="post" action="{% url 'doctors_portal:refer' encounter.pk %}" class="grid gap-2 sm:grid-cols-3">{% csrf_token %}
+            <select name="to_doctor" required class="border rounded-xl px-3 py-2 text-sm">
+                {% for u in referral_doctors %}<option value="{{ u.pk }}">{{ u.get_full_name|default:u.email }}</option>{% endfor %}
+            </select>
+            <input name="reason" required placeholder="Why (required)" class="border rounded-xl px-3 py-2 text-sm">
+            <button class="bg-slate-800 text-white rounded-xl px-4 py-2 text-sm font-bold">Refer</button>
+        </form>
+    </section>
+    {% endif %}
+    {% if referrals %}
+    <p class="text-xs text-slate-600">Referrals: {% for r in referrals %}{{ r.created_at|date:"d M H:i" }} {{ r.from_doctor.email }} → {{ r.to_doctor.email }} ({{ r.reason }}){% if not forloop.last %}; {% endif %}{% endfor %}</p>
+    {% endif %}
+<script>
+(function () {
+    var sel = document.getElementById('note-template');
+    var data = document.getElementById('note-templates');
+    if (!sel || !data) return;
+    var templates = JSON.parse(data.textContent);
+    sel.addEventListener('change', function () {
+        var t = templates.find(function (x) { return x.name === sel.value; });
+        if (!t) return;
+        var form = sel.closest('section').querySelector('form');
+        ['presenting_complaint', 'examination', 'diagnosis', 'plan'].forEach(function (n) {
+            var el = form.querySelector('[name="' + n + '"]');
+            if (el && !el.value) el.value = t[n];
+        });
+    });
+})();
+</script>
 {% endblock %}

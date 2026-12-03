@@ -86,6 +86,7 @@ class StaffMember(models.Model):
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="staff_profile")
     employee_id = models.CharField(max_length=30, unique=True, editable=False)
     primary_department = models.ForeignKey(Department, on_delete=models.PROTECT, related_name="primary_staff")
+    national_id_enc = models.TextField(blank=True, default="")  # encrypted; required at registration
     departments = models.ManyToManyField(Department, related_name="staff", blank=True)
     approved_at = models.DateTimeField(default=timezone.now)
     approved_by_name = models.CharField(max_length=200, blank=True)
@@ -144,6 +145,7 @@ class RegistrationRequest(models.Model):
     first_name = models.CharField(max_length=150)
     last_name = models.CharField(max_length=150)
     password_hash = models.CharField(max_length=255, blank=True)
+    national_id_enc = models.TextField(blank=True, default="")  # encrypted (HCMS_FIELD_KEY); cleared on review
     status = models.CharField(max_length=10, choices=STATUS, default="PENDING", db_index=True)
     submitted_at = models.DateTimeField(default=timezone.now, db_index=True)
     submitted_ip = models.GenericIPAddressField(null=True, blank=True)
@@ -163,3 +165,22 @@ class RegistrationRequest(models.Model):
 
     def __str__(self):
         return f"{self.email} ({self.status})"
+
+
+class StaffDocument(models.Model):
+    """A licence, certificate or other file held for a staff member. Files are served only through the app."""
+    KIND = [("LICENCE", "Professional licence"), ("CERTIFICATE", "Certificate"), ("OTHER", "Other")]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    staff = models.ForeignKey(StaffMember, on_delete=models.PROTECT, related_name="documents")
+    kind = models.CharField(max_length=20, choices=KIND, default="OTHER")
+    title = models.CharField(max_length=150)
+    file = models.FileField(upload_to="staff_docs/%Y/%m/")
+    expires_on = models.DateField(null=True, blank=True, db_index=True)
+    uploaded_at = models.DateTimeField(default=timezone.now)
+    uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                    related_name="+")
+
+    class Meta:
+        ordering = ["expires_on", "-uploaded_at"]
+

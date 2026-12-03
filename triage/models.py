@@ -61,6 +61,7 @@ class QueueEntry(models.Model):
     doctor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
                                related_name="+")
     joined_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    wait_alerted_at = models.DateTimeField(null=True, blank=True)  # set once the long-wait alert is sent
     called_at = models.DateTimeField(null=True, blank=True)
     completed_at = models.DateTimeField(null=True, blank=True)
 

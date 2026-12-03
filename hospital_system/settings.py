@@ -150,7 +150,8 @@ SECURE_SSL_REDIRECT = env_bool("DJANGO_SECURE_SSL_REDIRECT", default=False)
 SECURE_HSTS_SECONDS = env_int("DJANGO_SECURE_HSTS_SECONDS", default=0)
 SECURE_HSTS_INCLUDE_SUBDOMAINS = env_bool("DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS", default=False)
 SECURE_HSTS_PRELOAD = env_bool("DJANGO_SECURE_HSTS_PRELOAD", default=False)
-SESSION_COOKIE_AGE = 60 * 60 * 8
+SESSION_COOKIE_AGE = 60 * 60  # 1 hour idle limit; the warning appears 5 minutes before
+SESSION_SAVE_EVERY_REQUEST = True  # any request (including the ping) extends the idle window
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True
 
 from rules import email_settings  # noqa: E402
@@ -179,3 +180,7 @@ SCHEDULER_ENABLED = env_bool("SCHEDULER_ENABLED", default=True)
 BROWSER_AUTHORISATION_ENFORCED = not (len(sys.argv) > 1 and sys.argv[1] == "test")
 # Trust X-Forwarded-For only behind a proxy the operator declares with HCMS_TRUST_PROXY=1.
 TRUST_X_FORWARDED_FOR = env_bool("HCMS_TRUST_PROXY", default=False)
+
+# Uploaded staff documents. They are never served directly: see staff.views.document_download.
+MEDIA_ROOT = BASE_DIR / "private_media"
+MEDIA_URL = None

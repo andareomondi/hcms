@@ -10,6 +10,17 @@
         <a href="?status={{ code }}" class="px-3 py-1.5 rounded-full border {% if status == code %}bg-teal-600 text-white border-teal-600{% else %}bg-white text-slate-700 border-slate-300{% endif %}">{{ label }}</a>
         {% endfor %}
     </div>
+    <div class="flex flex-wrap items-center gap-2 text-xs">
+        <a href="?status={{ status }}&modality=" class="px-3 py-1.5 rounded-full border border-slate-300 bg-white font-bold">All</a>
+        <a href="?status={{ status }}&modality=ULTRASOUND" class="px-3 py-1.5 rounded-full border border-slate-300 bg-white font-bold">Ultrasound</a>
+        <a href="?status={{ status }}&modality=XRAY" class="px-3 py-1.5 rounded-full border border-slate-300 bg-white font-bold">X-ray</a>
+        <form method="get" class="flex gap-1 ml-auto">
+            <input type="hidden" name="status" value="{{ status }}"><input type="hidden" name="modality" value="{{ modality }}">
+            <input name="q" value="{{ query }}" placeholder="Patient number" class="border rounded-lg px-2 py-1">
+            <button class="font-bold text-teal-700">Search</button>
+        </form>
+        <span class="w-full text-slate-600">On duty: {% for u in on_duty %}{{ u.get_full_name|default:u.email }}{% if not forloop.last %}, {% endif %}{% empty %}nobody clocked in{% endfor %}</span>
+    </div>
     <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-x-auto">
         <table class="min-w-full text-sm">
             <thead class="bg-slate-50 text-xs uppercase text-slate-600">
@@ -20,8 +31,27 @@
                 {% with o=row.order r=row.report %}
                 <tr>
                     <td class="px-4 py-2"><div class="font-semibold">{{ row.name }}</div><div class="text-xs text-slate-500">{{ o.encounter.patient.hospital_number }} · {{ o.get_priority_display }}</div></td>
-                    <td class="px-4 py-2">{{ o.procedure.name }} <span class="text-xs text-slate-500">{{ o.procedure.get_modality_display }}{% if o.body_side %} · {{ o.body_side }}{% endif %}</span><div class="text-xs text-slate-600">{{ o.indication }}</div></td>
-                    <td class="px-4 py-2">{{ o.get_status_display }}</td>
+                    <td class="px-4 py-2">{{ o.procedure.name }}{% if row.contrast %} <span class="rounded bg-amber-100 px-1 text-xs text-amber-800">contrast</span>{% endif %} <span class="text-xs text-slate-500">{{ o.procedure.get_modality_display }}{% if o.body_side %} · {{ o.body_side }}{% endif %}</span><div class="text-xs text-slate-600">{{ o.indication }}</div></td>
+                    <td class="px-4 py-2">{{ o.get_status_display }}
+                        {% if row.needs_credit %}<div class="text-xs text-rose-700 font-bold">Unpaid: scan blocked</div>{% endif %}
+                        {% if row.needs_credit and row.can_credit %}
+                        <form method="post" action="{% url 'radiology:approve_credit' o.pk %}" class="flex gap-1 mt-1">{% csrf_token %}
+                            <input name="reason" required placeholder="Credit reason" class="border rounded-lg px-2 py-1 text-xs w-32">
+                            <button class="text-xs font-bold text-teal-700">Approve credit</button>
+                        </form>{% endif %}
+                        {% if o.status == "ORDERED" or o.status == "ARRIVED" %}
+                            {% if can_cancel %}
+                            <form method="post" action="{% url 'radiology:cancel' o.pk %}" class="flex gap-1 mt-1">{% csrf_token %}
+                                <input name="reason" required placeholder="Cancel reason" class="border rounded-lg px-2 py-1 text-xs w-32">
+                                <button class="text-xs font-bold text-rose-700">Cancel scan</button>
+                            </form>{% endif %}
+                        {% endif %}
+                        {% if caps.RADIOLOGY_PERFORM and o.status != "ORDERED" and o.status != "CANCELLED" %}
+                        <form method="post" action="{% url 'radiology:add_study' o.pk %}" class="flex gap-1 mt-1">{% csrf_token %}
+                            <input name="dicom_reference" placeholder="DICOM link or UID" class="border rounded-lg px-2 py-1 text-xs w-32">
+                            <button class="text-xs font-bold text-teal-700">Record study</button>
+                        </form>{% endif %}
+                    </td>
                     <td class="px-4 py-2 text-xs">{% if r %}<div><span class="font-bold">Impression:</span> {{ r.impression }}</div>{% if r.critical %}<div class="text-rose-600 font-bold">Critical finding</div>{% endif %}{% if r.verified_by %}<div class="text-emerald-700">Verified</div>{% else %}<div class="text-slate-500">Not yet verified</div>{% endif %}{% else %}—{% endif %}</td>
                     <td class="px-4 py-2">
                         {% if o.status == "ORDERED" and caps.RADIOLOGY_PERFORM %}

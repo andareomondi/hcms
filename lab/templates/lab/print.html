@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lab results - {{ patient.hospital_number }}</title>
+<style>
+  body { font-family: Arial, Helvetica, sans-serif; color: #0f172a; margin: 24px; font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+  th, td { border-bottom: 1px solid #cbd5e1; padding: 6px 4px; text-align: left; }
+  th { font-size: 11px; text-transform: uppercase; color: #475569; }
+  .flag { font-weight: bold; }
+  .abnormal { color: #b91c1c; }
+  .note { color: #475569; font-size: 11px; margin-top: 16px; }
+  @media print { .no-print { display: none; } body { margin: 10mm; } }
+</style>
+</head>
+<body>
+<div class="no-print" style="margin-bottom:12px"><button onclick="window.print()">Print</button></div>
+<h1 style="font-size:18px;margin:0">Laboratory results</h1>
+<p style="margin:4px 0">Patient {{ patient.hospital_number }} · visit opened {{ encounter.opened_at|date:"d M Y H:i" }}</p>
+{% if rows %}
+<table>
+  <thead><tr><th>Test</th><th>Result</th><th>Unit</th><th>Reference</th><th>Flag</th><th>Released</th></tr></thead>
+  <tbody>
+  {% for row in rows %}
+    {% with r=row.result o=row.order %}
+    <tr>
+      <td>{{ o.test.name }}</td>
+      <td>{% if r %}{{ r.value_text }}{% else %}-{% endif %}</td>
+      <td>{{ o.test.unit|default:"-" }}</td>
+      <td>{% if o.test.ref_low is not None or o.test.ref_high is not None %}{{ o.test.ref_low|default:"" }} – {{ o.test.ref_high|default:"" }}{% else %}see report{% endif %}</td>
+      <td class="flag {% if r and r.flag != 'NORMAL' and r.flag != 'NONE' %}abnormal{% endif %}">{% if r %}{{ r.get_flag_display|default:r.flag }}{% endif %}</td>
+      <td>{{ o.released_at|date:"d M Y H:i" }}</td>
+    </tr>
+    {% endwith %}
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No released results for this visit yet.</p>
+{% endif %}
+<p class="note">Printed copy only. Results are shared with the patient on paper, not sent electronically. Reference ranges shown are the test defaults; the flag uses the sex and age range that applies to this patient.</p>
+</body>
+</html>

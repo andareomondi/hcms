@@ -295,6 +295,41 @@
                 </div>
             </div>
         {% endif %}
-    </body>
+        {% if request.user.is_authenticated %}
+    <div id="idle-warning" class="hidden fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl p-6 max-w-sm w-full space-y-3 text-center shadow-xl">
+            <h2 class="text-lg font-bold text-slate-900">Still there?</h2>
+            <p class="text-sm text-slate-600">You have been idle for a while. You will be signed out in
+                <span id="idle-secs" class="font-bold">300</span> seconds.</p>
+            <button id="idle-stay" type="button"
+                    class="bg-slate-900 text-white px-4 py-2 rounded-xl text-sm font-bold">Stay signed in</button>
+        </div>
+    </div>
+    <script>
+    (function () {
+        var IDLE_LIMIT = 60 * 60 * 1000;   // matches SESSION_COOKIE_AGE
+        var WARN_AT = 55 * 60 * 1000;      // warning starts 5 minutes before the limit
+        var last = Date.now();
+        var box = document.getElementById('idle-warning');
+        var secs = document.getElementById('idle-secs');
+        function active() { last = Date.now(); box.classList.add('hidden'); }
+        ['mousemove', 'keydown', 'click', 'scroll', 'touchstart'].forEach(function (e) {
+            document.addEventListener(e, function () { if (box.classList.contains('hidden')) last = Date.now(); }, {passive: true});
+        });
+        document.getElementById('idle-stay').addEventListener('click', function () {
+            fetch('{% url "access:ping" %}', {credentials: 'same-origin'}).then(active).catch(active);
+        });
+        setInterval(function () {
+            var idle = Date.now() - last;
+            if (idle >= IDLE_LIMIT) { window.location.href = '{% url "staff:login" %}'; return; }
+            if (idle >= WARN_AT) {
+                box.classList.remove('hidden');
+                secs.textContent = Math.max(0, Math.ceil((IDLE_LIMIT - idle) / 1000));
+            }
+        }, 1000);
+    })();
+    </script>
+    {% endif %}
+</body>
     <script src="{% static 'js/alpine.min.js' %}"></script>
 </html>

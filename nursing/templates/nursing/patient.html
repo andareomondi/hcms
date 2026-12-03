@@ -1,4 +1,10 @@
 {% extends "base.html" %} {% block title %}Nursing - {{ name }}{% endblock %} {% block content %}
+{% if latest_news2 %}
+<p class="mb-3 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm">
+    <strong>NEWS2:</strong> {{ latest_news2.score }} ({{ latest_news2.band }} risk)
+    {% if not latest_news2.complete %}<span class="text-amber-700">· incomplete, a vital is missing</span>{% endif %}
+</p>
+{% endif %}
 <div class="space-y-6">
     <div>
         <a href="{% url 'nursing:census' %}" class="text-xs text-slate-500 hover:underline">← Admitted patients</a>
