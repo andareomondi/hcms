@@ -16,7 +16,7 @@ from rules import Cap, Role
 
 PROJECT = Path(__file__).resolve().parent.parent
 SKIP_DIRS = {"rules", "migrations", "tests", "venv", ".venv", "staticfiles", "static", "__pycache__"}
-FEATURE_APPS = ["staff", "clocking", "core", "triage", "billing", "doctors_portal"]
+FEATURE_APPS = ["staff", "clocking", "core", "triage", "billing", "doctors_portal", "lab", "pharmacy", "radiology", "wards", "maternity", "nursing", "surgery", "claims"]
 
 
 def _literal_pattern():

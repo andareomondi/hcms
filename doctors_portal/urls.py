@@ -9,6 +9,9 @@ urlpatterns = [
     path("call-next/", views.call_next, name="call_next"),
     path("consultation/<uuid:pk>/", views.consultation, name="consultation"),
     path("consultation/<uuid:pk>/note/", views.add_note, name="add_note"),
+    path("consultation/<uuid:pk>/lab/", views.order_lab, name="order_lab"),
+    path("consultation/<uuid:pk>/prescribe/", views.prescribe, name="prescribe"),
+    path("consultation/<uuid:pk>/imaging/", views.order_imaging, name="order_imaging"),
     path("consultation/<uuid:pk>/complete/", views.complete, name="complete"),
     path("note/<uuid:pk>/addendum/", views.add_addendum, name="add_addendum"),
 ]

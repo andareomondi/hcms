@@ -1,0 +1,18 @@
+{% extends "base.html" %} {% block title %}Theatre{% endblock %} {% block content %}
+<div class="space-y-6">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900">Theatre list</h1>
+        <p class="text-sm text-slate-500">A case starts only when the pre-operative checklist is complete. Completing a case requires the theatre record.</p>
+    </div>
+    <div class="flex flex-wrap gap-2 text-xs font-bold">
+        <a href="?status=open" class="px-3 py-1.5 rounded-full border {% if status == 'open' %}bg-teal-600 text-white border-teal-600{% else %}bg-white text-slate-700 border-slate-300{% endif %}">Open</a>
+        {% for code, label in statuses %}<a href="?status={{ code }}" class="px-3 py-1.5 rounded-full border {% if status == code %}bg-teal-600 text-white border-teal-600{% else %}bg-white text-slate-700 border-slate-300{% endif %}">{{ label }}</a>{% endfor %}
+    </div>
+    {% for row in rows %}
+    {% include "surgery/_case_card.html" %}
+    {% empty %}
+    <p class="text-sm text-slate-500 italic">No cases here.</p>
+    {% endfor %}
+    {% include "includes/_pagination.html" with page_obj=page_obj param="page" %}
+</div>
+{% endblock %}

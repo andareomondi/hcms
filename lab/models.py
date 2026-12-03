@@ -1,0 +1,83 @@
+"""
+Laboratory: the test catalogue, orders placed during a consultation, and versioned results.
+
+Reference and critical limits are configured per test by the catalogue holders. Nothing is invented here:
+a test with no limits set is never flagged. A result is never edited; an amendment adds a new version.
+"""
+import uuid
+
+from django.conf import settings
+from django.db import models
+
+from billing.models import Charge, PriceItem
+from triage.models import Encounter
+
+
+class TestCatalogue(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    code = models.CharField(max_length=20, unique=True)
+    name = models.CharField(max_length=120)
+    specimen = models.CharField(max_length=60, blank=True)
+    unit = models.CharField(max_length=20, blank=True)
+    ref_low = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
+    ref_high = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
+    critical_low = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
+    critical_high = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
+    price_item = models.ForeignKey(PriceItem, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    active = models.BooleanField(default=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return f"{self.code} {self.name}"
+
+
+class LabOrder(models.Model):
+    STATUS = [("ORDERED", "Ordered"), ("COLLECTED", "Collected"), ("RECEIVED", "Received"),
+              ("RESULTED", "Result entered"), ("VERIFIED", "Verified"), ("RELEASED", "Released"),
+              ("CANCELLED", "Cancelled")]
+    OPEN_STATES = ["ORDERED", "COLLECTED", "RECEIVED", "RESULTED", "VERIFIED"]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    encounter = models.ForeignKey(Encounter, on_delete=models.PROTECT, related_name="lab_orders")
+    test = models.ForeignKey(TestCatalogue, on_delete=models.PROTECT, related_name="orders")
+    charge = models.ForeignKey(Charge, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    status = models.CharField(max_length=15, choices=STATUS, default="ORDERED", db_index=True)
+    ordered_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    ordered_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    collected_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+                                     related_name="+")
+    collected_at = models.DateTimeField(null=True, blank=True)
+    received_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+                                    related_name="+")
+    received_at = models.DateTimeField(null=True, blank=True)
+    released_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+                                    related_name="+")
+    released_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["ordered_at"]
+
+
+class LabResult(models.Model):
+    FLAG = [("NONE", "No flag"), ("NORMAL", "Normal"), ("LOW", "Low"), ("HIGH", "High"),
+            ("CRITICAL_LOW", "Critical low"), ("CRITICAL_HIGH", "Critical high")]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    order = models.ForeignKey(LabOrder, on_delete=models.PROTECT, related_name="results")
+    version = models.PositiveSmallIntegerField(default=1)
+    value_text = models.CharField(max_length=255)
+    value_number = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
+    flag = models.CharField(max_length=15, choices=FLAG, default="NONE")
+    amend_reason = models.TextField(blank=True)
+    entered_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    entered_at = models.DateTimeField(auto_now_add=True)
+    verified_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+                                    related_name="+")
+    verified_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["version"]
+        constraints = [models.UniqueConstraint(fields=["order", "version"], name="lab_result_version_unique")]

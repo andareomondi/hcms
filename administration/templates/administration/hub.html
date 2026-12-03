@@ -1,0 +1,26 @@
+{% extends "base.html" %} {% block title %}Administration - HCMS{% endblock %} {% block content %}
+<div class="space-y-6">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900">Administration</h1>
+        <p class="text-sm text-slate-500">Configure prices, wards, catalogues, staff and system settings in one place. Each section appears only if your role allows it.</p>
+    </div>
+    <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {% for card in cards %}
+        <a href="{{ card.url }}" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 hover:border-teal-400 block">
+            <div class="flex justify-between items-start gap-2">
+                <h2 class="font-bold text-slate-900">{{ card.title }}</h2>
+                {% if card.count is not None %}<span class="text-xs font-bold text-teal-800 bg-teal-50 rounded-full px-2 py-0.5">{{ card.count }} {{ card.count_label }}</span>{% endif %}
+            </div>
+            <p class="text-xs text-slate-500 mt-2">{{ card.help }}</p>
+        </a>
+        {% endfor %}
+    </div>
+    {% if is_superuser %}
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 text-sm">
+        <h2 class="font-bold text-slate-900">Data manager</h2>
+        <p class="text-xs text-slate-500 mt-1">Full model access for superusers, for records the screens above do not cover.</p>
+        <a href="/admin/" class="text-teal-700 font-bold text-xs">Open the data manager</a>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

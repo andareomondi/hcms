@@ -278,3 +278,44 @@ def print_file(request, pk):
         "allergies": patient.allergies.order_by("recorded_at"), "visits": visits, "finance": finance,
         "printed_by": request.user.get_full_name() or request.user.email, "printed_at": timezone.now(),
     })
+
+
+@capability_required(Cap.PATIENT_VIEW)
+def patient_file(request, pk):
+    """
+    The patient file, laid out as the legacy record: header, allergy banner, account summary, then one section per
+    visit (triage and vitals, consultation notes, laboratory, imaging, prescriptions, admission, theatre, charges).
+    Everything is read from the database. Nothing is summarised or invented.
+    """
+    from billing import services as billing
+    from lab.models import LabOrder
+    from pharmacy.models import Prescription
+    from radiology.models import ImagingOrder
+    from surgery.models import SurgicalCase
+    from triage.models import Encounter
+    from wards.models import Admission
+
+    patient = get_object_or_404(Patient, pk=pk)
+    status = s.current_status(patient)
+    if status == "VOIDED" and not s.can_see_voided(request.user):
+        raise Http404
+    visits = []
+    for enc in Encounter.objects.filter(patient=patient).order_by("-opened_at"):
+        visits.append({
+            "encounter": enc,
+            "vitals": enc.vitals.order_by("-recorded_at").first(),
+            "notes": enc.clinical_notes.select_related("author").order_by("-created_at"),
+            "labs": LabOrder.objects.filter(encounter=enc).select_related("test").order_by("-ordered_at"),
+            "imaging": ImagingOrder.objects.filter(encounter=enc).select_related("procedure").order_by("-ordered_at"),
+            "prescriptions": Prescription.objects.filter(encounter=enc).select_related("medicine").order_by("-prescribed_at"),
+            "admissions": Admission.objects.filter(encounter=enc).select_related("bed__ward").order_by("-admitted_at"),
+            "cases": SurgicalCase.objects.filter(encounter=enc).select_related("procedure", "theatre").order_by("-booked_at"),
+            "billed": billing.billed(enc), "paid": billing.paid(enc), "balance": billing.balance(enc),
+        })
+    allergies = [a for a in patient.allergies.order_by("-recorded_at") if s.allergy_status(a) == "ACTIVE"]
+    total_owed = sum((v["balance"] for v in visits if v["balance"] > 0), start=0)
+    return render(request, "patients/file.html", {
+        "patient": patient, "status": status, "profile": s.current_profile(patient),
+        "contacts": s.current_contacts(patient), "allergies": allergies, "visits": visits,
+        "total_owed": total_owed,
+    })

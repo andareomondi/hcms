@@ -1,0 +1,97 @@
+{% extends "base.html" %} {% block title %}Patient file - HCMS{% endblock %} {% block content %}
+<div class="space-y-5 text-sm">
+    <div class="flex flex-wrap justify-between gap-2 print:hidden">
+        <a href="{% url 'patients:detail' patient.pk %}" class="text-xs text-slate-500 hover:underline">← Patient details</a>
+        <button onclick="window.print()" class="bg-slate-800 text-white rounded-lg px-3 py-1 text-xs font-bold">Print file</button>
+    </div>
+
+    <header class="bg-white rounded-2xl border border-slate-200 p-5">
+        <p class="text-xs uppercase tracking-wider text-slate-500">Patient file</p>
+        <h1 class="text-2xl font-bold text-slate-900">{{ profile.last_name }}, {{ profile.first_name }}</h1>
+        <p class="text-slate-600">Hospital number {{ patient.hospital_number }} · {{ profile.get_sex_display|default:profile.sex }} · born {{ profile.date_of_birth|date:"d M Y" }}</p>
+        <p class="text-slate-600">
+            {% for c in contacts %}{{ c.phone }}{% if not forloop.last %} · {% endif %}{% empty %}No phone on record{% endfor %}
+        </p>
+        <p class="text-xs text-slate-500 mt-1">Status: {{ status|capfirst }}</p>
+    </header>
+
+    <section class="bg-rose-50 border border-rose-200 rounded-2xl p-4">
+        <h2 class="font-bold text-xs uppercase tracking-wider text-rose-800">Allergies</h2>
+        {% if allergies %}
+        <ul class="mt-2 space-y-1">
+            {% for a in allergies %}<li class="font-semibold text-rose-900">{{ a.substance }} <span class="font-normal text-rose-800">· {{ a.reaction|default:"reaction not recorded" }} · severity {{ a.severity|lower }}</span></li>{% endfor %}
+        </ul>
+        {% else %}
+        <p class="mt-2 text-rose-900">No active allergies recorded.</p>
+        {% endif %}
+    </section>
+
+    <section class="bg-white rounded-2xl border border-slate-200 p-4">
+        <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">Account summary (all visits)</h2>
+        <p class="mt-2">Outstanding across visits: <span class="font-bold {% if total_owed > 0 %}text-rose-700{% else %}text-emerald-700{% endif %}">KES {{ total_owed|floatformat:2 }}</span></p>
+    </section>
+
+    {% for v in visits %}
+    {% with enc=v.encounter %}
+    <article class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+        <header class="flex flex-wrap justify-between gap-2 border-b pb-2">
+            <h2 class="font-bold text-slate-900">Visit {{ enc.opened_at|date:"d M Y H:i" }} · {{ enc.encounter_type|capfirst }}</h2>
+            <span class="text-xs font-bold {% if enc.status == 'OPEN' %}text-teal-700{% else %}text-slate-500{% endif %}">{{ enc.get_status_display }}</span>
+        </header>
+        <p class="text-slate-700"><span class="font-semibold">Chief complaint:</span> {{ enc.chief_complaint|default:"not recorded" }}</p>
+
+        <section>
+            <h3 class="font-bold text-xs uppercase tracking-wider text-teal-900 mb-1">Triage and vitals</h3>
+            {% if v.vitals %}
+            <p>Recorded {{ v.vitals.recorded_at|date:"d M H:i" }}: temperature {{ v.vitals.temperature_c|default:"-" }} °C, pulse {{ v.vitals.pulse_bpm|default:"-" }}, BP {{ v.vitals.systolic_mmhg|default:"-" }}/{{ v.vitals.diastolic_mmhg|default:"-" }}, respiratory rate {{ v.vitals.respiratory_rate|default:"-" }}, weight {{ v.vitals.weight_kg|default:"-" }} kg.</p>
+            {% else %}<p class="text-slate-500 italic">No vitals recorded.</p>{% endif %}
+        </section>
+
+        <section>
+            <h3 class="font-bold text-xs uppercase tracking-wider text-blue-900 mb-1">Consultation notes</h3>
+            {% for n in v.notes %}
+            <div class="border-l-4 border-blue-300 pl-3 mb-2">
+                <p class="text-xs text-slate-500">{{ n.created_at|date:"d M Y H:i" }} · {{ n.author.get_full_name|default:n.author.email }}</p>
+                <p><span class="font-semibold">Presenting complaint:</span> {{ n.presenting_complaint }}</p>
+                <p><span class="font-semibold">Examination:</span> {{ n.examination }}</p>
+                <p><span class="font-semibold">Diagnosis:</span> {{ n.diagnosis }}</p>
+                <p><span class="font-semibold">Plan:</span> {{ n.plan }}</p>
+            </div>
+            {% empty %}<p class="text-slate-500 italic">No consultation notes.</p>{% endfor %}
+        </section>
+
+        <section>
+            <h3 class="font-bold text-xs uppercase tracking-wider text-cyan-900 mb-1">Laboratory</h3>
+            <ul class="space-y-1">{% for o in v.labs %}<li>{{ o.test.name }} · {{ o.get_status_display }} · {{ o.ordered_at|date:"d M H:i" }}</li>{% empty %}<li class="text-slate-500 italic">No laboratory orders.</li>{% endfor %}</ul>
+        </section>
+
+        <section>
+            <h3 class="font-bold text-xs uppercase tracking-wider text-cyan-900 mb-1">Imaging</h3>
+            <ul class="space-y-1">{% for o in v.imaging %}<li>{{ o.procedure.name }} · {{ o.get_status_display }} · {{ o.ordered_at|date:"d M H:i" }}</li>{% empty %}<li class="text-slate-500 italic">No imaging orders.</li>{% endfor %}</ul>
+        </section>
+
+        <section>
+            <h3 class="font-bold text-xs uppercase tracking-wider text-violet-900 mb-1">Prescriptions</h3>
+            <ul class="space-y-1">{% for rx in v.prescriptions %}<li>{{ rx.medicine.name }} · {{ rx.dose }} · {{ rx.frequency }} · {{ rx.duration_days }} days · qty {{ rx.quantity }} · {{ rx.get_status_display }}</li>{% empty %}<li class="text-slate-500 italic">No prescriptions.</li>{% endfor %}</ul>
+        </section>
+
+        <section>
+            <h3 class="font-bold text-xs uppercase tracking-wider text-amber-900 mb-1">Admission</h3>
+            <ul class="space-y-1">{% for a in v.admissions %}<li>{{ a.bed.ward.name }} · bed {{ a.bed.label }} · admitted {{ a.admitted_at|date:"d M Y H:i" }} · {{ a.get_status_display }}{% if a.discharged_at %} · discharged {{ a.discharged_at|date:"d M Y H:i" }}{% endif %}</li>{% empty %}<li class="text-slate-500 italic">Not admitted on this visit.</li>{% endfor %}</ul>
+        </section>
+
+        <section>
+            <h3 class="font-bold text-xs uppercase tracking-wider text-emerald-900 mb-1">Theatre</h3>
+            <ul class="space-y-1">{% for c in v.cases %}<li>{{ c.procedure.name }} · {{ c.theatre.name }} · {{ c.scheduled_start|date:"d M Y H:i" }} · {{ c.get_status_display }}</li>{% empty %}<li class="text-slate-500 italic">No surgery on this visit.</li>{% endfor %}</ul>
+        </section>
+
+        <section class="border-t pt-2 text-xs text-slate-600">
+            Billed KES {{ v.billed|floatformat:2 }} · paid KES {{ v.paid|floatformat:2 }} · balance KES {{ v.balance|floatformat:2 }}
+        </section>
+    </article>
+    {% endwith %}
+    {% empty %}
+    <p class="text-slate-500 italic">No visits on record.</p>
+    {% endfor %}
+</div>
+{% endblock %}

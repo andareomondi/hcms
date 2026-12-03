@@ -139,6 +139,19 @@ def prices(request):
 
 @require_POST
 @login_required
+def create_price(request):
+    p = request.POST
+    try:
+        item = b.create_price_item(request.user, p.get("code", ""), p.get("name", ""), p.get("amount", ""),
+                                   p.get("reason", ""))
+        messages.success(request, f"{item.name} added at KES {item.amount}. Link it in the catalogue that uses it.")
+    except (ValidationError, b.BillingError) as exc:
+        _fail(request, exc)
+    return redirect("billing:prices")
+
+
+@require_POST
+@login_required
 def set_price(request, pk):
     item = get_object_or_404(PriceItem, pk=pk)
     try:

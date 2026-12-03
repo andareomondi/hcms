@@ -1,0 +1,68 @@
+{% extends "base.html" %} {% block title %}Pregnancy - {{ name }}{% endblock %} {% block content %}
+<div class="space-y-6">
+    <div>
+        <a href="{% url 'maternity:list' %}" class="text-xs text-slate-500 hover:underline">← Maternity</a>
+        <h1 class="text-2xl font-bold text-slate-900">{{ name }}</h1>
+        <p class="text-sm text-slate-500">G{{ p.gravida }} P{{ p.parity }} · {{ p.patient.hospital_number }} · {{ p.get_status_display }}{% if p.lmp %} · LMP {{ p.lmp|date:"d M Y" }}{% endif %}{% if p.edd %} · due {{ p.edd|date:"d M Y" }}{% endif %}</p>
+        {% if p.risk_factors %}<p class="text-sm text-amber-800 mt-1"><span class="font-bold">Risk factors:</span> {{ p.risk_factors }}</p>{% endif %}
+    </div>
+
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-3">
+        <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">Antenatal visits</h2>
+        <table class="min-w-full text-sm">
+            <thead class="text-xs uppercase text-slate-500"><tr><th class="text-left py-1">Date</th><th class="text-left py-1">Gestation (weeks)</th><th class="text-left py-1">Weight</th><th class="text-left py-1">BP</th><th class="text-left py-1">Notes</th></tr></thead>
+            <tbody class="divide-y divide-slate-100">
+            {% for v in visits %}
+                <tr><td class="py-1">{{ v.visit_date|date:"d M Y" }}</td><td class="py-1">{{ v.gestation_weeks|default:"—" }}</td><td class="py-1">{% if v.weight_kg %}{{ v.weight_kg }} kg{% else %}—{% endif %}</td><td class="py-1">{% if v.systolic_mmhg %}{{ v.systolic_mmhg }}/{{ v.diastolic_mmhg }}{% else %}—{% endif %}</td><td class="py-1">{{ v.notes|default:"" }}</td></tr>
+            {% empty %}
+                <tr><td colspan="5" class="py-1 text-slate-500 italic">No antenatal visits yet.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% if p.status == "ACTIVE" %}
+        <form method="post" action="{% url 'maternity:add_anc' p.pk %}" class="grid md:grid-cols-4 gap-2 text-sm" novalidate data-validate>{% csrf_token %}
+            <input name="visit_date" type="date" required data-required data-label="Visit date" class="border rounded-lg px-2 py-1">
+            <input name="gestation_weeks" inputmode="numeric" placeholder="Gestation (weeks)" class="border rounded-lg px-2 py-1">
+            <input name="weight_kg" inputmode="decimal" placeholder="Weight (kg)" class="border rounded-lg px-2 py-1">
+            <div class="flex gap-1"><input name="systolic_mmhg" inputmode="numeric" placeholder="Sys" class="border rounded-lg px-2 py-1 w-20"><input name="diastolic_mmhg" inputmode="numeric" placeholder="Dia" class="border rounded-lg px-2 py-1 w-20"></div>
+            <input name="notes" placeholder="Notes" class="border rounded-lg px-2 py-1 md:col-span-3">
+            <button class="bg-teal-600 text-white px-3 py-1 rounded-lg text-xs font-bold">Add visit</button>
+        </form>
+        {% include "includes/_validate.html" %}
+        {% endif %}
+    </section>
+
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-3">
+        <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">Delivery</h2>
+        {% if delivery %}
+            <p class="text-sm">{{ delivery.delivered_at|date:"d M Y H:i" }} · {{ delivery.get_delivery_type_display }} · {{ delivery.get_outcome_display }} · attended by {{ delivery.attendant }}</p>
+            {% if delivery.complications %}<p class="text-sm text-amber-800"><span class="font-bold">Complications:</span> {{ delivery.complications }}</p>{% endif %}
+            <ul class="text-sm divide-y divide-slate-100">
+            {% for n in newborns %}
+                <li class="py-2">Newborn {{ n.birth_order }}: {{ n.temporary_name }} · {{ n.get_sex_display }}{% if n.birth_weight_kg %} · {{ n.birth_weight_kg }} kg{% endif %}{% if n.apgar_1 is not None %} · Apgar {{ n.apgar_1 }}{% if n.apgar_5 is not None %}/{{ n.apgar_5 }}{% endif %}{% endif %}</li>
+            {% empty %}<li class="py-2 text-slate-500 italic">No newborns recorded.</li>{% endfor %}
+            </ul>
+            <form method="post" action="{% url 'maternity:add_newborn' p.pk %}" class="grid md:grid-cols-4 gap-2 text-sm" novalidate data-validate>{% csrf_token %}
+                <input name="temporary_name" required data-required data-label="Temporary name" placeholder="Temporary name" class="border rounded-lg px-2 py-1">
+                <select name="sex" required data-required data-label="Sex" class="border rounded-lg px-2 py-1"><option value="">Sex</option><option value="M">Male</option><option value="F">Female</option></select>
+                <input name="birth_order" required inputmode="numeric" value="{{ newborns|length|add:'1' }}" data-required data-label="Birth order" class="border rounded-lg px-2 py-1">
+                <input name="birth_weight_kg" inputmode="decimal" placeholder="Weight (kg)" class="border rounded-lg px-2 py-1">
+                <input name="apgar_1" inputmode="numeric" placeholder="Apgar 1 min" class="border rounded-lg px-2 py-1">
+                <input name="apgar_5" inputmode="numeric" placeholder="Apgar 5 min" class="border rounded-lg px-2 py-1">
+                <button class="bg-teal-600 text-white px-3 py-1 rounded-lg text-xs font-bold">Add newborn</button>
+            </form>
+            {% include "includes/_validate.html" %}
+        {% elif p.status == "ACTIVE" %}
+            <form method="post" action="{% url 'maternity:add_delivery' p.pk %}" class="grid md:grid-cols-4 gap-2 text-sm" novalidate data-validate>{% csrf_token %}
+                <input name="delivered_at" type="datetime-local" required data-required data-label="Date and time of birth" class="border rounded-lg px-2 py-1">
+                <select name="delivery_type" required data-required data-label="Delivery type" class="border rounded-lg px-2 py-1"><option value="">Delivery type</option>{% for code, label in delivery_types %}<option value="{{ code }}">{{ label }}</option>{% endfor %}</select>
+                <select name="outcome" required data-required data-label="Outcome" class="border rounded-lg px-2 py-1"><option value="">Outcome</option>{% for code, label in outcomes %}<option value="{{ code }}">{{ label }}</option>{% endfor %}</select>
+                <input name="attendant" required data-required data-label="Attendant" placeholder="Attendant" class="border rounded-lg px-2 py-1">
+                <input name="complications" placeholder="Complications (if any)" class="border rounded-lg px-2 py-1 md:col-span-3">
+                <button class="bg-teal-600 text-white px-3 py-1 rounded-lg text-xs font-bold">Record delivery and close pregnancy</button>
+            </form>
+            {% include "includes/_validate.html" %}
+        {% else %}<p class="text-sm text-slate-500 italic">No delivery recorded.</p>{% endif %}
+    </section>
+</div>
+{% endblock %}

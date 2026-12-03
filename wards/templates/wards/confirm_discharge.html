@@ -1,0 +1,15 @@
+{% extends "base.html" %} {% block title %}Confirm discharge{% endblock %} {% block content %}
+<div class="max-w-xl mx-auto space-y-4">
+    <h1 class="text-2xl font-bold text-slate-900">Confirm discharge</h1>
+    <p class="text-sm text-slate-600">You admitted this patient. To approve your own patient's discharge, confirm once more. The confirmation expires in a few minutes.</p>
+    <form method="post" action="{% url 'wards:approve_discharge' adm.pk %}" class="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 text-sm">{% csrf_token %}
+        <input type="hidden" name="discharge_summary" value="{{ fields.discharge_summary }}">
+        <input type="hidden" name="discharge_destination" value="{{ fields.discharge_destination }}">
+        <input type="hidden" name="follow_up" value="{{ fields.follow_up }}">
+        <input type="hidden" name="confirm_token" value="{{ token }}">
+        <p><span class="font-semibold">Destination:</span> {{ fields.discharge_destination }}</p>
+        <button class="bg-rose-600 text-white rounded-lg px-3 py-2 text-xs font-bold">Confirm discharge</button>
+        <a href="{% url 'wards:board' %}" class="text-xs text-slate-500 ml-3">Cancel</a>
+    </form>
+</div>
+{% endblock %}

@@ -9,6 +9,7 @@ EXPECTED_JOBS = {
     "pending_registrations_digest",
     "daily_db_backup",
     "weekly_job_log_cleanup",
+    "post_bed_days",
 }
 
 

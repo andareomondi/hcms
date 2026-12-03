@@ -1,0 +1,50 @@
+{% extends "base.html" %} {% block title %}Imaging catalogue{% endblock %} {% block content %}
+<div class="space-y-6">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900">Imaging catalogue</h1>
+        <p class="text-sm text-slate-500">Procedures, modalities and prices are set by the hospital. A procedure needs a price before it can be ordered.</p>
+    </div>
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700 mb-3">{% if editing %}Edit {{ editing.code }}{% else %}Add a procedure{% endif %}</h2>
+        <form method="post" action="{% if editing %}{% url 'radiology:update_procedure' editing.pk %}{% else %}{% url 'radiology:save_procedure' %}{% endif %}" class="grid md:grid-cols-4 gap-3 text-sm" novalidate data-validate>
+            {% csrf_token %}
+            <label class="space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Code *</span><input name="code" required data-required data-label="Code" value="{{ editing.code|default:'' }}" class="w-full border rounded-xl px-3 py-2"></label>
+            <label class="space-y-1 md:col-span-2"><span class="text-xs font-semibold uppercase text-slate-600">Name *</span><input name="name" required data-required data-label="Name" value="{{ editing.name|default:'' }}" class="w-full border rounded-xl px-3 py-2"></label>
+            <label class="space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Modality *</span>
+                <select name="modality" required data-required data-label="Modality" class="w-full border rounded-xl px-3 py-2"><option value="">Choose</option>
+                    {% for code, label in modalities %}<option value="{{ code }}" {% if editing.modality == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                </select></label>
+            <label class="space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Body part</span><input name="body_part" value="{{ editing.body_part|default:'' }}" class="w-full border rounded-xl px-3 py-2"></label>
+            <label class="space-y-1 md:col-span-2"><span class="text-xs font-semibold uppercase text-slate-600">Price</span>
+                <select name="price_item" class="w-full border rounded-xl px-3 py-2"><option value="">No price yet</option>
+                    {% for p in prices %}<option value="{{ p.pk }}" {% if editing.price_item_id == p.pk %}selected{% endif %}>{{ p.name }} · KES {{ p.amount }}</option>{% endfor %}
+                </select></label>
+            <label class="flex items-center gap-2"><input type="checkbox" name="active" {% if not editing or editing.active %}checked{% endif %}> Active</label>
+            <div class="md:col-span-4"><button class="bg-teal-600 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-teal-700">Save procedure</button>
+                {% if editing %}<a href="{% url 'radiology:catalogue' %}" class="ml-3 text-sm text-slate-600 hover:underline">Cancel</a>{% endif %}</div>
+        </form>
+        {% include "includes/_validate.html" %}
+    </section>
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-x-auto">
+        <table class="min-w-full text-sm">
+            <thead class="bg-slate-50 text-xs uppercase text-slate-600"><tr><th class="text-left px-4 py-2">Code</th><th class="text-left px-4 py-2">Procedure</th><th class="text-left px-4 py-2">Modality</th><th class="text-left px-4 py-2">Body part</th><th class="text-left px-4 py-2">Price</th><th class="text-left px-4 py-2">State</th><th></th></tr></thead>
+            <tbody class="divide-y divide-slate-100">
+            {% for p in procedures %}
+                <tr>
+                    <td class="px-4 py-2 font-mono text-xs">{{ p.code }}</td>
+                    <td class="px-4 py-2">{{ p.name }}</td>
+                    <td class="px-4 py-2">{{ p.get_modality_display }}</td>
+                    <td class="px-4 py-2">{{ p.body_part|default:"—" }}</td>
+                    <td class="px-4 py-2">{% if p.price_item %}KES {{ p.price_item.amount }}{% else %}<span class="text-amber-700 font-bold">No price</span>{% endif %}</td>
+                    <td class="px-4 py-2">{% if p.active %}Active{% else %}Inactive{% endif %}</td>
+                    <td class="px-4 py-2"><a href="?edit={{ p.pk }}" class="text-teal-700 font-bold text-xs">Edit</a></td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="7" class="px-4 py-6 text-center text-slate-500 italic">No procedures yet.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% include "includes/_pagination.html" with page_obj=page_obj param="page" %}
+</div>
+{% endblock %}

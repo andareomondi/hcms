@@ -10,6 +10,15 @@ from core.pagination import keep_query, paginate
 from patients import services as patient_services
 from rules import Cap
 from staff.decorators import capability_required
+from staff.permissions import has_capability
+from lab import services as lab
+from pharmacy import services as pharmacy
+from pharmacy.models import Medicine, Prescription
+from radiology import services as radiology
+from radiology.models import ImagingOrder, ImagingProcedure
+from surgery.models import SurgicalCase, SurgicalProcedure, Theatre
+from wards.models import Admission, Bed
+from lab.models import TestCatalogue
 from triage import services as triage
 from triage.models import Encounter, QueueEntry
 from triage.services import on_duty_as_doctor
@@ -74,7 +83,83 @@ def consultation(request, pk):
         "vitals": vitals, "latest": vitals[0] if vitals else None,
         "notes": notes, "keep": keep_query(request),
         "in_progress": entry.status == "IN_CONSULTATION",
-        "balance": billing.balance(encounter), "cleared": billing.prepay_cleared(encounter)})
+        "balance": billing.balance(encounter), "cleared": billing.prepay_cleared(encounter),
+        "lab_rows": [{"order": o, "result": lab.current_result(o) if o.status == "RELEASED" else None}
+                     for o in encounter.lab_orders.select_related("test").order_by("ordered_at")],
+        "tests": TestCatalogue.objects.filter(active=True, price_item__isnull=False).order_by("name"),
+        "medicines": Medicine.objects.filter(active=True, price_item__isnull=False).order_by("generic_name"),
+        "prescriptions": encounter.prescriptions.select_related("medicine").order_by("prescribed_at"),
+        "procedures": ImagingProcedure.objects.filter(active=True, price_item__isnull=False).order_by("name"),
+        "surgery_rows": [{"case": c, "record": getattr(c, "record", None)} for c in
+                         SurgicalCase.objects.filter(encounter=encounter).select_related("procedure", "theatre").order_by("-booked_at")],
+        "surgery_procedures": SurgicalProcedure.objects.filter(active=True, price_item__active=True).order_by("name"),
+        "theatres": Theatre.objects.filter(active=True).order_by("name"),
+        "can_book_surgery": has_capability(request.user, Cap.SURGERY_BOOK),
+        "imaging_rows": [{"order": o, "report": radiology.current_report(o)} for o in
+                         encounter.imaging_orders.select_related("procedure").order_by("ordered_at")],
+        "admission": Admission.objects.filter(patient=encounter.patient, status__in=Admission.ACTIVE).first(),
+        "vacant_beds": Bed.objects.filter(status="VACANT", ward__active=True).select_related("ward"),
+        "admission_types": Admission.TYPE,
+        "can_admit": has_capability(request.user, Cap.CLINICAL_ADMIT)})
+
+
+@require_POST
+@capability_required(Cap.CLINICAL_CONSULT)
+def order_lab(request, pk):
+    encounter = get_object_or_404(Encounter, pk=pk)
+    entry = d.assigned_entry(request.user, encounter)
+    try:
+        test = TestCatalogue.objects.get(pk=request.POST.get("test", ""))
+    except (TestCatalogue.DoesNotExist, ValueError, ValidationError):
+        messages.error(request, "Choose a test from the list.")
+        return redirect("doctors_portal:consultation", pk=encounter.pk)
+    try:
+        d.order_lab(request.user, entry, test)
+        messages.success(request, f"{test.name} ordered. It is added to the bill as provisional.")
+    except ValidationError as exc:
+        _show(request, exc)
+    return redirect("doctors_portal:consultation", pk=encounter.pk)
+
+
+def _lookup(model, value):
+    try:
+        return model.objects.get(pk=value)
+    except (model.DoesNotExist, ValueError, ValidationError):
+        return None
+
+
+@require_POST
+@capability_required(Cap.CLINICAL_CONSULT)
+def prescribe(request, pk):
+    encounter = get_object_or_404(Encounter, pk=pk)
+    entry = d.assigned_entry(request.user, encounter)
+    medicine = _lookup(Medicine, request.POST.get("medicine"))
+    if medicine is None:
+        messages.error(request, "Choose a medicine from the list.")
+    else:
+        try:
+            d.prescribe(request.user, entry, medicine, request.POST)
+            messages.success(request, f"{medicine} prescribed. Pharmacy will dispense it.")
+        except ValidationError as exc:
+            _show(request, exc)
+    return redirect("doctors_portal:consultation", pk=encounter.pk)
+
+
+@require_POST
+@capability_required(Cap.CLINICAL_CONSULT)
+def order_imaging(request, pk):
+    encounter = get_object_or_404(Encounter, pk=pk)
+    entry = d.assigned_entry(request.user, encounter)
+    procedure = _lookup(ImagingProcedure, request.POST.get("procedure"))
+    if procedure is None:
+        messages.error(request, "Choose an imaging procedure from the list.")
+    else:
+        try:
+            d.order_imaging(request.user, entry, procedure, request.POST)
+            messages.success(request, f"{procedure.name} ordered. It is added to the bill as provisional.")
+        except ValidationError as exc:
+            _show(request, exc)
+    return redirect("doctors_portal:consultation", pk=encounter.pk)
 
 
 @require_POST

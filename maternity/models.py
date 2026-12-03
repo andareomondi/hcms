@@ -1,0 +1,93 @@
+"""
+Maternity: a pregnancy record for a patient, antenatal visits, the delivery, and one record per newborn.
+Newborns are recorded here with a temporary name and are not registered as patients; linking a newborn to
+a patient identity is a separate reconciliation step (not built yet).
+"""
+import uuid
+
+from django.conf import settings
+from django.db import models
+from django.db.models import Q
+
+from patients.models import Patient
+
+
+class Pregnancy(models.Model):
+    STATUS = [("ACTIVE", "Active"), ("DELIVERED", "Delivered")]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    patient = models.ForeignKey(Patient, on_delete=models.PROTECT, related_name="pregnancies")
+    gravida = models.PositiveSmallIntegerField()
+    parity = models.PositiveSmallIntegerField()
+    lmp = models.DateField(null=True, blank=True, verbose_name="Last menstrual period")
+    edd = models.DateField(null=True, blank=True, verbose_name="Estimated due date (as recorded by the clinician)")
+    risk_factors = models.TextField(blank=True)
+    status = models.CharField(max_length=10, choices=STATUS, default="ACTIVE", db_index=True)
+    opened_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    opened_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-opened_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["patient"], condition=Q(status="ACTIVE"),
+                                    name="one_active_pregnancy_per_patient"),
+            models.CheckConstraint(condition=Q(gravida__gte=1), name="pregnancy_gravida_min"),
+            models.CheckConstraint(condition=Q(parity__lte=models.F("gravida")), name="pregnancy_parity_le_gravida"),
+        ]
+
+
+class ANCVisit(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    pregnancy = models.ForeignKey(Pregnancy, on_delete=models.PROTECT, related_name="anc_visits")
+    visit_date = models.DateField()
+    gestation_weeks = models.PositiveSmallIntegerField(null=True, blank=True)
+    weight_kg = models.DecimalField(max_digits=5, decimal_places=1, null=True, blank=True)
+    systolic_mmhg = models.PositiveSmallIntegerField(null=True, blank=True)
+    diastolic_mmhg = models.PositiveSmallIntegerField(null=True, blank=True)
+    notes = models.TextField(blank=True)
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    recorded_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["visit_date", "recorded_at"]
+
+
+class Delivery(models.Model):
+    TYPE = [("VAGINAL", "Vaginal"), ("ASSISTED", "Assisted vaginal"), ("CAESAREAN", "Caesarean section"),
+            ("OTHER", "Other")]
+    OUTCOME = [("LIVE_BIRTH", "Live birth"), ("STILLBIRTH", "Stillbirth"), ("OTHER", "Other")]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    pregnancy = models.OneToOneField(Pregnancy, on_delete=models.PROTECT, related_name="delivery")
+    delivered_at = models.DateTimeField()
+    delivery_type = models.CharField(max_length=12, choices=TYPE)
+    outcome = models.CharField(max_length=12, choices=OUTCOME)
+    attendant = models.CharField(max_length=120)
+    complications = models.TextField(blank=True)
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    recorded_at = models.DateTimeField(auto_now_add=True)
+
+
+class Newborn(models.Model):
+    SEX = [("M", "Male"), ("F", "Female")]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    delivery = models.ForeignKey(Delivery, on_delete=models.PROTECT, related_name="newborns")
+    patient = models.OneToOneField("patients.Patient", on_delete=models.PROTECT, null=True, blank=True,
+                                   related_name="newborn_record")
+    birth_order = models.PositiveSmallIntegerField(default=1)
+    temporary_name = models.CharField(max_length=120)
+    sex = models.CharField(max_length=1, choices=SEX)
+    birth_weight_kg = models.DecimalField(max_digits=4, decimal_places=2, null=True, blank=True)
+    apgar_1 = models.PositiveSmallIntegerField(null=True, blank=True)
+    apgar_5 = models.PositiveSmallIntegerField(null=True, blank=True)
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    recorded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["birth_order"]
+        constraints = [
+            models.UniqueConstraint(fields=["delivery", "birth_order"], name="newborn_order_unique"),
+            models.CheckConstraint(condition=Q(apgar_1__isnull=True) | Q(apgar_1__lte=10), name="apgar1_max"),
+            models.CheckConstraint(condition=Q(apgar_5__isnull=True) | Q(apgar_5__lte=10), name="apgar5_max"),
+        ]

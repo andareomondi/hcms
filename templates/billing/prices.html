@@ -7,6 +7,18 @@
             <p class="text-sm text-slate-500">A change applies to new charges only. Bills already raised keep the price they were billed at.</p>
         </div>
     </div>
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700 mb-3">Add a service price</h2>
+        <p class="text-xs text-slate-500 mb-3">Add the price here first, then link it in the catalogue for imaging, laboratory, surgery or ward beds. A catalogue item without a price cannot be ordered.</p>
+        <form method="post" action="{% url 'billing:create_price' %}" class="grid md:grid-cols-5 gap-2 text-sm" novalidate data-validate>{% csrf_token %}
+            <input name="code" required data-required data-label="Code" placeholder="Code, e.g. XRAY-CHEST" class="border rounded-lg px-2 py-1">
+            <input name="name" required data-required data-label="Service name" placeholder="Service name, e.g. Chest X-ray" class="border rounded-lg px-2 py-1">
+            <input name="amount" required data-required data-label="Price" data-min="0" placeholder="Price (KES)" class="border rounded-lg px-2 py-1">
+            <input name="reason" required data-required data-label="Reason" placeholder="Reason for adding" class="border rounded-lg px-2 py-1">
+            <button class="bg-teal-600 text-white px-3 py-1 rounded-lg text-xs font-bold">Add price</button>
+        </form>
+        {% include "includes/_validate.html" %}
+    </section>
     <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
         <div class="p-4 bg-slate-50/50 border-b"><h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">Current prices</h2></div>
         <div class="overflow-x-auto">

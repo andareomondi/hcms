@@ -1,3 +1,5 @@
+from rules import NotifKind
+
 from .services import unread_for
 
 
@@ -7,7 +9,10 @@ def notifications(request):
     if user is None or not user.is_authenticated:
         return {}
     qs = unread_for(user)
+    recent = list(qs.order_by("-created_at")[:8])
+    for row in recent:
+        row.needs_ack = row.kind == NotifKind.CRITICAL_RESULT and row.acknowledged_at is None
     return {
         "unread_notification_count": qs.count(),
-        "recent_notifications": list(qs.order_by("-created_at")[:8]),
+        "recent_notifications": recent,
     }

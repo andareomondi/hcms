@@ -1,0 +1,54 @@
+{% extends "base.html" %} {% block title %}Test catalogue{% endblock %} {% block content %}
+<div class="space-y-6">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900">Test catalogue</h1>
+        <p class="text-sm text-slate-500">Reference and critical limits are set here by the hospital. A test with no limits is never flagged. A test must have a price before it can be ordered.</p>
+    </div>
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700 mb-3">{% if editing %}Edit {{ editing.code }}{% else %}Add a test{% endif %}</h2>
+        <form method="post" action="{% if editing %}{% url 'lab:update_test' editing.pk %}{% else %}{% url 'lab:save_test' %}{% endif %}" class="grid md:grid-cols-4 gap-3 text-sm" novalidate data-validate>
+            {% csrf_token %}
+            <label class="space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Code *</span><input name="code" required data-required data-label="Code" value="{{ editing.code|default:'' }}" class="w-full border rounded-xl px-3 py-2"></label>
+            <label class="space-y-1 md:col-span-2"><span class="text-xs font-semibold uppercase text-slate-600">Name *</span><input name="name" required data-required data-label="Name" value="{{ editing.name|default:'' }}" class="w-full border rounded-xl px-3 py-2"></label>
+            <label class="space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Specimen</span><input name="specimen" value="{{ editing.specimen|default:'' }}" class="w-full border rounded-xl px-3 py-2"></label>
+            <label class="space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Unit</span><input name="unit" value="{{ editing.unit|default:'' }}" class="w-full border rounded-xl px-3 py-2"></label>
+            <label class="space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Reference low</span><input name="ref_low" inputmode="decimal" value="{{ editing.ref_low|default_if_none:'' }}" class="w-full border rounded-xl px-3 py-2"></label>
+            <label class="space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Reference high</span><input name="ref_high" inputmode="decimal" value="{{ editing.ref_high|default_if_none:'' }}" class="w-full border rounded-xl px-3 py-2"></label>
+            <label class="space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Critical low</span><input name="critical_low" inputmode="decimal" value="{{ editing.critical_low|default_if_none:'' }}" class="w-full border rounded-xl px-3 py-2"></label>
+            <label class="space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Critical high</span><input name="critical_high" inputmode="decimal" value="{{ editing.critical_high|default_if_none:'' }}" class="w-full border rounded-xl px-3 py-2"></label>
+            <label class="space-y-1 md:col-span-2"><span class="text-xs font-semibold uppercase text-slate-600">Price (from the Prices page)</span>
+                <select name="price_item" class="w-full border rounded-xl px-3 py-2"><option value="">No price yet</option>
+                    {% for p in prices %}<option value="{{ p.pk }}" {% if editing.price_item_id == p.pk %}selected{% endif %}>{{ p.name }} · KES {{ p.amount }}</option>{% endfor %}
+                </select></label>
+            <label class="flex items-center gap-2 md:col-span-2 text-sm"><input type="checkbox" name="active" {% if not editing or editing.active %}checked{% endif %}> Active (can be ordered)</label>
+            <div class="md:col-span-4"><button class="bg-teal-600 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-teal-700">Save test</button>
+                {% if editing %}<a href="{% url 'lab:catalogue' %}" class="ml-3 text-sm text-slate-600 hover:underline">Cancel</a>{% endif %}</div>
+        </form>
+        {% include "includes/_validate.html" %}
+    </section>
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-x-auto">
+        <table class="min-w-full text-sm">
+            <thead class="bg-slate-50 text-xs uppercase text-slate-600">
+                <tr><th class="text-left px-4 py-2">Code</th><th class="text-left px-4 py-2">Test</th><th class="text-left px-4 py-2">Specimen</th><th class="text-left px-4 py-2">Reference</th><th class="text-left px-4 py-2">Critical</th><th class="text-left px-4 py-2">Price</th><th class="text-left px-4 py-2">State</th><th></th></tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+            {% for t in tests %}
+                <tr>
+                    <td class="px-4 py-2 font-mono text-xs">{{ t.code }}</td>
+                    <td class="px-4 py-2">{{ t.name }}</td>
+                    <td class="px-4 py-2">{{ t.specimen|default:"—" }}</td>
+                    <td class="px-4 py-2">{% if t.ref_low is not None or t.ref_high is not None %}{{ t.ref_low|default_if_none:"" }} – {{ t.ref_high|default_if_none:"" }} {{ t.unit }}{% else %}Not set{% endif %}</td>
+                    <td class="px-4 py-2">{% if t.critical_low is not None or t.critical_high is not None %}{{ t.critical_low|default_if_none:"" }} / {{ t.critical_high|default_if_none:"" }}{% else %}Not set{% endif %}</td>
+                    <td class="px-4 py-2">{% if t.price_item %}KES {{ t.price_item.amount }}{% else %}<span class="text-amber-700 font-bold">No price</span>{% endif %}</td>
+                    <td class="px-4 py-2">{% if t.active %}Active{% else %}Inactive{% endif %}</td>
+                    <td class="px-4 py-2"><a href="?edit={{ t.pk }}" class="text-teal-700 font-bold text-xs">Edit</a></td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="8" class="px-4 py-6 text-center text-slate-500 italic">No tests yet. Add the hospital's tests above.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% include "includes/_pagination.html" with page_obj=page_obj param="page" %}
+</div>
+{% endblock %}

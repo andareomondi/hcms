@@ -7,6 +7,13 @@ from django.urls import reverse
 
 from rules import Cap
 
+# Any of these opens the administration hub. Each hub section still checks its own capability.
+ADMIN_HUB_CAPS = [
+    Cap.WARD_CONFIGURE, Cap.BILLING_PRICES, Cap.LAB_CATALOGUE, Cap.RADIOLOGY_CATALOGUE, Cap.SURGERY_CATALOGUE,
+    Cap.PHARMACY_CATALOGUE, Cap.STAFF_ASSIGN_ROLES, Cap.LOCATIONS_MANAGE, Cap.BROWSERS_MANAGE, Cap.RULES_EDIT,
+    Cap.AUDIT_VIEW,
+]
+
 GROUPS = [
     {
         "label": "Home",
@@ -15,31 +22,57 @@ GROUPS = [
         ],
     },
     {
-        "label": "Triage & queue",
-        "items": [
-            {"label": "Triage board", "url": "triage:queue", "icon": "🩺", "caps": [Cap.PATIENT_VIEW]},
-        ],
-    },
-    {
-        "label": "Doctors portal",
-        "items": [
-            {"label": "My patients", "url": "doctors_portal:dashboard", "icon": "🩻", "caps": [Cap.CLINICAL_CONSULT]},
-        ],
-    },
-    {
-        "label": "Billing",
-        "items": [
-            {"label": "Billing desk", "url": "billing:desk", "icon": "💳",
-             "caps": [Cap.BILLING_POST, Cap.BILLING_PAY, Cap.BILLING_REFUND]},
-            {"label": "Prices", "url": "billing:prices", "icon": "🏷", "caps": [Cap.BILLING_PRICES]},
-        ],
-    },
-    {
         "label": "Patients & front desk",
         "items": [
             {"label": "Patient registry", "url": "patients:home", "icon": "👥", "caps": [Cap.PATIENT_VIEW]},
             {"label": "Register patient", "url": "patients:register", "icon": "➕", "caps": [Cap.PATIENT_REGISTER]},
+            {"label": "Triage board", "url": "triage:queue", "icon": "⚡", "caps": [Cap.PATIENT_VIEW]},
             {"label": "Patient overview", "url": "patients:overview", "icon": "📊", "caps": [Cap.PATIENT_VIEW]},
+        ],
+    },
+    {
+        "label": "Clinical",
+        "items": [
+            {"label": "My consultations", "url": "doctors_portal:dashboard", "icon": "🩺", "caps": [Cap.CLINICAL_CONSULT]},
+            {"label": "Laboratory worklist", "url": "lab:worklist", "icon": "🧪",
+             "caps": [Cap.LAB_COLLECT, Cap.LAB_RECEIVE, Cap.LAB_ENTER_RESULT, Cap.LAB_VERIFY]},
+            {"label": "Imaging worklist", "url": "radiology:worklist", "icon": "🩻",
+             "caps": [Cap.RADIOLOGY_PERFORM, Cap.RADIOLOGY_REPORT, Cap.RADIOLOGY_VERIFY]},
+            {"label": "Admitted patients", "url": "nursing:census", "icon": "🛏️", "caps": [Cap.NURSE_ADMINISTER]},
+        ],
+    },
+    {
+        "label": "Surgery",
+        "items": [
+            {"label": "Theatre list", "url": "surgery:list", "icon": "🔪", "caps": [Cap.SURGERY_RECORD, Cap.SURGERY_BOOK]},
+        ],
+    },
+    {
+        "label": "Pharmacy",
+        "items": [
+            {"label": "Dispensing", "url": "pharmacy:worklist", "icon": "💊", "caps": [Cap.PHARMACY_DISPENSE, Cap.PHARMACY_STOCK]},
+            {"label": "Medicines & stock", "url": "pharmacy:stock", "icon": "📦", "caps": [Cap.PHARMACY_CATALOGUE, Cap.PHARMACY_STOCK]},
+        ],
+    },
+    {
+        "label": "Maternity & children",
+        "items": [
+            {"label": "Pregnancies", "url": "maternity:list", "icon": "🤰", "caps": [Cap.MATERNITY_RECORD]},
+        ],
+    },
+    {
+        "label": "Wards & beds",
+        "items": [
+            {"label": "Bed board", "url": "wards:board", "icon": "🛏️", "caps": [Cap.BED_MANAGE, Cap.ADMISSION_TRANSFER, Cap.CLINICAL_ADMIT]},
+            {"label": "Occupancy log", "url": "wards:occupancy", "icon": "🗓️", "caps": [Cap.BED_MANAGE, Cap.ADMISSION_TRANSFER, Cap.CLINICAL_ADMIT]},
+        ],
+    },
+    {
+        "label": "Finance",
+        "items": [
+            {"label": "Billing desk", "url": "billing:desk", "icon": "💳",
+             "caps": [Cap.BILLING_POST, Cap.BILLING_PAY, Cap.BILLING_REFUND]},
+            {"label": "SHA claims", "url": "claims:list", "icon": "🧾", "caps": [Cap.CLAIM_MANAGE]},
         ],
     },
     {
@@ -55,16 +88,12 @@ GROUPS = [
     {
         "label": "Administration",
         "items": [
+            {"label": "Administration hub", "url": "administration:hub", "icon": "🛡️", "caps": ADMIN_HUB_CAPS},
             {"label": "Admin dashboard", "url": "dashboards:admin", "icon": "📊", "caps": [Cap.DASHBOARD_ADMIN]},
             {"label": "Staff requests", "url": "staff:queue", "icon": "📝", "caps": [Cap.STAFF_APPROVE]},
             {"label": "Patients management", "url": "patients:manage", "icon": "🗃️", "caps": [Cap.PATIENT_CORRECT]},
             {"label": "Approvals & reviews", "url": "patients:approvals", "icon": "✅", "caps": [Cap.DEATH_APPROVE, Cap.PATIENT_CORRECT]},
-            {"label": "Staff directory", "url": "staff:list", "icon": "🗂️", "caps": [Cap.STAFF_ASSIGN_ROLES]},
-            {"label": "Locations", "url": "clocking:locations", "icon": "🏢", "caps": [Cap.LOCATIONS_MANAGE]},
-            {"label": "Settings", "url": "core:settings", "icon": "⚙️", "caps": [Cap.RULES_EDIT]},
-            {"label": "Browsers", "url": "access:browsers", "icon": "🖥️", "caps": [Cap.BROWSERS_MANAGE]},
             {"label": "Rules (read only)", "url": "dashboards:rules", "icon": "⚖️", "caps": [Cap.RULES_VIEW]},
-            {"label": "Audit log", "url": "core:audit_log", "icon": "📜", "caps": [Cap.AUDIT_VIEW]},
         ],
     },
 ]

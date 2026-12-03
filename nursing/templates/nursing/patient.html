@@ -1,0 +1,60 @@
+{% extends "base.html" %} {% block title %}Nursing - {{ name }}{% endblock %} {% block content %}
+<div class="space-y-6">
+    <div>
+        <a href="{% url 'nursing:census' %}" class="text-xs text-slate-500 hover:underline">← Admitted patients</a>
+        <h1 class="text-2xl font-bold text-slate-900">{{ name }}</h1>
+        <p class="text-sm text-slate-500">{{ adm.patient.hospital_number }} · {{ adm.bed.ward.name }} · bed {{ adm.bed.label }} · {% if interval %}observations every {{ interval }} h{% if overdue %} · <span class="font-bold text-rose-600">overdue</span>{% endif %}{% else %}no observation interval set{% endif %}</p>
+        <p class="text-xs text-slate-600 mt-1">Diagnosis: {{ adm.diagnosis }}</p>
+    </div>
+
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-3">
+        <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">Record observations</h2>
+        <form method="post" action="{% url 'nursing:observe' adm.pk %}" class="grid md:grid-cols-4 gap-2 text-sm" novalidate data-validate>{% csrf_token %}
+            <input name="temperature_c" inputmode="decimal" placeholder="Temp °C" class="border rounded-lg px-2 py-1">
+            <input name="pulse_bpm" inputmode="numeric" placeholder="Pulse" class="border rounded-lg px-2 py-1">
+            <input name="respiratory_rate" inputmode="numeric" placeholder="Resp. rate" class="border rounded-lg px-2 py-1">
+            <input name="spo2_percent" inputmode="numeric" placeholder="SpO2 %" class="border rounded-lg px-2 py-1">
+            <div class="flex gap-1"><input name="systolic_mmhg" inputmode="numeric" placeholder="Sys" class="border rounded-lg px-2 py-1 w-20"><input name="diastolic_mmhg" inputmode="numeric" placeholder="Dia" class="border rounded-lg px-2 py-1 w-20"></div>
+            <input name="pain_score" inputmode="numeric" placeholder="Pain 0–10" class="border rounded-lg px-2 py-1">
+            <input name="notes" placeholder="Notes" class="border rounded-lg px-2 py-1 md:col-span-2">
+            <button class="bg-teal-600 text-white px-3 py-1 rounded-lg text-xs font-bold">Save observations</button>
+        </form>
+        {% include "includes/_validate.html" %}
+        <table class="min-w-full text-xs">
+            <thead class="uppercase text-slate-500"><tr><th class="text-left py-1">When</th><th class="text-left py-1">Temp</th><th class="text-left py-1">Pulse</th><th class="text-left py-1">Resp</th><th class="text-left py-1">BP</th><th class="text-left py-1">SpO2</th><th class="text-left py-1">Pain</th><th class="text-left py-1">Notes</th></tr></thead>
+            <tbody class="divide-y divide-slate-100">
+            {% for o in obs %}
+                <tr><td class="py-1">{{ o.recorded_at|date:"d M H:i" }}</td><td>{{ o.temperature_c|default:"—" }}</td><td>{{ o.pulse_bpm|default:"—" }}</td><td>{{ o.respiratory_rate|default:"—" }}</td><td>{% if o.systolic_mmhg %}{{ o.systolic_mmhg }}/{{ o.diastolic_mmhg }}{% else %}—{% endif %}</td><td>{{ o.spo2_percent|default:"—" }}</td><td>{{ o.pain_score|default:"—" }}</td><td>{{ o.notes }}</td></tr>
+            {% empty %}<tr><td colspan="8" class="py-1 text-slate-500 italic">No observations yet.</td></tr>{% endfor %}
+            </tbody>
+        </table>
+        {% include "includes/_pagination.html" with page_obj=obs param="obs_page" %}
+    </section>
+
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-3">
+        <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">Medicines (MAR)</h2>
+        <p class="text-xs text-slate-500">A dose can be marked given only after the pharmacy has dispensed the medicine.</p>
+        <ul class="divide-y divide-slate-100 text-sm">
+        {% for rx in prescriptions %}
+            <li class="py-2 flex flex-wrap items-center gap-2 justify-between">
+                <span>{{ rx.medicine }} · {{ rx.dose }} · {{ rx.frequency }} · {{ rx.get_status_display }}</span>
+                <form method="post" action="{% url 'nursing:administer' adm.pk %}" class="flex flex-wrap gap-1 items-center" novalidate>{% csrf_token %}
+                    <input type="hidden" name="prescription" value="{{ rx.pk }}">
+                    <select name="outcome" class="border rounded-lg px-2 py-1 text-xs"><option value="">Outcome</option>{% for code, label in outcomes %}<option value="{{ code }}">{{ label }}</option>{% endfor %}</select>
+                    <input name="dose_given" placeholder="Dose given (if given)" class="border rounded-lg px-2 py-1 text-xs w-40">
+                    <input name="reason" placeholder="Reason (if not given)" class="border rounded-lg px-2 py-1 text-xs w-44">
+                    <button class="text-teal-700 font-bold text-xs">Record</button>
+                </form>
+            </li>
+        {% empty %}<li class="py-2 text-slate-500 italic">No medicines prescribed for this visit.</li>{% endfor %}
+        </ul>
+        <h3 class="font-bold text-xs uppercase text-slate-600 pt-2">Dose history</h3>
+        <ul class="text-xs divide-y divide-slate-100">
+        {% for h in history %}
+            <li class="py-1">{{ h.recorded_at|date:"d M H:i" }} · {{ h.prescription.medicine }} · {{ h.get_outcome_display }}{% if h.dose_given %} · {{ h.dose_given }}{% endif %}{% if h.reason %} · {{ h.reason }}{% endif %}</li>
+        {% empty %}<li class="py-1 text-slate-500 italic">No doses recorded.</li>{% endfor %}
+        </ul>
+        {% include "includes/_pagination.html" with page_obj=history param="mar_page" %}
+    </section>
+</div>
+{% endblock %}

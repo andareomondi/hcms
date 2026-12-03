@@ -80,6 +80,18 @@ def create_consultation_charge(actor, encounter):
 
 
 @transaction.atomic
+def create_service_charge(actor, encounter, *, price_item, description, amount=None):
+    """A billable service during a visit (lab test, imaging, medicine). Starts provisional.
+    amount defaults to the price item amount; pass a total when the quantity is more than one."""
+    if price_item is None or not price_item.active:
+        raise BillingError("This service has no active price. Set one on the Prices page first.")
+    total = price_item.amount if amount is None else amount
+    return Charge.objects.create(
+        encounter=encounter, price_item=price_item, kind="SERVICE", description=description[:255],
+        amount=total, created_by=actor)
+
+
+@transaction.atomic
 def approve_charge(actor, charge):
     """Approves one provisional charge (the legacy "Post Charge" step)."""
     require(actor, Cap.BILLING_POST)
@@ -141,6 +153,34 @@ def set_price(actor, item, amount, reason):
     item.save(update_fields=["amount", "updated_at"])
     log_action(actor, "billing.price_changed", None,
                {"description": f"{item.name} set to KES {amount}: {reason}"})
+    return item
+
+
+def create_price_item(actor, code, name, amount, reason):
+    """Create a service price (for example X-ray or CT) from the Prices page. The first history row records why."""
+    require(actor, Cap.BILLING_PRICES)
+    code = (code or "").strip().upper()
+    name = (name or "").strip()
+    reason = (reason or "").strip()
+    if not code or len(code) > 40:
+        raise BillingError("Enter a code of up to 40 characters, for example XRAY-CHEST.")
+    if not name or len(name) > 120:
+        raise BillingError("Enter the service name, up to 120 characters.")
+    if not reason:
+        raise BillingError("Say why this price is being added.")
+    try:
+        amount = Decimal(str(amount)).quantize(Decimal("0.01"))
+    except Exception:
+        raise BillingError("Enter the price as a number.")
+    if amount < ZERO:
+        raise BillingError("A price cannot be negative.")
+    if PriceItem.objects.filter(code=code).exists():
+        raise BillingError(f"The code {code} is already used. Choose another code.")
+    with transaction.atomic():
+        item = PriceItem.objects.create(code=code, name=name, amount=amount)
+        PriceRevision.objects.create(item=item, amount=amount, reason=f"Added: {reason}", changed_by=actor)
+        log_action(actor, "billing.price_created", None,
+                   {"description": f"Price {code} '{name}' added at KES {amount}: {reason}"})
     return item
 
 

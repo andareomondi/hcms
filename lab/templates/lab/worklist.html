@@ -1,0 +1,52 @@
+{% extends "base.html" %} {% block title %}Lab worklist{% endblock %} {% block content %}
+<div class="space-y-6">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900">Lab worklist</h1>
+        <p class="text-sm text-slate-500">Orders move from ordered to collected, received, resulted, verified and released. Only released results reach the doctor.</p>
+    </div>
+    <div class="flex flex-wrap gap-2 text-xs font-bold">
+        <a href="?status=open" class="px-3 py-1.5 rounded-full border {% if status == 'open' %}bg-teal-600 text-white border-teal-600{% else %}bg-white text-slate-700 border-slate-300{% endif %}">Open</a>
+        {% for code, label in statuses %}
+        <a href="?status={{ code }}" class="px-3 py-1.5 rounded-full border {% if status == code %}bg-teal-600 text-white border-teal-600{% else %}bg-white text-slate-700 border-slate-300{% endif %}">{{ label }}</a>
+        {% endfor %}
+    </div>
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-x-auto">
+        <table class="min-w-full text-sm">
+            <thead class="bg-slate-50 text-xs uppercase text-slate-600">
+                <tr><th class="text-left px-4 py-2">Patient</th><th class="text-left px-4 py-2">Test</th><th class="text-left px-4 py-2">Status</th><th class="text-left px-4 py-2">Result</th><th class="text-left px-4 py-2">Action</th></tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+            {% for row in rows %}
+                {% with o=row.order r=row.result %}
+                <tr>
+                    <td class="px-4 py-2"><div class="font-semibold">{{ row.name }}</div><div class="text-xs text-slate-500">{{ o.encounter.patient.hospital_number }} · ordered {{ o.ordered_at|date:"d M H:i" }}</div></td>
+                    <td class="px-4 py-2">{{ o.test.name }} <span class="text-xs text-slate-500">{{ o.test.specimen }}</span></td>
+                    <td class="px-4 py-2">{{ o.get_status_display }}</td>
+                    <td class="px-4 py-2">{% if r %}{{ r.value_text }} {{ o.test.unit }} <span class="text-xs font-bold {% if r.flag == 'NORMAL' or r.flag == 'NONE' %}text-slate-500{% else %}text-rose-600{% endif %}">{{ r.get_flag_display }}</span>{% else %}—{% endif %}</td>
+                    <td class="px-4 py-2">
+                        {% if o.status == "ORDERED" and caps.LAB_COLLECT %}
+                        <form method="post" action="{% url 'lab:action' o.pk %}">{% csrf_token %}<input type="hidden" name="action" value="collect"><button class="text-teal-700 font-bold text-xs">Mark collected</button></form>
+                        {% elif o.status == "COLLECTED" and caps.LAB_RECEIVE %}
+                        <form method="post" action="{% url 'lab:action' o.pk %}">{% csrf_token %}<input type="hidden" name="action" value="receive"><button class="text-teal-700 font-bold text-xs">Receive at lab</button></form>
+                        {% elif o.status == "RECEIVED" and caps.LAB_ENTER_RESULT %}
+                        <form method="post" action="{% url 'lab:action' o.pk %}" class="flex gap-2" novalidate>{% csrf_token %}<input type="hidden" name="action" value="result"><input name="value" required placeholder="Result" class="border rounded-lg px-2 py-1 text-xs w-28"><button class="text-teal-700 font-bold text-xs">Save result</button></form>
+                        {% elif o.status == "RESULTED" and caps.LAB_VERIFY %}
+                        <form method="post" action="{% url 'lab:action' o.pk %}">{% csrf_token %}<input type="hidden" name="action" value="verify"><button class="text-teal-700 font-bold text-xs">Verify (other person)</button></form>
+                        {% elif o.status == "VERIFIED" and caps.LAB_VERIFY %}
+                        <form method="post" action="{% url 'lab:action' o.pk %}">{% csrf_token %}<input type="hidden" name="action" value="release"><button class="text-teal-700 font-bold text-xs">Release to doctor</button></form>
+                        {% elif o.status == "RELEASED" and caps.LAB_AMEND %}
+                        <form method="post" action="{% url 'lab:action' o.pk %}" class="flex flex-col gap-1" novalidate>{% csrf_token %}<input type="hidden" name="action" value="amend"><input name="value" required placeholder="Corrected result" class="border rounded-lg px-2 py-1 text-xs"><input name="reason" required placeholder="Reason for amendment" class="border rounded-lg px-2 py-1 text-xs"><button class="text-amber-700 font-bold text-xs text-left">Amend (new version)</button></form>
+                        {% else %}<span class="text-xs text-slate-400">—</span>{% endif %}
+                    </td>
+                </tr>
+                {% endwith %}
+            {% empty %}
+                <tr><td colspan="5" class="px-4 py-6 text-center text-slate-500 italic">No orders here.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% include "includes/_pagination.html" with page_obj=page_obj param="page" %}
+</div>
+{% include "includes/_validate.html" %}
+{% endblock %}

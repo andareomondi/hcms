@@ -1,0 +1,40 @@
+{% extends "base.html" %} {% block title %}Maternity{% endblock %} {% block content %}
+<div class="space-y-6">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900">Maternity</h1>
+        <p class="text-sm text-slate-500">Pregnancy records. A pregnancy is opened for a female patient by hospital number. One active pregnancy per patient.</p>
+    </div>
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700 mb-3">Open a pregnancy record</h2>
+        <form method="post" action="{% url 'maternity:open' %}" class="grid md:grid-cols-4 gap-3 text-sm" novalidate data-validate>{% csrf_token %}
+            <label class="space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Hospital number *</span><input name="hospital_number" required data-required data-label="Hospital number" class="w-full border rounded-xl px-3 py-2"></label>
+            <label class="space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Gravida *</span><input name="gravida" required inputmode="numeric" data-required data-label="Gravida" class="w-full border rounded-xl px-3 py-2"></label>
+            <label class="space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Parity *</span><input name="parity" required inputmode="numeric" data-required data-label="Parity" class="w-full border rounded-xl px-3 py-2"></label>
+            <label class="space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Last menstrual period</span><input name="lmp" type="date" class="w-full border rounded-xl px-3 py-2"></label>
+            <label class="space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Due date (clinician)</span><input name="edd" type="date" class="w-full border rounded-xl px-3 py-2"></label>
+            <label class="space-y-1 md:col-span-2"><span class="text-xs font-semibold uppercase text-slate-600">Risk factors</span><input name="risk_factors" class="w-full border rounded-xl px-3 py-2"></label>
+            <div class="md:col-span-4"><button class="bg-teal-600 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-teal-700">Open record</button></div>
+        </form>
+        {% include "includes/_validate.html" %}
+    </section>
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-x-auto">
+        <table class="min-w-full text-sm">
+            <thead class="bg-slate-50 text-xs uppercase text-slate-600"><tr><th class="text-left px-4 py-2">Patient</th><th class="text-left px-4 py-2">G / P</th><th class="text-left px-4 py-2">Due date</th><th class="text-left px-4 py-2">Status</th><th></th></tr></thead>
+            <tbody class="divide-y divide-slate-100">
+            {% for row in rows %}
+                <tr>
+                    <td class="px-4 py-2"><div class="font-semibold">{{ row.name }}</div><div class="text-xs text-slate-500">{{ row.p.patient.hospital_number }}</div></td>
+                    <td class="px-4 py-2">G{{ row.p.gravida }} P{{ row.p.parity }}</td>
+                    <td class="px-4 py-2">{{ row.p.edd|date:"d M Y"|default:"—" }}</td>
+                    <td class="px-4 py-2">{{ row.p.get_status_display }}</td>
+                    <td class="px-4 py-2"><a href="{% url 'maternity:detail' row.p.pk %}" class="text-teal-700 font-bold text-xs">Open →</a></td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="5" class="px-4 py-6 text-center text-slate-500 italic">No pregnancy records yet.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% include "includes/_pagination.html" with page_obj=page_obj param="page" %}
+</div>
+{% endblock %}

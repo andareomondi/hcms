@@ -29,6 +29,16 @@ ADMIN_LAYOUT = [
                 "triage_recorded_per_day", "prepay_status", "consultation_notes_per_day"]),
     ("Billing", ["charges_by_status", "billed_by_service", "payments_by_method", "payments_per_day",
                  "refunds_per_month", "price_changes_per_month"]),
+    ("Laboratory", ["lab_orders_by_status", "lab_orders_per_day", "lab_flags_by_kind", "tests_by_specimen"]),
+    ("Pharmacy", ["medicines_by_form", "prescriptions_by_status", "dispensed_per_day", "stock_expiry_status",
+                  "stock_movements_by_kind"]),
+    ("Radiology", ["procedures_by_modality", "imaging_by_status", "imaging_per_day", "reports_by_critical"]),
+    ("Wards", ["occupancy_by_ward", "bed_status", "bed_changes_per_day", "admissions_per_day",
+               "admissions_by_type", "transfers_per_day", "bed_types_occupancy", "bed_days_per_day"]),
+    ("Maternity", ["pregnancies_by_status", "anc_visits_per_month", "deliveries_by_type", "newborns_by_sex"]),
+    ("Nursing", ["observations_per_day", "administrations_by_outcome"]),
+    ("Theatre", ["cases_by_theatre", "procedures_booked", "cases_by_status", "cases_per_day", "complications_by_flag"]),
+    ("Claims", ["claims_by_status", "claimed_vs_approved"]),
     ("Audit", ["audit_by_action"]),
 ]
 PERSONAL_LAYOUT = [

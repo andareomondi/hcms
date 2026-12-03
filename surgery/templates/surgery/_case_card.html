@@ -1,0 +1,42 @@
+    {% with c=row.case %}
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-3">
+        <div class="flex flex-wrap justify-between gap-2">
+            <div><div class="font-semibold">{{ row.name }} · {{ c.encounter.patient.hospital_number }}</div>
+                <div class="text-sm">{{ c.procedure.name }} · {{ c.theatre.name }} · {{ c.scheduled_start|date:"d M Y H:i" }} · {{ c.expected_minutes }} min · {{ c.get_priority_display }}</div>
+                <div class="text-xs text-slate-600">{{ c.indication }}</div></div>
+            <span class="text-xs font-bold {% if c.status == 'READY' %}text-emerald-700{% elif c.status == 'CANCELLED' or c.status == 'POSTPONED' %}text-rose-700{% else %}text-slate-700{% endif %}">{{ c.get_status_display }}{% if c.status_reason %} · {{ c.status_reason }}{% endif %}</span>
+        </div>
+        {% if c.status == "BOOKED" or c.status == "READY" %}
+            {% if caps.SURGERY_RECORD %}
+            <form method="post" action="{% url 'surgery:checklist' c.pk %}" class="flex flex-wrap gap-3 text-xs">{% csrf_token %}
+                {% for field, label in checklist %}<label class="flex items-center gap-1"><input type="checkbox" name="{{ field }}" {% if field == 'consent_signed' and c.consent_signed %}checked{% elif field == 'identity_verified' and c.identity_verified %}checked{% elif field == 'site_marked' and c.site_marked %}checked{% elif field == 'fasting_confirmed' and c.fasting_confirmed %}checked{% elif field == 'anaesthesia_assessed' and c.anaesthesia_assessed %}checked{% endif %}> {{ label }}</label>{% endfor %}
+                <button class="text-teal-700 font-bold">Save checklist</button>
+            </form>
+            {% endif %}
+            {% if caps.SURGERY_RECORD and c.status == "READY" %}
+            <form method="post" action="{% url 'surgery:start' c.pk %}">{% csrf_token %}<button class="text-teal-700 font-bold text-xs">Start in theatre</button></form>
+            {% endif %}
+            {% if caps.SURGERY_BOOK %}
+            <form method="post" action="{% url 'surgery:stop' c.pk %}" class="flex gap-1 items-center text-xs">{% csrf_token %}
+                <select name="kind" class="border rounded px-1 py-1"><option value="CANCELLED">Cancel</option><option value="POSTPONED">Postpone</option></select>
+                <input name="reason" required placeholder="Reason (required)" class="border rounded px-2 py-1 w-56">
+                <button class="text-rose-700 font-bold">Save</button>
+            </form>
+            {% endif %}
+        {% elif c.status == "IN_THEATRE" and caps.SURGERY_RECORD %}
+            <form method="post" action="{% url 'surgery:complete' c.pk %}" class="grid md:grid-cols-3 gap-2 text-xs" novalidate data-validate>{% csrf_token %}
+                <textarea name="procedure_performed" required data-required data-label="Procedure performed" rows="2" placeholder="Procedure performed" class="border rounded-lg px-2 py-1 md:col-span-3"></textarea>
+                <textarea name="findings" rows="2" placeholder="Findings" class="border rounded-lg px-2 py-1 md:col-span-2"></textarea>
+                <input name="anaesthesia_type" required data-required data-label="Anaesthesia" placeholder="Anaesthesia given" class="border rounded-lg px-2 py-1">
+                <input name="anaesthetist" placeholder="Anaesthetist" class="border rounded-lg px-2 py-1">
+                <input name="ended_at" type="datetime-local" required data-required data-label="End time" class="border rounded-lg px-2 py-1">
+                <select name="recovery_disposition" required data-required data-label="Recovery" class="border rounded-lg px-2 py-1"><option value="">Recovery after theatre</option>{% for code, label in recovery %}<option value="{{ code }}">{{ label }}</option>{% endfor %}</select>
+                <label class="flex items-center gap-1"><input type="checkbox" name="had_complication"> Complication</label>
+                <input name="complications" placeholder="Describe complication (if any)" class="border rounded-lg px-2 py-1 md:col-span-2">
+                <input name="recovery_notes" placeholder="Recovery notes" class="border rounded-lg px-2 py-1 md:col-span-3">
+                <button class="bg-teal-600 text-white px-3 py-1 rounded-lg font-bold md:col-span-3 w-fit">Save theatre record and complete</button>
+            </form>
+            {% include "includes/_validate.html" %}
+        {% endif %}
+    </section>
+    {% endwith %}

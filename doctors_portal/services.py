@@ -9,6 +9,10 @@ from django.db import transaction
 from core.audit import log_action
 from rules import Cap
 from staff.permissions import has_capability
+from lab import services as lab
+from pharmacy import services as pharmacy
+from radiology import services as radiology
+from surgery import services as surgery
 from triage import services as triage
 from triage.models import QueueEntry
 
@@ -62,8 +66,38 @@ def add_addendum(user, entry, note, text):
 
 
 @transaction.atomic
+def order_lab(user, entry, test):
+    require_in_consultation(entry)
+    return lab.order_test(user, entry.encounter, test)
+
+
+@transaction.atomic
+def prescribe(user, entry, medicine, data):
+    require_in_consultation(entry)
+    return pharmacy.prescribe(user, entry.encounter, medicine, data)
+
+
+@transaction.atomic
+def order_imaging(user, entry, procedure, data):
+    require_in_consultation(entry)
+    return radiology.order_imaging(user, entry.encounter, procedure, data)
+
+
+@transaction.atomic
 def complete(user, entry):
     require_in_consultation(entry)
     if not ClinicalNote.objects.filter(encounter=entry.encounter).exists():
         raise ValidationError("Write at least one clinical note before completing the visit.")
+    open_orders = lab.outstanding(entry.encounter).count()
+    if open_orders:
+        raise ValidationError(f"{open_orders} lab test(s) are not yet released. The visit can be completed "
+                              "once every ordered result is released.")
+    open_imaging = radiology.outstanding(entry.encounter).count()
+    if open_imaging:
+        raise ValidationError(f"{open_imaging} imaging order(s) are not yet released. The visit can be completed "
+                              "once every imaging report is released.")
+    open_cases = surgery.outstanding(entry.encounter).count()
+    if open_cases:
+        raise ValidationError(f"{open_cases} surgical case(s) are still booked or in theatre. The visit can be "
+                              "completed once each case is completed or stopped.")
     return triage.complete(user, entry)

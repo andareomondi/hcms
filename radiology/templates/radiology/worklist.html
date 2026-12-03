@@ -1,0 +1,59 @@
+{% extends "base.html" %} {% block title %}Imaging worklist{% endblock %} {% block content %}
+<div class="space-y-6">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900">Imaging worklist</h1>
+        <p class="text-sm text-slate-500">Ordered, arrived, performed, reported, verified, released. A report must be verified by a different radiologist before the doctor sees it.</p>
+    </div>
+    <div class="flex flex-wrap gap-2 text-xs font-bold">
+        <a href="?status=open" class="px-3 py-1.5 rounded-full border {% if status == 'open' %}bg-teal-600 text-white border-teal-600{% else %}bg-white text-slate-700 border-slate-300{% endif %}">Open</a>
+        {% for code, label in statuses %}
+        <a href="?status={{ code }}" class="px-3 py-1.5 rounded-full border {% if status == code %}bg-teal-600 text-white border-teal-600{% else %}bg-white text-slate-700 border-slate-300{% endif %}">{{ label }}</a>
+        {% endfor %}
+    </div>
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-x-auto">
+        <table class="min-w-full text-sm">
+            <thead class="bg-slate-50 text-xs uppercase text-slate-600">
+                <tr><th class="text-left px-4 py-2">Patient</th><th class="text-left px-4 py-2">Study</th><th class="text-left px-4 py-2">Status</th><th class="text-left px-4 py-2">Report</th><th class="text-left px-4 py-2">Action</th></tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+            {% for row in rows %}
+                {% with o=row.order r=row.report %}
+                <tr>
+                    <td class="px-4 py-2"><div class="font-semibold">{{ row.name }}</div><div class="text-xs text-slate-500">{{ o.encounter.patient.hospital_number }} · {{ o.get_priority_display }}</div></td>
+                    <td class="px-4 py-2">{{ o.procedure.name }} <span class="text-xs text-slate-500">{{ o.procedure.get_modality_display }}{% if o.body_side %} · {{ o.body_side }}{% endif %}</span><div class="text-xs text-slate-600">{{ o.indication }}</div></td>
+                    <td class="px-4 py-2">{{ o.get_status_display }}</td>
+                    <td class="px-4 py-2 text-xs">{% if r %}<div><span class="font-bold">Impression:</span> {{ r.impression }}</div>{% if r.critical %}<div class="text-rose-600 font-bold">Critical finding</div>{% endif %}{% if r.verified_by %}<div class="text-emerald-700">Verified</div>{% else %}<div class="text-slate-500">Not yet verified</div>{% endif %}{% else %}—{% endif %}</td>
+                    <td class="px-4 py-2">
+                        {% if o.status == "ORDERED" and caps.RADIOLOGY_PERFORM %}
+                        <form method="post" action="{% url 'radiology:action' o.pk %}">{% csrf_token %}<input type="hidden" name="action" value="arrive"><button class="text-teal-700 font-bold text-xs">Patient arrived</button></form>
+                        {% elif o.status == "ARRIVED" and caps.RADIOLOGY_PERFORM %}
+                        <form method="post" action="{% url 'radiology:action' o.pk %}">{% csrf_token %}<input type="hidden" name="action" value="perform"><button class="text-teal-700 font-bold text-xs">Study performed</button></form>
+                        {% elif o.status == "PERFORMED" and caps.RADIOLOGY_REPORT %}
+                        <form method="post" action="{% url 'radiology:action' o.pk %}" class="flex flex-col gap-1" novalidate>{% csrf_token %}<input type="hidden" name="action" value="report">
+                            <textarea name="findings" required rows="2" placeholder="Findings" class="border rounded-lg px-2 py-1 text-xs"></textarea>
+                            <textarea name="impression" required rows="2" placeholder="Impression" class="border rounded-lg px-2 py-1 text-xs"></textarea>
+                            <label class="text-xs flex items-center gap-1"><input type="checkbox" name="critical"> Critical finding</label>
+                            <button class="text-teal-700 font-bold text-xs text-left">Save report</button></form>
+                        {% elif o.status == "REPORTED" and caps.RADIOLOGY_VERIFY %}
+                        <form method="post" action="{% url 'radiology:action' o.pk %}" class="flex flex-col gap-1">{% csrf_token %}<input type="hidden" name="action" value="verify"><input name="reason" placeholder="Reason, only if you wrote this report" class="border rounded-lg px-2 py-1 text-xs"><button class="text-teal-700 font-bold text-xs text-left">Verify</button></form>
+                        {% elif o.status == "VERIFIED" and caps.RADIOLOGY_VERIFY %}
+                        <form method="post" action="{% url 'radiology:action' o.pk %}">{% csrf_token %}<input type="hidden" name="action" value="release"><button class="text-teal-700 font-bold text-xs">Release to doctor</button></form>
+                        {% elif o.status == "RELEASED" and caps.RADIOLOGY_REPORT %}
+                        <form method="post" action="{% url 'radiology:action' o.pk %}" class="flex flex-col gap-1" novalidate>{% csrf_token %}<input type="hidden" name="action" value="amend">
+                            <textarea name="findings" required rows="2" placeholder="Corrected findings" class="border rounded-lg px-2 py-1 text-xs">{{ r.findings }}</textarea>
+                            <textarea name="impression" required rows="2" placeholder="Corrected impression" class="border rounded-lg px-2 py-1 text-xs">{{ r.impression }}</textarea>
+                            <input name="reason" required placeholder="Reason for amendment" class="border rounded-lg px-2 py-1 text-xs">
+                            <button class="text-amber-700 font-bold text-xs text-left">Amend (new version)</button></form>
+                        {% else %}<span class="text-xs text-slate-400">—</span>{% endif %}
+                    </td>
+                </tr>
+                {% endwith %}
+            {% empty %}
+                <tr><td colspan="5" class="px-4 py-6 text-center text-slate-500 italic">No orders here.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% include "includes/_pagination.html" with page_obj=page_obj param="page" %}
+</div>
+{% endblock %}

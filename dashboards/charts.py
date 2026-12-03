@@ -19,6 +19,14 @@ import rules
 from patients.charts import BUILDERS as PATIENT_BUILDERS
 from triage.charts import BUILDERS as TRIAGE_BUILDERS
 from billing.charts import BUILDERS as BILLING_BUILDERS
+from lab.charts import BUILDERS as LAB_BUILDERS
+from pharmacy.charts import BUILDERS as PHARMACY_BUILDERS
+from radiology.charts import BUILDERS as RADIOLOGY_BUILDERS
+from wards.charts import BUILDERS as WARDS_BUILDERS
+from maternity.charts import BUILDERS as MATERNITY_BUILDERS
+from nursing.charts import BUILDERS as NURSING_BUILDERS
+from surgery.charts import BUILDERS as SURGERY_BUILDERS
+from claims.charts import BUILDERS as CLAIMS_BUILDERS
 from doctors_portal.charts import BUILDERS as DOCTOR_BUILDERS
 
 PERSONAL_CHARTS = {"hours_per_day", "sessions_by_status", "stays_per_location"}
@@ -160,6 +168,10 @@ BUILDERS = {
     "audit_by_action": audit_by_action,
     **PATIENT_BUILDERS,
     **TRIAGE_BUILDERS,
-    **BILLING_BUILDERS,
+    **BILLING_BUILDERS, **LAB_BUILDERS, **PHARMACY_BUILDERS, **RADIOLOGY_BUILDERS, **WARDS_BUILDERS,
+    **MATERNITY_BUILDERS,
+    **NURSING_BUILDERS,
+    **SURGERY_BUILDERS,
+    **CLAIMS_BUILDERS,
     **DOCTOR_BUILDERS,
 }

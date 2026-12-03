@@ -47,6 +47,25 @@ class Cap:
     LAB_ENTER_RESULT = "lab.enter_result"
     LAB_VERIFY = "lab.verify"
     LAB_AMEND = "lab.amend"
+    LAB_ORDER = "lab.order"
+    LAB_COLLECT = "lab.collect"
+    LAB_CATALOGUE = "lab.catalogue"
+    PHARMACY_PRESCRIBE = "pharmacy.prescribe"
+    PHARMACY_CATALOGUE = "pharmacy.catalogue"
+    PHARMACY_STOCK = "pharmacy.stock"
+    RADIOLOGY_ORDER = "radiology.order"
+    RADIOLOGY_PERFORM = "radiology.perform"
+    RADIOLOGY_VERIFY = "radiology.verify"
+    RADIOLOGY_CATALOGUE = "radiology.catalogue"
+    WARD_CONFIGURE = "ward.configure"
+    BED_MANAGE = "bed.manage"
+    ADMISSION_TRANSFER = "admission.transfer"
+    MATERNITY_RECORD = "maternity.record"
+    SURGERY_BOOK = "surgery.book"
+    SURGERY_RECORD = "surgery.record"
+    SURGERY_CATALOGUE = "surgery.catalogue"
+    CLAIM_MANAGE = "claim.manage"
+    BEDDAY_POST = "bedday.post"
     STAFF_APPROVE = "staff.approve_registration"
     STAFF_ASSIGN_ROLES = "staff.assign_roles"
     STAFF_DEACTIVATE = "staff.deactivate"
@@ -85,6 +104,7 @@ class NotifKind:
     SECURITY_ALERT = "SECURITY_ALERT"
     PATIENT_DEATH_PENDING = "PATIENT_DEATH_PENDING"
     PATIENT_DUPLICATE_REVIEW = "PATIENT_DUPLICATE_REVIEW"
+    CRITICAL_RESULT = "CRITICAL_RESULT"
 
 
 class LocKind:
@@ -123,24 +143,30 @@ ROLES = {
 
 CAPABILITIES = {
     Role.RECEPTION: [Cap.SHIFT_CLOCK, Cap.PATIENT_REGISTER, Cap.PATIENT_VIEW, Cap.ENCOUNTER_OPEN],
-    Role.TRIAGE_NURSE: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.TRIAGE_RECORD, Cap.ALLERGY_RECORD],
+    Role.TRIAGE_NURSE: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.TRIAGE_RECORD, Cap.ALLERGY_RECORD, Cap.LAB_COLLECT],
     Role.DOCTOR: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.CLINICAL_CONSULT, Cap.CLINICAL_ADMIT, Cap.TRIAGE_CALL,
-                  Cap.ALLERGY_RECORD, Cap.DEATH_REQUEST],
+                  Cap.ALLERGY_RECORD, Cap.DEATH_REQUEST, Cap.LAB_ORDER, Cap.PHARMACY_PRESCRIBE,
+                  Cap.RADIOLOGY_ORDER, Cap.MATERNITY_RECORD, Cap.SURGERY_BOOK, Cap.SURGERY_RECORD],
     Role.NURSE: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.NURSE_ADMINISTER, Cap.ALLERGY_RECORD,
-                 Cap.DEATH_REQUEST],
-    Role.PHARMACIST: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.PHARMACY_DISPENSE],
-    Role.RADIOLOGIST: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.RADIOLOGY_REPORT],
+                 Cap.DEATH_REQUEST, Cap.LAB_COLLECT, Cap.BED_MANAGE, Cap.ADMISSION_TRANSFER,
+                 Cap.MATERNITY_RECORD, Cap.SURGERY_RECORD],
+    Role.PHARMACIST: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.PHARMACY_DISPENSE, Cap.PHARMACY_CATALOGUE,
+                      Cap.PHARMACY_STOCK],
+    Role.RADIOLOGIST: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.RADIOLOGY_REPORT, Cap.RADIOLOGY_PERFORM,
+                       Cap.RADIOLOGY_VERIFY, Cap.RADIOLOGY_CATALOGUE],
     Role.BILLING: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.BILLING_POST, Cap.BILLING_PAY,
-                   Cap.BILLING_REFUND, Cap.BILLING_PRICES],
+                   Cap.BILLING_REFUND, Cap.BILLING_PRICES, Cap.CLAIM_MANAGE, Cap.BEDDAY_POST],
     Role.LAB_TECHNICIAN: [Cap.SHIFT_CLOCK, Cap.LAB_RECEIVE, Cap.LAB_ENTER_RESULT],
     Role.LAB_SUPERVISOR: [Cap.SHIFT_CLOCK, Cap.LAB_RECEIVE, Cap.LAB_ENTER_RESULT,
-                          Cap.LAB_VERIFY, Cap.LAB_AMEND],
+                          Cap.LAB_VERIFY, Cap.LAB_AMEND, Cap.LAB_CATALOGUE],
     Role.ADMIN: [Cap.STAFF_APPROVE, Cap.STAFF_ASSIGN_ROLES, Cap.STAFF_DEACTIVATE,
                  Cap.STAFF_REACTIVATE, Cap.LOCATIONS_MANAGE, Cap.DASHBOARD_ADMIN,
                  Cap.AUDIT_VIEW, Cap.RULES_VIEW, Cap.RULES_EDIT, Cap.BROWSERS_MANAGE, Cap.BILLING_POST, Cap.BILLING_PAY, Cap.BILLING_REFUND, Cap.BILLING_PRICES,
                  Cap.ENCOUNTER_OPEN,
                  Cap.PATIENT_REGISTER, Cap.PATIENT_VIEW, Cap.PATIENT_CORRECT, Cap.PATIENT_VOID,
-                 Cap.DEATH_REQUEST, Cap.DEATH_APPROVE],
+                 Cap.DEATH_REQUEST, Cap.DEATH_APPROVE, Cap.LAB_CATALOGUE, Cap.PHARMACY_CATALOGUE,
+                 Cap.RADIOLOGY_CATALOGUE, Cap.WARD_CONFIGURE, Cap.SURGERY_CATALOGUE, Cap.CLAIM_MANAGE,
+                 Cap.BEDDAY_POST],
 }
 
 # ---------------------------------------------------------------------------
@@ -246,6 +272,7 @@ NOTIFICATION_KINDS = [
     ("SECURITY_ALERT", "Security alert"),
     ("PATIENT_DEATH_PENDING", "Death record waiting for approval"),
     ("PATIENT_DUPLICATE_REVIEW", "Possible duplicate patient to review"),
+    ("CRITICAL_RESULT", "Critical result needs acknowledgement"),
 ]
 
 # ---------------------------------------------------------------------------
@@ -274,6 +301,7 @@ ENCOUNTER_TYPES = {
     "PREGNANCY_CHECKUP": {"label": "Pregnancy checkup", "prepay": True, "priority": 1},
     "EMERGENCY": {"label": "Emergency", "prepay": False, "priority": 2},
     "RESUSCITATION": {"label": "Resuscitation", "prepay": False, "priority": 3},
+    "MATERNITY": {"label": "Maternity", "prepay": False, "priority": 2},
 }
 
 # Queue order: the highest number is called first, then the earliest arrival.
@@ -325,6 +353,7 @@ PASSWORD = {  # SUPERUSER_ONLY
 SCHEDULE = {  # SUPERUSER_ONLY
     "close_overdue_shifts": {"every_minutes": 5},
     "registration_window_check": {"hour": 0, "minute": 10},
+    "post_bed_days": {"hour": 0, "minute": 5},
     "shift_summary_digest": {"hour": 7, "minute": 0},
     "pending_registrations_digest": {"hour": 8, "minute": 0},
     "daily_db_backup": {"hour": 2, "minute": 0},
@@ -385,6 +414,35 @@ SUPERUSER_ONLY_SECTIONS = ["REGISTRATION", "EMAIL", "ADMIN_CREATION", "PASSWORD"
 # ---------------------------------------------------------------------------
 
 CHART_DECLARATIONS = {
+    "pharmacy.Medicine":          ["medicines_by_form"],
+    "pharmacy.Prescription":      ["prescriptions_by_status"],
+    "pharmacy.Dispense":          ["dispensed_per_day"],
+    "pharmacy.StockBatch":        ["stock_expiry_status"],
+    "pharmacy.StockMovement":     ["stock_movements_by_kind"],
+    "radiology.ImagingProcedure": ["procedures_by_modality"],
+    "radiology.ImagingOrder":     ["imaging_by_status", "imaging_per_day"],
+    "radiology.ImagingReport":    ["reports_by_critical"],
+    "wards.Ward":                 ["occupancy_by_ward"],
+    "wards.Bed":                  ["bed_status"],
+    "wards.BedStatusLog":         ["bed_changes_per_day"],
+    "wards.Admission":            ["admissions_per_day", "admissions_by_type"],
+    "wards.Transfer":             ["transfers_per_day"],
+    "maternity.Pregnancy":        ["pregnancies_by_status"],
+    "maternity.ANCVisit":         ["anc_visits_per_month"],
+    "maternity.Delivery":         ["deliveries_by_type"],
+    "maternity.Newborn":          ["newborns_by_sex"],
+    "lab.LabOrder":               ["lab_orders_by_status", "lab_orders_per_day"],
+    "nursing.Observation":        ["observations_per_day"],
+    "nursing.Administration":     ["administrations_by_outcome"],
+    "surgery.Theatre":            ["cases_by_theatre"],
+    "surgery.SurgicalProcedure":  ["procedures_booked"],
+    "surgery.SurgicalCase":       ["cases_by_status", "cases_per_day"],
+    "surgery.TheatreRecord":      ["complications_by_flag"],
+    "claims.ClaimRecord":         ["claims_by_status", "claimed_vs_approved"],
+    "wards.BedType":              ["bed_types_occupancy"],
+    "wards.BedDay":               ["bed_days_per_day"],
+    "lab.LabResult":              ["lab_flags_by_kind"],
+    "lab.TestCatalogue":          ["tests_by_specimen"],
     "staff.User":                 ["staff_by_role"],
     "staff.Department":           ["staff_by_department"],
     "staff.EmployeeIdCounter":    ["employee_ids_by_role_code"],

@@ -61,6 +61,15 @@ INSTALLED_APPS = [
     "triage",
     "billing",
     "doctors_portal",
+    "lab",
+    "pharmacy",
+    "radiology",
+    "wards",
+    "maternity",
+    "nursing",
+    "surgery",
+    "claims",
+    "administration",
     "access",
 ]
 

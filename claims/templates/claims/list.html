@@ -1,0 +1,46 @@
+{% extends "base.html" %} {% block title %}SHA claim records{% endblock %} {% block content %}
+<div class="space-y-6">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900">SHA claim records</h1>
+        <p class="text-sm text-slate-500">Internal records only. HCMS does not connect to SHA. Submit the claim through SHA's own channel, then record the status and decision here.</p>
+    </div>
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700 mb-3">Prepare a claim record</h2>
+        <form method="post" action="{% url 'claims:prepare' %}" class="grid md:grid-cols-4 gap-2 text-sm" novalidate data-validate>{% csrf_token %}
+            <input name="hospital_number" required data-required data-label="Hospital number" placeholder="Hospital number" class="border rounded-lg px-2 py-1">
+            <input name="encounter" required data-required data-label="Visit ID" placeholder="Visit ID (from the patient's visit)" class="border rounded-lg px-2 py-1">
+            <input name="member_number" required data-required data-label="SHA member number" placeholder="SHA member number" class="border rounded-lg px-2 py-1">
+            <button class="bg-teal-600 text-white px-3 py-1 rounded-lg text-xs font-bold">Prepare from approved charges</button>
+        </form>
+        {% include "includes/_validate.html" %}
+    </section>
+    {% for row in rows %}
+    {% with cl=row.claim %}
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 text-sm space-y-2">
+        <div class="flex flex-wrap justify-between gap-2"><span class="font-semibold">{{ row.name }} · {{ cl.encounter.patient.hospital_number }} · member {{ cl.member_number }}</span>
+            <span class="font-bold">{{ cl.get_status_display }}</span></div>
+        <div class="text-xs text-slate-600">Claimed KES {{ cl.claimed_amount }}{% if cl.approved_amount is not None %} · approved KES {{ cl.approved_amount }}{% endif %}{% if cl.rejection_reason %} · {{ cl.rejection_reason }}{% endif %}</div>
+        <div class="flex flex-wrap gap-3 text-xs">
+            {% if cl.status == "DRAFT" %}
+            <form method="post" action="{% url 'claims:act' cl.pk %}">{% csrf_token %}<input type="hidden" name="action" value="submit"><button class="text-teal-700 font-bold">Mark submitted to SHA</button></form>
+            {% elif cl.status == "SUBMITTED" %}
+            <form method="post" action="{% url 'claims:act' cl.pk %}" class="flex flex-wrap gap-1 items-center">{% csrf_token %}<input type="hidden" name="action" value="decide">
+                <select name="decision" class="border rounded px-1 py-1"><option value="APPROVED">Approved in full</option><option value="PARTLY_APPROVED">Partly approved</option><option value="REJECTED">Rejected</option></select>
+                <input name="approved_amount" placeholder="Approved KES (partly)" class="border rounded px-2 py-1 w-40">
+                <input name="reason" placeholder="Rejection reason" class="border rounded px-2 py-1 w-56">
+                <button class="text-teal-700 font-bold">Record decision</button></form>
+            {% elif cl.status == "REJECTED" %}
+            <form method="post" action="{% url 'claims:act' cl.pk %}" class="flex flex-wrap gap-1 items-center">{% csrf_token %}<input type="hidden" name="action" value="correct">
+                <input name="member_number" placeholder="Corrected member number" class="border rounded px-2 py-1 w-44">
+                <input name="reason" required placeholder="What was corrected" class="border rounded px-2 py-1 w-56">
+                <button class="text-amber-700 font-bold">Correct and return to draft</button></form>
+            {% endif %}
+        </div>
+    </section>
+    {% endwith %}
+    {% empty %}
+    <p class="text-sm text-slate-500 italic">No claim records yet.</p>
+    {% endfor %}
+    {% include "includes/_pagination.html" with page_obj=page_obj param="page" %}
+</div>
+{% endblock %}

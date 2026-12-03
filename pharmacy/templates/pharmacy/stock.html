@@ -1,0 +1,94 @@
+{% extends "base.html" %} {% block title %}Medicines & stock{% endblock %} {% block content %}
+<div class="space-y-6">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900">Medicines & stock</h1>
+        <p class="text-sm text-slate-500">Stock is changed only by receipts, adjustments and write-offs, each recorded. Negative stock is refused.</p>
+    </div>
+    {% if low %}
+    <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-sm"><span class="font-bold text-amber-800">Low stock:</span>
+        {% for row in low %}{{ row.medicine }} ({{ row.on_hand }} left, reorder at {{ row.medicine.reorder_level }}){% if not forloop.last %}; {% endif %}{% endfor %}</div>
+    {% endif %}
+    {% if can_catalogue %}
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700 mb-3">{% if editing %}Edit {{ editing.code }}{% else %}Add a medicine{% endif %}</h2>
+        <form method="post" action="{% if editing %}{% url 'pharmacy:update_medicine' editing.pk %}{% else %}{% url 'pharmacy:save_medicine' %}{% endif %}" class="grid md:grid-cols-4 gap-3 text-sm" novalidate data-validate>
+            {% csrf_token %}
+            <label class="space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Code *</span><input name="code" required data-required data-label="Code" value="{{ editing.code|default:'' }}" class="w-full border rounded-xl px-3 py-2"></label>
+            <label class="space-y-1 md:col-span-2"><span class="text-xs font-semibold uppercase text-slate-600">Generic name *</span><input name="generic_name" required data-required data-label="Generic name" value="{{ editing.generic_name|default:'' }}" class="w-full border rounded-xl px-3 py-2"></label>
+            <label class="space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Brand</span><input name="brand_name" value="{{ editing.brand_name|default:'' }}" class="w-full border rounded-xl px-3 py-2"></label>
+            <label class="space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Strength</span><input name="strength" value="{{ editing.strength|default:'' }}" class="w-full border rounded-xl px-3 py-2"></label>
+            <label class="space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Form</span><input name="form" value="{{ editing.form|default:'' }}" class="w-full border rounded-xl px-3 py-2"></label>
+            <label class="space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Route</span><input name="route" value="{{ editing.route|default:'' }}" class="w-full border rounded-xl px-3 py-2"></label>
+            <label class="space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Unit</span><input name="unit" value="{{ editing.unit|default:'unit' }}" class="w-full border rounded-xl px-3 py-2"></label>
+            <label class="space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Reorder level</span><input name="reorder_level" inputmode="numeric" value="{{ editing.reorder_level|default:0 }}" class="w-full border rounded-xl px-3 py-2"></label>
+            <label class="space-y-1 md:col-span-2"><span class="text-xs font-semibold uppercase text-slate-600">Price (per unit)</span>
+                <select name="price_item" class="w-full border rounded-xl px-3 py-2"><option value="">No price yet</option>
+                    {% for p in prices %}<option value="{{ p.pk }}" {% if editing.price_item_id == p.pk %}selected{% endif %}>{{ p.name }} · KES {{ p.amount }}</option>{% endfor %}
+                </select></label>
+            <label class="flex items-center gap-2"><input type="checkbox" name="controlled" {% if editing.controlled %}checked{% endif %}> Controlled</label>
+            <label class="flex items-center gap-2"><input type="checkbox" name="active" {% if not editing or editing.active %}checked{% endif %}> Active</label>
+            <div class="md:col-span-4"><button class="bg-teal-600 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-teal-700">Save medicine</button>
+                {% if editing %}<a href="{% url 'pharmacy:stock' %}" class="ml-3 text-sm text-slate-600 hover:underline">Cancel</a>{% endif %}</div>
+        </form>
+        {% include "includes/_validate.html" %}
+    </section>
+    {% endif %}
+
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-x-auto">
+        <table class="min-w-full text-sm">
+            <thead class="bg-slate-50 text-xs uppercase text-slate-600">
+                <tr><th class="text-left px-4 py-2">Medicine</th><th class="text-left px-4 py-2">Form / route</th><th class="text-left px-4 py-2">Reorder</th><th class="text-left px-4 py-2">Price</th><th class="text-left px-4 py-2">State</th><th class="text-left px-4 py-2">Receive stock</th><th></th></tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+            {% for m in medicines %}
+                <tr>
+                    <td class="px-4 py-2"><div class="font-semibold">{{ m }}</div><div class="text-xs text-slate-500">{{ m.code }}{% if m.brand_name %} · {{ m.brand_name }}{% endif %}{% if m.controlled %} · controlled{% endif %}</div></td>
+                    <td class="px-4 py-2">{{ m.form|default:"—" }} / {{ m.route|default:"—" }}</td>
+                    <td class="px-4 py-2">{{ m.reorder_level }}</td>
+                    <td class="px-4 py-2">{% if m.price_item %}KES {{ m.price_item.amount }}{% else %}<span class="text-amber-700 font-bold">No price</span>{% endif %}</td>
+                    <td class="px-4 py-2">{% if m.active %}Active{% else %}Inactive{% endif %}</td>
+                    <td class="px-4 py-2">{% if can_stock %}
+                        <form method="post" action="{% url 'pharmacy:receive' m.pk %}" class="flex flex-wrap gap-1" novalidate>{% csrf_token %}
+                            <input name="batch_number" required placeholder="Batch" class="border rounded-lg px-2 py-1 text-xs w-24">
+                            <input name="expiry_date" required type="date" class="border rounded-lg px-2 py-1 text-xs">
+                            <input name="quantity" required inputmode="numeric" placeholder="Qty" class="border rounded-lg px-2 py-1 text-xs w-20">
+                            <button class="text-teal-700 font-bold text-xs">Receive</button>
+                        </form>{% endif %}
+                    </td>
+                    <td class="px-4 py-2">{% if can_catalogue %}<a href="?edit={{ m.pk }}" class="text-teal-700 font-bold text-xs">Edit</a>{% endif %}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="7" class="px-4 py-6 text-center text-slate-500 italic">No medicines yet.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% include "includes/_pagination.html" with page_obj=page_obj param="page" %}
+
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-x-auto">
+        <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700 p-4">Batches (oldest expiry first)</h2>
+        <table class="min-w-full text-sm">
+            <thead class="bg-slate-50 text-xs uppercase text-slate-600"><tr><th class="text-left px-4 py-2">Medicine</th><th class="text-left px-4 py-2">Batch</th><th class="text-left px-4 py-2">Expiry</th><th class="text-left px-4 py-2">On hand</th><th class="text-left px-4 py-2">Change (adjust or write-off)</th></tr></thead>
+            <tbody class="divide-y divide-slate-100">
+            {% for row in batch_rows %}
+                <tr class="{% if row.state == 'EXPIRED' %}bg-rose-50{% elif row.state == 'EXPIRING' %}bg-amber-50{% endif %}">
+                    <td class="px-4 py-2">{{ row.batch.medicine }}</td>
+                    <td class="px-4 py-2 font-mono text-xs">{{ row.batch.batch_number }}</td>
+                    <td class="px-4 py-2">{{ row.batch.expiry_date|date:"d M Y" }} {% if row.state == 'EXPIRED' %}<span class="text-rose-700 font-bold text-xs">Expired</span>{% elif row.state == 'EXPIRING' %}<span class="text-amber-700 font-bold text-xs">Expiring</span>{% endif %}</td>
+                    <td class="px-4 py-2">{{ row.on_hand }}</td>
+                    <td class="px-4 py-2">{% if can_stock %}
+                        <form method="post" action="{% url 'pharmacy:change_stock' row.batch.pk %}" class="flex flex-wrap gap-1" novalidate>{% csrf_token %}
+                            <select name="kind" class="border rounded-lg px-2 py-1 text-xs"><option value="ADJUST">Adjust (+/−)</option><option value="WRITE_OFF">Write-off (−)</option></select>
+                            <input name="quantity" required inputmode="numeric" placeholder="e.g. -5" class="border rounded-lg px-2 py-1 text-xs w-20">
+                            <input name="reason" required placeholder="Reason" class="border rounded-lg px-2 py-1 text-xs w-40">
+                            <button class="text-amber-700 font-bold text-xs">Save</button>
+                        </form>{% endif %}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="5" class="px-4 py-6 text-center text-slate-500 italic">No stock received yet.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </section>
+</div>
+{% endblock %}

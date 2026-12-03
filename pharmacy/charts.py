@@ -1,0 +1,52 @@
+"""Pharmacy dashboard builders. Same contract as dashboards.charts (scope None = whole system)."""
+from collections import Counter
+
+from triage.charts import _bar, _doughnut, _per_day
+
+from .models import Dispense, Medicine, Prescription, StockBatch, StockMovement
+from .services import expiry_state
+
+
+def medicines_by_form(scope=None):
+    counts = Counter(m.form or "Not set" for m in Medicine.objects.filter(active=True))
+    keys = sorted(counts)
+    return _doughnut(keys, [counts[k] for k in keys], "Active medicines by form")
+
+
+def prescriptions_by_status(scope=None):
+    labels = dict(Prescription.STATUS)
+    counts = Counter(Prescription.objects.values_list("status", flat=True))
+    keys = list(labels)
+    return _bar([labels[k] for k in keys], [counts.get(k, 0) for k in keys], "Prescriptions by status")
+
+
+def dispensed_per_day(scope=None):
+    labels, values = _per_day(Dispense.objects.all(), "dispensed_at")
+    return _bar(labels, values, "Dispensings per day")
+
+
+def stock_expiry_status(scope=None):
+    counts = Counter(expiry_state(b) for b in StockBatch.objects.all() if _has_stock(b))
+    keys = [("OK", "Within date"), ("EXPIRING", "Expiring in 90 days"), ("EXPIRED", "Expired")]
+    return _bar([label for _, label in keys], [counts.get(k, 0) for k, _ in keys],
+                "Batches with stock, by expiry")
+
+
+def _has_stock(batch):
+    return batch.movements.exists() and sum(m.quantity for m in batch.movements.all()) > 0
+
+
+def stock_movements_by_kind(scope=None):
+    labels = dict(StockMovement.KIND)
+    counts = Counter(StockMovement.objects.values_list("kind", flat=True))
+    keys = list(labels)
+    return _doughnut([labels[k] for k in keys], [counts.get(k, 0) for k in keys], "Stock movements by kind")
+
+
+BUILDERS = {
+    "medicines_by_form": medicines_by_form,
+    "prescriptions_by_status": prescriptions_by_status,
+    "dispensed_per_day": dispensed_per_day,
+    "stock_expiry_status": stock_expiry_status,
+    "stock_movements_by_kind": stock_movements_by_kind,
+}

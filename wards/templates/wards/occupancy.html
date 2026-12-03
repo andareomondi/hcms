@@ -1,0 +1,20 @@
+{% extends "base.html" %} {% block title %}Occupancy log{% endblock %} {% block content %}
+<div class="space-y-6">
+    <div>
+        <a href="{% url 'wards:board' %}" class="text-xs text-slate-500 hover:underline">← Bed board</a>
+        <h1 class="text-2xl font-bold text-slate-900">Occupancy log</h1>
+        <p class="text-sm text-slate-500">Who has been in each bed, newest first. Filter by ward or by a day (a stay covers the day it was in the bed).</p>
+    </div>
+    <form method="get" class="flex flex-wrap gap-2 text-sm">
+        <select name="ward" class="border rounded-lg px-2 py-1"><option value="">All wards</option>
+            {% for w in wards %}<option value="{{ w.pk }}" {% if ward_id == w.pk|stringformat:"s" %}selected{% endif %}>{{ w.name }}</option>{% endfor %}</select>
+        <input type="date" name="date" value="{{ day }}" class="border rounded-lg px-2 py-1">
+        <button class="bg-teal-600 text-white px-3 py-1 rounded-lg text-xs font-bold">Filter</button>
+    </form>
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-x-auto">
+        <table class="w-full text-sm min-w-[640px]"><thead class="bg-slate-50 text-xs uppercase text-slate-500"><tr><th class="text-left p-3">Ward and bed</th><th class="text-left">Patient</th><th class="text-left">Admitted</th><th class="text-left">Discharged</th><th class="text-left">Status</th></tr></thead>
+        <tbody>{% for stay in rows %}<tr class="border-t"><td class="p-3">{{ stay.bed.ward.name }} · {{ stay.bed.label }}</td><td>{{ stay.patient.hospital_number }}</td><td>{{ stay.admitted_at|date:"d M Y H:i" }}</td><td>{{ stay.discharged_at|date:"d M Y H:i"|default:"-" }}</td><td>{{ stay.get_status_display }}</td></tr>{% empty %}<tr><td colspan="5" class="p-3 text-slate-500 italic">No stays match.</td></tr>{% endfor %}</tbody></table>
+    </div>
+    {% include "includes/_pagination.html" with page_obj=page_obj param="page" %}
+</div>
+{% endblock %}

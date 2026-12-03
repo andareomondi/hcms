@@ -1,0 +1,19 @@
+{% extends "base.html" %} {% block title %}Bed history{% endblock %} {% block content %}
+<div class="space-y-6">
+    <div>
+        <a href="{% url 'wards:board' %}" class="text-xs text-slate-500 hover:underline">← Bed board</a>
+        <h1 class="text-2xl font-bold text-slate-900">{{ bed.ward.name }} · Bed {{ bed.label }}</h1>
+        <p class="text-sm text-slate-500">Current status: {{ bed.get_status_display }}{% if bed.status_reason %} · {{ bed.status_reason }}{% endif %}</p>
+    </div>
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700 mb-3">Status changes</h2>
+        <table class="w-full text-sm"><thead class="text-xs uppercase text-slate-500"><tr><th class="text-left py-1">When</th><th class="text-left">From</th><th class="text-left">To</th><th class="text-left">Reason</th><th class="text-left">By</th></tr></thead>
+        <tbody>{% for log in logs %}<tr class="border-t"><td class="py-1">{{ log.changed_at|date:"d M Y H:i" }}</td><td>{{ log.from_status }}</td><td>{{ log.to_status }}</td><td>{{ log.reason }}</td><td>{{ log.actor.email }}</td></tr>{% empty %}<tr><td colspan="5" class="py-2 text-slate-500 italic">No changes recorded.</td></tr>{% endfor %}</tbody></table>
+    </section>
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700 mb-3">Stays in this bed</h2>
+        <table class="w-full text-sm"><thead class="text-xs uppercase text-slate-500"><tr><th class="text-left py-1">Patient</th><th class="text-left">Admitted</th><th class="text-left">Discharged</th><th class="text-left">Status</th></tr></thead>
+        <tbody>{% for stay in stays %}<tr class="border-t"><td class="py-1">{{ stay.patient.hospital_number }}</td><td>{{ stay.admitted_at|date:"d M Y H:i" }}</td><td>{{ stay.discharged_at|date:"d M Y H:i"|default:"-" }}</td><td>{{ stay.get_status_display }}</td></tr>{% empty %}<tr><td colspan="4" class="py-2 text-slate-500 italic">No stays yet.</td></tr>{% endfor %}</tbody></table>
+    </section>
+</div>
+{% endblock %}

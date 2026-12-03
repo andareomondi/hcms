@@ -1,0 +1,11 @@
+{% extends "base.html" %} {% block title %}Surgical case{% endblock %} {% block content %}
+<div class="space-y-6">
+    <div class="flex flex-wrap justify-between gap-2">
+        <h1 class="text-2xl font-bold text-slate-900">Surgical case</h1>
+        <a href="{% url 'surgery:list' %}" class="text-teal-700 text-sm font-bold">All theatre cases</a>
+    </div>
+    {% for row in rows %}
+    {% include "surgery/_case_card.html" %}
+    {% endfor %}
+</div>
+{% endblock %}

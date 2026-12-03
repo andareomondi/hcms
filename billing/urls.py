@@ -10,5 +10,6 @@ urlpatterns = [
     path("encounters/<uuid:pk>/action/", views.encounter_action, name="action"),
     path("payments/<uuid:pk>/receipt/", views.receipt, name="receipt"),
     path("prices/", views.prices, name="prices"),
+    path("prices/new/", views.create_price, name="create_price"),
     path("prices/<int:pk>/set/", views.set_price, name="set_price"),
 ]

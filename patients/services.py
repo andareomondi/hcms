@@ -288,12 +288,12 @@ def registry_row(patient):
 
 @transaction.atomic
 def create_patient(actor, *, first_name, last_name, sex, date_of_birth, identifiers=(), phone="",
-                   consent=None, override=False, override_reason=""):
+                   consent=None, override=False, override_reason="", registration_cap=Cap.PATIENT_REGISTER):
     """
     Registers a new patient. Raises DuplicateFound when an exact match exists and override is False.
     With override, the match is recorded as a possible duplicate for admin review.
     """
-    require(actor, Cap.PATIENT_REGISTER)
+    require(actor, registration_cap)
     first, last = _clean(first_name), _clean(last_name)
     if not first or not last:
         raise ValidationError("First name and last name are both required.")

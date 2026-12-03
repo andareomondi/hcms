@@ -64,6 +64,136 @@
         </section>
     </div>
 
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
+        <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">Laboratory</h2>
+        {% if in_progress %}
+        <form method="post" action="{% url 'doctors_portal:order_lab' encounter.pk %}" class="flex flex-wrap gap-2 items-end">{% csrf_token %}
+            <label class="flex-1 min-w-[16rem] space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Order a test</span>
+                <select name="test" class="w-full border rounded-xl px-3 py-2 text-sm" {% if not tests %}disabled{% endif %}>
+                    {% for t in tests %}<option value="{{ t.pk }}">{{ t.name }} ({{ t.code }}) · KES {{ t.price_item.amount }}</option>{% endfor %}
+                </select></label>
+            <button class="bg-teal-600 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-teal-700" {% if not tests %}disabled{% endif %}>Order</button>
+            {% if not tests %}<p class="text-xs text-slate-500 w-full">No priced tests are set up in the catalogue yet.</p>{% endif %}
+        </form>
+        {% endif %}
+        <table class="min-w-full text-sm">
+            <thead class="text-xs uppercase text-slate-500"><tr><th class="text-left py-1">Test</th><th class="text-left py-1">Status</th><th class="text-left py-1">Released result</th></tr></thead>
+            <tbody class="divide-y divide-slate-100">
+            {% for row in lab_rows %}
+                <tr><td class="py-2">{{ row.order.test.name }}</td><td class="py-2">{{ row.order.get_status_display }}</td>
+                    <td class="py-2">{% if row.result %}<span class="font-semibold">{{ row.result.value_text }} {{ row.order.test.unit }}</span> <span class="text-xs {% if row.result.flag == 'NORMAL' or row.result.flag == 'NONE' %}text-slate-500{% else %}text-rose-600 font-bold{% endif %}">{{ row.result.get_flag_display }}</span>{% else %}<span class="text-slate-400">Not released yet</span>{% endif %}</td></tr>
+            {% empty %}
+                <tr><td colspan="3" class="py-2 text-slate-500 italic">No tests ordered for this visit.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </section>
+
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
+        <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">Prescriptions</h2>
+        {% if in_progress %}
+        <form method="post" action="{% url 'doctors_portal:prescribe' encounter.pk %}" class="grid md:grid-cols-6 gap-2 items-end text-sm" novalidate data-validate>{% csrf_token %}
+            <label class="md:col-span-2 space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Medicine</span>
+                <select name="medicine" required data-required data-label="Medicine" class="w-full border rounded-xl px-2 py-2"><option value="">Choose</option>
+                    {% for m in medicines %}<option value="{{ m.pk }}">{{ m }} · {{ m.form }}</option>{% endfor %}</select></label>
+            <input name="dose" required data-required data-label="Dose" placeholder="Dose" class="border rounded-xl px-2 py-2">
+            <input name="frequency" required data-required data-label="Frequency" placeholder="Frequency" class="border rounded-xl px-2 py-2">
+            <input name="duration_days" required inputmode="numeric" data-required data-label="Duration (days)" placeholder="Days" class="border rounded-xl px-2 py-2">
+            <input name="quantity" required inputmode="numeric" data-required data-label="Quantity" placeholder="Quantity" class="border rounded-xl px-2 py-2">
+            <input name="instructions" placeholder="Instructions" class="border rounded-xl px-2 py-2 md:col-span-4">
+            <button class="bg-teal-600 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-teal-700 md:col-span-2" {% if not medicines %}disabled{% endif %}>Prescribe</button>
+            {% if not medicines %}<p class="text-xs text-slate-500 md:col-span-6">No priced medicines are in the pharmacy catalogue yet.</p>{% endif %}
+        </form>
+        {% include "includes/_validate.html" %}
+        {% endif %}
+        <ul class="text-sm divide-y divide-slate-100">
+        {% for rx in prescriptions %}
+            <li class="py-2">{{ rx.medicine }} · {{ rx.dose }} · {{ rx.frequency }} · {{ rx.duration_days }} day(s) · qty {{ rx.quantity }} <span class="text-xs font-bold text-slate-600">{{ rx.get_status_display }}</span></li>
+        {% empty %}<li class="py-2 text-slate-500 italic">No prescriptions for this visit.</li>{% endfor %}
+        </ul>
+    </section>
+
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-3">
+    <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">Surgery</h2>
+    {% if in_progress and can_book_surgery %}
+    <form method="post" action="{% url 'surgery:book' encounter.pk %}" class="grid md:grid-cols-4 gap-2 items-end text-sm" novalidate data-validate>{% csrf_token %}
+        <label class="space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Procedure</span>
+            <select name="procedure" required data-required data-label="Procedure" class="w-full border rounded-xl px-2 py-2"><option value="">Choose</option>
+                {% for p in surgery_procedures %}<option value="{{ p.pk }}">{{ p.name }} · KES {{ p.price_item.amount }}</option>{% endfor %}</select></label>
+        <label class="space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Theatre</span>
+            <select name="theatre" required data-required data-label="Theatre" class="w-full border rounded-xl px-2 py-2"><option value="">Choose</option>
+                {% for t in theatres %}<option value="{{ t.pk }}">{{ t.name }}</option>{% endfor %}</select></label>
+        <label class="space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Start</span>
+            <input type="datetime-local" name="scheduled_start" required data-required data-label="Start" class="w-full border rounded-xl px-2 py-2"></label>
+        <label class="space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Expected minutes</span>
+            <input name="expected_minutes" required data-required data-label="Expected minutes" data-min="5" data-max="720" class="w-full border rounded-xl px-2 py-2"></label>
+        <label class="space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Priority</span>
+            <select name="priority" class="w-full border rounded-xl px-2 py-2"><option value="ROUTINE">Routine</option><option value="URGENT">Urgent</option><option value="EMERGENCY">Emergency</option></select></label>
+        <label class="md:col-span-3 space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Indication</span>
+            <input name="indication" required data-required data-label="Indication" class="w-full border rounded-xl px-2 py-2"></label>
+        <button class="bg-teal-600 text-white rounded-xl px-3 py-2 text-xs font-bold">Book surgery</button>
+    </form>
+    {% endif %}
+    {% for row in surgery_rows %}
+    <div class="text-sm flex flex-wrap justify-between gap-2 border-t pt-2">
+        <span>{{ row.case.procedure.name }} · {{ row.case.theatre.name }} · {{ row.case.scheduled_start|date:"d M H:i" }} · {{ row.case.get_status_display }}</span>
+        <a href="{% url 'surgery:case' row.case.pk %}" class="text-teal-700 text-xs font-bold">Open case: checklist and theatre record</a>
+    </div>
+    {% empty %}
+    <p class="text-sm text-slate-500 italic">No surgery booked on this visit.</p>
+    {% endfor %}
+</section>
+<section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
+        <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">Imaging</h2>
+        {% if in_progress %}
+        <form method="post" action="{% url 'doctors_portal:order_imaging' encounter.pk %}" class="grid md:grid-cols-5 gap-2 items-end text-sm" novalidate data-validate>{% csrf_token %}
+            <label class="md:col-span-2 space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Study</span>
+                <select name="procedure" required data-required data-label="Study" class="w-full border rounded-xl px-2 py-2"><option value="">Choose</option>
+                    {% for p in procedures %}<option value="{{ p.pk }}">{{ p.name }} ({{ p.get_modality_display }}) · KES {{ p.price_item.amount }}</option>{% endfor %}</select></label>
+            <select name="priority" class="border rounded-xl px-2 py-2"><option value="ROUTINE">Routine</option><option value="URGENT">Urgent</option></select>
+            <input name="body_side" placeholder="Body side / part" class="border rounded-xl px-2 py-2">
+            <button class="bg-teal-600 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-teal-700" {% if not procedures %}disabled{% endif %}>Order</button>
+            <textarea name="indication" required data-required data-label="Clinical indication" rows="2" placeholder="Clinical indication (required)" class="border rounded-xl px-2 py-2 md:col-span-5"></textarea>
+            {% if not procedures %}<p class="text-xs text-slate-500 md:col-span-5">No priced imaging procedures are in the catalogue yet.</p>{% endif %}
+        </form>
+        {% include "includes/_validate.html" %}
+        {% endif %}
+        <table class="min-w-full text-sm">
+            <thead class="text-xs uppercase text-slate-500"><tr><th class="text-left py-1">Study</th><th class="text-left py-1">Status</th><th class="text-left py-1">Released report</th></tr></thead>
+            <tbody class="divide-y divide-slate-100">
+            {% for row in imaging_rows %}
+                <tr><td class="py-2">{{ row.order.procedure.name }}{% if row.order.priority == "URGENT" %} <span class="text-xs font-bold text-rose-600">URGENT</span>{% endif %}</td><td class="py-2">{{ row.order.get_status_display }}</td>
+                    <td class="py-2">{% if row.order.status == "RELEASED" and row.report %}{% if row.report.critical %}<span class="text-rose-700 font-bold">CRITICAL FINDING · </span>{% endif %}{{ row.report.impression }}{% else %}<span class="text-slate-400">Not released yet</span>{% endif %}</td></tr>
+            {% empty %}
+                <tr><td colspan="3" class="py-2 text-slate-500 italic">No imaging ordered for this visit.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </section>
+
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-3">
+        <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">Admission</h2>
+        {% if admission %}
+            <p class="text-sm">Admitted to {{ admission.bed.ward.name }} · bed {{ admission.bed.label }} since {{ admission.admitted_at|date:"d M Y H:i" }} ({{ admission.get_admission_type_display }}).</p>
+        {% elif can_admit and in_progress %}
+            <form method="post" action="{% url 'wards:admit' encounter.pk %}" class="grid md:grid-cols-4 gap-2 items-end text-sm" novalidate data-validate>{% csrf_token %}
+                <label class="space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Vacant bed</span>
+                    <select name="bed" required data-required data-label="Bed" class="w-full border rounded-xl px-2 py-2"><option value="">Choose</option>
+                        {% for b in vacant_beds %}<option value="{{ b.pk }}">{{ b.ward.name }} · {{ b.label }}</option>{% endfor %}</select></label>
+                <label class="space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Type</span>
+                    <select name="admission_type" required data-required data-label="Admission type" class="w-full border rounded-xl px-2 py-2"><option value="">Choose</option>
+                        {% for code, label in admission_types %}<option value="{{ code }}">{{ label }}</option>{% endfor %}</select></label>
+                <label class="space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Expected discharge</span><input name="expected_discharge" type="date" class="w-full border rounded-xl px-2 py-2"></label>
+                <div></div>
+                <textarea name="reason" required data-required data-label="Reason for admission" rows="2" placeholder="Reason for admission" class="border rounded-xl px-2 py-2 md:col-span-2"></textarea>
+                <textarea name="diagnosis" required data-required data-label="Diagnosis" rows="2" placeholder="Diagnosis" class="border rounded-xl px-2 py-2 md:col-span-2"></textarea>
+                <button class="bg-teal-600 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-teal-700 md:col-span-4" {% if not vacant_beds %}disabled{% endif %}>Admit patient</button>
+                {% if not vacant_beds %}<p class="text-xs text-slate-500 md:col-span-4">No vacant beds right now.</p>{% endif %}
+            </form>
+            {% include "includes/_validate.html" %}
+        {% else %}<p class="text-sm text-slate-500 italic">Not admitted.</p>{% endif %}
+    </section>
+
     <section class="space-y-4">
         <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">Clinical notes</h2>
         {% for note in notes %}

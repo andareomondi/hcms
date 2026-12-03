@@ -36,6 +36,7 @@ def build_schedule():
     return [
         ("close_overdue_shifts", jobs.close_overdue_shifts, _trigger(s("close_overdue_shifts"))),
         ("registration_window_check", jobs.registration_window_check, _trigger(s("registration_window_check"))),
+        ("post_bed_days", jobs.post_bed_days, _trigger(s("post_bed_days"))),
         ("shift_summary_digest", jobs.shift_summary_digest, _trigger(s("shift_summary_digest"))),
         ("pending_registrations_digest", jobs.pending_registrations_digest,
          _trigger(s("pending_registrations_digest"))),

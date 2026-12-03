@@ -47,6 +47,29 @@ def close_overdue_shifts():
 
 
 @util.close_old_connections
+def post_bed_days():
+    """
+    Daily just after midnight: posts yesterday's and today's bed-day charges for every admitted patient. Runs as the
+    first active user holding the bed-day posting capability, so the audit trail shows who it ran as. If nobody holds
+    it, administrators are told. Idempotent: a day is charged once, so a retry or a second run changes nothing.
+    """
+    from wards import services as wards
+    from django.core.exceptions import ValidationError
+    actors = list(users_with_capability(Cap.BEDDAY_POST).order_by("pk")[:1])
+    if not actors:
+        # No notification kind fits this alert, so it is logged at error level for the server's log monitoring.
+        logger.error("Bed-day posting skipped: no active user holds BEDDAY_POST")
+        return 0
+    try:
+        posted = wards.post_bed_days(actors[0])
+    except ValidationError as exc:
+        logger.error("Bed-day posting failed: %s", exc)
+        raise
+    logger.info("Bed-day charges posted: %s", posted)
+    return posted
+
+
+@util.close_old_connections
 def registration_window_check():
     """Hourly: records once when the registration window has passed its auto-close time."""
     cfg = rules.REGISTRATION

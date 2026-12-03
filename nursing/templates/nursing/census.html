@@ -1,0 +1,27 @@
+{% extends "base.html" %} {% block title %}Nursing census{% endblock %} {% block content %}
+<div class="space-y-6">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900">Admitted patients</h1>
+        <p class="text-sm text-slate-500">Last observations and overdue checks. A check is overdue only where the ward has set an interval.</p>
+    </div>
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-x-auto">
+        <table class="min-w-full text-sm">
+            <thead class="bg-slate-50 text-xs uppercase text-slate-600"><tr><th class="text-left px-4 py-2">Patient</th><th class="text-left px-4 py-2">Bed</th><th class="text-left px-4 py-2">Last observations</th><th class="text-left px-4 py-2">Schedule</th><th></th></tr></thead>
+            <tbody class="divide-y divide-slate-100">
+            {% for row in rows %}
+                <tr>
+                    <td class="px-4 py-2"><div class="font-semibold">{{ row.name }}</div><div class="text-xs text-slate-500">{{ row.adm.patient.hospital_number }}</div></td>
+                    <td class="px-4 py-2">{{ row.adm.bed.ward.name }} · {{ row.adm.bed.label }}</td>
+                    <td class="px-4 py-2 text-xs">{% if row.last %}{{ row.last.recorded_at|date:"d M H:i" }}{% if row.last.temperature_c %} · {{ row.last.temperature_c }} °C{% endif %}{% if row.last.pulse_bpm %} · pulse {{ row.last.pulse_bpm }}{% endif %}{% else %}None yet{% endif %}</td>
+                    <td class="px-4 py-2">{% if row.overdue is None %}<span class="text-xs text-slate-500">No interval set</span>{% elif row.overdue %}<span class="text-xs font-bold text-rose-600">Overdue</span>{% else %}<span class="text-xs text-emerald-700">On time</span>{% endif %}</td>
+                    <td class="px-4 py-2"><a href="{% url 'nursing:patient' row.adm.pk %}" class="text-teal-700 font-bold text-xs">Open →</a></td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="5" class="px-4 py-6 text-center text-slate-500 italic">No admitted patients.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% include "includes/_pagination.html" with page_obj=page_obj param="page" %}
+</div>
+{% endblock %}
