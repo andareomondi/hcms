@@ -386,3 +386,11 @@ def give_vaccine(actor, vaccination, batch, given_at):
     log_action(actor, "maternity.vaccine_given", vaccination.newborn.patient,
                {"description": f"{vaccination.name} given."})
     return vaccination
+
+
+def temporary_children():
+    """Newborns still registered under their temporary name: no name correction has been applied yet."""
+    return (Newborn.objects.filter(patient__isnull=False)
+            .exclude(name_corrections__status="APPLIED")
+            .select_related("delivery__pregnancy__patient", "patient")
+            .order_by("delivery__delivered_at", "birth_order"))

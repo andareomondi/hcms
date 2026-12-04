@@ -143,8 +143,8 @@ ROLES = {
     Role.PHARMACY_MANAGER: {"code": "PHM", "label": "Pharmacy manager", "requestable": True},
     Role.RADIOLOGIST:    {"code": "RAD", "label": "Radiologist",            "requestable": True},
     Role.BILLING:        {"code": "BIL", "label": "Billing Officer",        "requestable": True},
-    Role.LAB_TECHNICIAN: {"code": "LAB", "label": "Laboratory technician",  "requestable": False},
-    Role.LAB_SUPERVISOR: {"code": "LSU", "label": "Laboratory supervisor",  "requestable": False},
+    Role.LAB_TECHNICIAN: {"code": "LAB", "label": "Laboratory technician",  "requestable": True},
+    Role.LAB_SUPERVISOR: {"code": "LSU", "label": "Laboratory supervisor",  "requestable": True},
     Role.ADMIN:          {"code": "ADM", "label": "System Administrator",   "requestable": False},
 }
 

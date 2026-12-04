@@ -25,19 +25,30 @@ class PatientFileTests(Base):
         response = self.client.get(reverse("patients:file", args=[self.patient.pk]))
         self.assertEqual(response.status_code, 200)
         body = response.content.decode()
-        for heading in ["Allergies", "Account summary (all visits)", "Triage and vitals", "Consultation notes",
-                        "Laboratory", "Imaging", "Prescriptions", "Admission", "Theatre"]:
+        # Legacy order: letterhead, past medical history and allergies, then each visit: 2, 3 (clinical sections).
+        for heading in ["Hospital Clinical Record", "Past Medical History", "Visit 1", "2. Chief Complaint",
+                        "3. Clinical History (HPI), ROS", "Working Diagnosis / Clinical Impression",
+                        "Management &amp; Treatment Plan"]:
             self.assertIn(heading, body)
-        self.assertLess(body.index("Allergies"), body.index("Account summary"))
-        self.assertLess(body.index("Account summary"), body.index("Consultation notes"))
+        self.assertLess(body.index("Past Medical History"), body.index("Visit 1"))
+        self.assertLess(body.index("2. Chief Complaint"), body.index("3. Clinical History"))
         self.assertContains(response, "Penicillin")
         self.assertContains(response, "Chest crackles")
+        # Clinical staff do not hold finance capabilities, so the account summary and charges stay hidden.
+        self.assertNotContains(response, "Account summary (all visits)")
+        self.assertNotContains(response, "6. Charges and Payments")
+
+    def test_account_summary_and_charges_are_shown_to_billing_staff(self):
+        self.client.force_login(self.billing_officer)
+        response = self.client.get(reverse("patients:file", args=[self.patient.pk]))
+        self.assertContains(response, "Account summary (all visits)")
+        self.assertContains(response, "6. Charges and Payments")
 
     def test_outstanding_balance_is_shown_only_once_it_is_approved(self):
         self.client.force_login(self.billing_officer)
         billing.approve_charges(self.billing_officer, self.enc)
         response = self.client.get(reverse("patients:file", args=[self.patient.pk]))
-        self.assertContains(response, "Outstanding across visits")
+        self.assertContains(response, "Outstanding Balance")
         owed = billing.balance(self.enc)
         self.assertGreater(owed, Decimal("0"))
         self.assertContains(response, f"{owed:.2f}")
@@ -67,4 +78,4 @@ class DomainNavigationTests(Base):
         from hospital_system.navigation import GROUPS
         for group in GROUPS:
             for item in group["items"]:
-                reverse(item["url"])
+                reverse(item["url"], kwargs=item.get("kwargs"))

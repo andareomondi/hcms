@@ -47,7 +47,15 @@ def worklist(request):
                      "checks": p.check_count, "can_dispense": p.check_count >= 2 and p.checked_by_id == request.user.pk,
                      "last_dispense": last})
     rows.sort(key=lambda r: (-r["priority_level"], r["rx"].prescribed_at))
-    return render(request, "pharmacy/worklist.html", {"page_obj": rx, "rows": rows})
+    unpriced = None
+    if request.GET.get("unpriced"):
+        try:
+            unpriced = Medicine.objects.filter(pk=request.GET["unpriced"]).first()
+        except ValidationError:
+            unpriced = None
+    return render(request, "pharmacy/worklist.html", {
+        "page_obj": rx, "rows": rows, "unpriced": unpriced,
+        "can_price": has_capability(request.user, Cap.PHARMACY_CATALOGUE)})
 
 
 @require_POST
@@ -70,6 +78,9 @@ def dispense(request, pk):
                     patient_instructions=request.POST.get("patient_instructions", ""),
                     emergency_reason=request.POST.get("emergency_reason", ""))
         messages.success(request, "Dispensed. Billed as provisional, or recorded as an emergency with no payment.")
+    except ph.UnpricedMedicine as exc:
+        messages.error(request, exc.messages[0])
+        return redirect(f"{reverse('pharmacy:worklist')}?unpriced={exc.medicine_pk}")
     except ValidationError as exc:
         _show(request, exc)
     return redirect("pharmacy:worklist")

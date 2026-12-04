@@ -2,6 +2,7 @@ from datetime import timedelta
 
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.http import Http404
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -15,6 +16,7 @@ from staff.models import RegistrationRequest, StaffMember
 from staff.permissions import has_capability
 
 from .charts import BUILDERS, PERSONAL_CHARTS
+from .departments import DEPARTMENTS, department_for
 
 ADMIN_LAYOUT = [
     ("Staffing", ["staff_by_role", "staff_by_department", "staff_documents_by_kind", "employee_ids_by_role_code",
@@ -75,6 +77,23 @@ def overview(request):
     if hasattr(request.user, "staff_profile"):
         return _personal(request)
     return redirect("staff:no_profile")
+
+
+@login_required(login_url="staff:login")
+def department_view(request, dept):
+    """One department's charts. Allowed for holders of one of the department's capabilities, and for admins."""
+    spec = department_for(dept)
+    if spec is None:
+        raise Http404
+    allowed = request.user.is_superuser or has_capability(request.user, Cap.DASHBOARD_ADMIN) or any(
+        has_capability(request.user, c) for c in spec["caps"])
+    if not allowed:
+        raise PermissionDenied
+    data = _chart_data(spec["layout"], None)
+    return render(request, "dashboards/department.html", {
+        "title": spec["title"], "today_label": timezone.localdate().strftime("%A, %d %B %Y"),
+        "chart_data": data, "layout": _layout(spec["layout"], data),
+    })
 
 
 @login_required(login_url="staff:login")

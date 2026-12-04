@@ -300,45 +300,80 @@ def print_file(request, pk):
     })
 
 
+def _any_cap(user, *caps):
+    return any(has_capability(user, cap) for cap in caps)
+
+
 @capability_required(Cap.PATIENT_VIEW)
 def patient_file(request, pk):
     """
-    The patient file, laid out as the legacy record: header, allergy banner, account summary, then one section per
-    visit (triage and vitals, consultation notes, laboratory, imaging, prescriptions, admission, theatre, charges).
-    Everything is read from the database. Nothing is summarised or invented.
+    The patient file, laid out as the legacy clinical record: letterhead, past medical history and allergies,
+    account summary, then each visit in order: 2. chief complaint and triage vitals, 3. clinical history and
+    consultation notes, 5. medications, 4A. imaging, 4B. released laboratory results, 6. charges and payments.
+    A section appears only when the viewer holds one of its capabilities. Everything is read from the database.
     """
+    from decimal import Decimal
+
+    from django.utils import timezone
+
     from billing import services as billing
+    from billing.models import Payment, RefundRequest
     from lab.models import LabOrder
     from pharmacy.models import Prescription
     from radiology.models import ImagingOrder
-    from surgery.models import SurgicalCase
-    from triage.models import Encounter
+    from triage.models import Encounter, TriageVitals
     from wards.models import Admission
 
     patient = get_object_or_404(Patient, pk=pk)
     status = s.current_status(patient)
     if status == "VOIDED" and not s.can_see_voided(request.user):
         raise Http404
+    show = {
+        "clinical": _any_cap(request.user, Cap.CLINICAL_CONSULT, Cap.NURSE_ADMINISTER, Cap.TRIAGE_RECORD),
+        "pharmacy": _any_cap(request.user, Cap.PHARMACY_DISPENSE, Cap.PHARMACY_STOCK),
+        "radiology": _any_cap(request.user, Cap.RADIOLOGY_REPORT, Cap.RADIOLOGY_PERFORM, Cap.RADIOLOGY_VERIFY),
+        "lab": _any_cap(request.user, Cap.LAB_COLLECT, Cap.LAB_RECEIVE, Cap.LAB_ENTER_RESULT, Cap.LAB_VERIFY),
+        "finance": _any_cap(request.user, Cap.BILLING_POST, Cap.BILLING_PAY, Cap.BILLING_REFUND),
+    }
     visits = []
-    for enc in Encounter.objects.filter(patient=patient).order_by("-opened_at"):
+    for enc in Encounter.objects.filter(patient=patient).order_by("opened_at"):
+        scans = list(ImagingOrder.objects.filter(encounter=enc).select_related("procedure")
+                     .prefetch_related("studies", "reports__reported_by").order_by("ordered_at"))
+        for scan in scans:
+            scan.latest_report = scan.reports.order_by("-version").first()
+        labs = list(LabOrder.objects.filter(encounter=enc, status="RELEASED").select_related("test", "released_by")
+                    .order_by("ordered_at"))
+        for lab in labs:
+            lab.latest_result = lab.results.order_by("-version").first()
         visits.append({
-            "encounter": enc,
-            "vitals": enc.vitals.order_by("-recorded_at").first(),
-            "notes": enc.clinical_notes.select_related("author").order_by("-created_at"),
-            "labs": LabOrder.objects.filter(encounter=enc).select_related("test").order_by("-ordered_at"),
-            "imaging": ImagingOrder.objects.filter(encounter=enc).select_related("procedure").order_by("-ordered_at"),
-            "prescriptions": Prescription.objects.filter(encounter=enc).select_related("medicine").order_by("-prescribed_at"),
-            "admissions": Admission.objects.filter(encounter=enc).select_related("bed__ward").order_by("-admitted_at"),
-            "cases": SurgicalCase.objects.filter(encounter=enc).select_related("procedure", "theatre").order_by("-booked_at"),
+            "enc": enc,
+            "type_label": rules.encounter_types().get(enc.encounter_type, {}).get("label", enc.encounter_type),
+            "admissions": Admission.objects.filter(encounter=enc).select_related("bed__ward").order_by("admitted_at"),
+            "vitals": TriageVitals.objects.filter(encounter=enc).select_related("recorded_by").order_by("recorded_at"),
+            "notes": enc.clinical_notes.select_related("author").prefetch_related("addenda__author").order_by("created_at"),
+            "prescriptions": Prescription.objects.filter(encounter=enc).select_related("medicine")
+                .prefetch_related("dispenses__dispensed_by", "administrations__recorded_by").order_by("prescribed_at"),
+            "scans": scans, "labs": labs,
+            "charges": enc.charges.order_by("created_at"),
+            "payments": Payment.objects.filter(encounter=enc).select_related("recorded_by").order_by("recorded_at"),
+            "refunds": RefundRequest.objects.filter(encounter=enc).select_related("paid_by").order_by("requested_at"),
             "billed": billing.billed(enc), "paid": billing.paid(enc), "balance": billing.balance(enc),
         })
-    allergies = [a for a in patient.allergies.order_by("-recorded_at") if s.allergy_status(a) == "ACTIVE"]
-    total_owed = sum((v["balance"] for v in visits if v["balance"] > 0), start=0)
+    profile = s.current_profile(patient)
+    contacts = s.current_contacts(patient)
+    phone = next((c.value for c in contacts if c.kind == "PHONE"), "")
+    allergies = [{"a": a, "status": s.allergy_status(a)} for a in patient.allergies.order_by("recorded_at")]
+    total_billed = sum((v["billed"] for v in visits), Decimal("0"))
+    total_paid = sum((v["paid"] for v in visits), Decimal("0"))
+    total_owed = sum((v["balance"] for v in visits if v["balance"] > 0), Decimal("0"))
     return render(request, "patients/file.html", {
-        "patient": patient, "status": status, "profile": s.current_profile(patient),
-        "contacts": s.current_contacts(patient), "allergies": allergies, "visits": visits,
-        "total_owed": total_owed,
+        "patient": patient, "status": status, "profile": profile, "phone": phone,
+        "sex_label": {"F": "Female", "M": "Male"}.get(profile.sex, "Unknown") if profile else "Unknown",
+        "national_id_recorded": s.current_identifiers(patient).filter(kind="NATIONAL_ID").exists(),
+        "registered": patient.created_at, "show": show, "allergies": allergies, "visits": visits,
+        "finance_totals": {"total": total_billed, "paid": total_paid, "outstanding": total_owed} if show["finance"] else None,
         "relationships": patient.relationships.all(), "relationship_form": RelationshipForm(), "perms_add_relationship": has_capability(request.user, Cap.PATIENT_REGISTER),
+        "printed_by": request.user.get_full_name() or request.user.email, "printed_at": timezone.now(),
     })
 
 

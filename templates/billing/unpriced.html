@@ -1,0 +1,19 @@
+{% extends "base.html" %} {% block title %}Items without a price - HCMS{% endblock %} {% block content %}
+<div class="space-y-6">
+    <div class="rounded-3xl bg-gradient-to-r from-teal-600 to-teal-800 text-white p-6 md:p-8 shadow-lg">
+        <h1 class="text-2xl md:text-3xl font-bold">Items without a price</h1>
+        <p class="text-teal-100 text-sm mt-2">These cannot be ordered or dispensed until a price is linked. Prices are set by the billing lead, not guessed here.</p>
+    </div>
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        {% for row in rows %}
+            <div class="flex flex-wrap items-center justify-between gap-2 py-2 border-t border-slate-100 first:border-t-0">
+                <div><span class="text-xs uppercase tracking-wider text-slate-500">{{ row.kind }}</span><p class="font-semibold text-slate-900">{{ row.label }}</p></div>
+                {% if row.can_edit %}<a class="text-sm font-semibold text-teal-700 underline" href="{{ row.edit_url }}">Link a price</a>
+                {% else %}<span class="text-sm text-slate-500">Ask someone who maintains this catalogue</span>{% endif %}
+            </div>
+        {% empty %}
+            <p class="text-sm text-slate-500">Every active item has a price.</p>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

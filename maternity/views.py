@@ -210,3 +210,14 @@ def add_newborn(request, pk):
     except ValidationError as exc:
         _show(request, exc)
     return redirect("maternity:detail", pk=pregnancy.pk)
+
+
+@capability_required(Cap.MATERNITY_RECORD)
+def temporary_children(request):
+    """Babies whose name is still temporary, with any correction waiting for a decision."""
+    rows = []
+    for newborn in m.temporary_children():
+        pregnancy = newborn.delivery.pregnancy
+        rows.append({"newborn": newborn, "pregnancy": pregnancy, "mother": _name(pregnancy.patient),
+                     "pending": newborn.name_corrections.filter(status="PENDING").count()})
+    return render(request, "maternity/temporary_children.html", {"rows": rows})

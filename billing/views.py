@@ -16,6 +16,7 @@ from triage.models import Encounter
 from . import services as b
 from .models import Charge, Discount, PriceItem, PriceRevision, Payment, Refund, RefundRequest  # noqa: F401
 from .pdf import bill_pdf
+from .unpriced import unpriced_items
 
 BILLING_CAPS = (Cap.BILLING_POST, Cap.BILLING_PAY, Cap.BILLING_REFUND)
 
@@ -189,3 +190,14 @@ def bill_pdf_view(request, pk):
     response = HttpResponse(bill_pdf(encounter, _name(encounter.patient)), content_type="application/pdf")
     response["Content-Disposition"] = f'inline; filename="bill-{encounter.patient.hospital_number}.pdf"'
     return response
+
+
+@login_required
+def unpriced(request):
+    """Catalogue items without a price. Only people who can set prices see this page."""
+    if not has_capability(request.user, Cap.BILLING_PRICES):
+        raise PermissionDenied
+    rows = unpriced_items()
+    for row in rows:
+        row["can_edit"] = has_capability(request.user, row["cap"])
+    return render(request, "billing/unpriced.html", {"rows": rows})

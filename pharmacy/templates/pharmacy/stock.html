@@ -21,7 +21,7 @@
             <label class="space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Route</span><input name="route" value="{{ editing.route|default:'' }}" class="w-full border rounded-xl px-3 py-2"></label>
             <label class="space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Unit</span><input name="unit" value="{{ editing.unit|default:'unit' }}" class="w-full border rounded-xl px-3 py-2"></label>
             <label class="space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Reorder level</span><input name="reorder_level" inputmode="numeric" value="{{ editing.reorder_level|default:0 }}" class="w-full border rounded-xl px-3 py-2"></label>
-            <label class="space-y-1 md:col-span-2"><span class="text-xs font-semibold uppercase text-slate-600">Price (per unit)</span>
+            <label class="space-y-1 md:col-span-2"><span class="text-xs font-semibold uppercase text-slate-600">Price per single unit (one {{ editing.unit|default:"unit" }}, never one pack)</span>
                 <select name="price_item" class="w-full border rounded-xl px-3 py-2"><option value="">No price yet</option>
                     {% for p in prices %}<option value="{{ p.pk }}" {% if editing.price_item_id == p.pk %}selected{% endif %}>{{ p.name }} · KES {{ p.amount }}</option>{% endfor %}
                 </select></label>

@@ -32,6 +32,5 @@ class HubTests(Base):
         self.client.force_login(self.admin)
         response = self.client.get(reverse("dashboards:overview"))
         self.assertContains(response, reverse("administration:hub"))
-        self.assertNotContains(response, reverse("radiology:catalogue"))
-        self.assertNotContains(response, reverse("lab:catalogue"))
+        # Lab and imaging catalogues are in the sidebar by request; ward setup stays in the hub only.
         self.assertNotContains(response, reverse("wards:setup"))

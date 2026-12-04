@@ -1,0 +1,24 @@
+{% extends "base.html" %} {% block title %}Temporary names - HCMS{% endblock %} {% block content %}
+<div class="space-y-6">
+    <div class="rounded-3xl bg-gradient-to-r from-teal-600 to-teal-800 text-white p-6 md:p-8 shadow-lg">
+        <h1 class="text-2xl md:text-3xl font-bold">Babies with a temporary name</h1>
+        <p class="text-teal-100 text-sm mt-2">Each name stays temporary until a correction is applied. Corrections need a second person to decide them.</p>
+    </div>
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        {% for row in rows %}
+            <div class="flex flex-wrap items-center justify-between gap-2 py-2 border-t border-slate-100 first:border-t-0">
+                <div>
+                    <p class="font-semibold text-slate-900">{{ row.newborn.temporary_name }} · {{ row.newborn.get_sex_display }} · birth {{ row.newborn.birth_order }}</p>
+                    <p class="text-sm text-slate-600">Mother: {{ row.mother }} · born {{ row.newborn.delivery.delivered_at|date:"d M Y H:i" }}</p>
+                </div>
+                <div class="text-sm">
+                    {% if row.pending %}<span class="text-amber-700 font-semibold">{{ row.pending }} correction(s) waiting</span>{% endif %}
+                    <a class="ml-2 font-semibold text-teal-700 underline" href="{% url 'maternity:detail' row.pregnancy.pk %}">Open maternity record</a>
+                </div>
+            </div>
+        {% empty %}
+            <p class="text-sm text-slate-500">No babies with a temporary name.</p>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

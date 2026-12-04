@@ -27,6 +27,14 @@ class PharmacyError(ValidationError):
     """A pharmacy rule the user must see. Shown as it is."""
 
 
+class UnpricedMedicine(PharmacyError):
+    """Refused because the medicine has no price. Carries the medicine so the worklist can link to it."""
+
+    def __init__(self, medicine_pk, message):
+        super().__init__(message)
+        self.medicine_pk = medicine_pk
+
+
 def on_hand(batch):
     return batch.movements.aggregate(total=Sum("quantity"))["total"] or 0
 
@@ -338,7 +346,8 @@ def dispense(actor, rx, quantity, *, batch=None, patient_instructions="", emerge
     medicine = rx.medicine
     emergency_reason = (emergency_reason or "").strip()[:300]
     if medicine.price_item_id is None or not medicine.price_item.active:
-        raise PharmacyError("This medicine has no price yet. Link a price in the catalogue first.")
+        raise UnpricedMedicine(medicine.pk, "This medicine has no price, so it cannot be dispensed. "
+                               "Link a price in the medicine catalogue first.")
     if batch is not None:
         candidates = [StockBatch.objects.select_for_update().get(pk=batch.pk)]
         if candidates[0].medicine_id != medicine.pk:
@@ -363,7 +372,7 @@ def dispense(actor, rx, quantity, *, batch=None, patient_instructions="", emerge
     else:
         charge = billing.create_service_charge(
             actor, rx.encounter, price_item=medicine.price_item, amount=medicine.price_item.amount * quantity,
-            description=f"Medicine: {medicine} x{quantity}")
+            description=f"Medicine: {medicine} x{quantity} {medicine.unit} (priced per single unit)")
     record = Dispense.objects.create(prescription=rx, batch=chosen, quantity=quantity, charge=charge,
                                      patient_instructions=(patient_instructions or "").strip()[:2000],
                                      dispensed_by=actor, movement=movement, emergency_reason=emergency_reason)
