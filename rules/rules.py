@@ -32,6 +32,8 @@ class Cap:
     SHIFT_CLOCK = "shift.clock"
     PATIENT_REGISTER = "patient.register"
     PATIENT_VIEW = "patient.view"
+    FULL_RECORD = "record.full_view"
+    RECORD_PRINT = "record.print"
     CLINICAL_CONSULT = "clinical.consult"
     CLINICAL_ADMIT = "admission.decide"
     NURSE_ADMINISTER = "clinical.administer"
@@ -143,8 +145,8 @@ ROLES = {
     Role.PHARMACY_MANAGER: {"code": "PHM", "label": "Pharmacy manager", "requestable": True},
     Role.RADIOLOGIST:    {"code": "RAD", "label": "Radiologist",            "requestable": True},
     Role.BILLING:        {"code": "BIL", "label": "Billing Officer",        "requestable": True},
-    Role.LAB_TECHNICIAN: {"code": "LAB", "label": "Laboratory technician",  "requestable": True},
-    Role.LAB_SUPERVISOR: {"code": "LSU", "label": "Laboratory supervisor",  "requestable": True},
+    Role.LAB_TECHNICIAN: {"code": "LAB", "label": "Laboratory technician",  "requestable": False},
+    Role.LAB_SUPERVISOR: {"code": "LSU", "label": "Laboratory supervisor",  "requestable": False},
     Role.ADMIN:          {"code": "ADM", "label": "System Administrator",   "requestable": False},
 }
 
@@ -153,9 +155,10 @@ ROLES = {
 # ---------------------------------------------------------------------------
 
 CAPABILITIES = {
-    Role.RECEPTION: [Cap.SHIFT_CLOCK, Cap.PATIENT_REGISTER, Cap.PATIENT_VIEW, Cap.ENCOUNTER_OPEN],
+    Role.RECEPTION: [Cap.SHIFT_CLOCK, Cap.PATIENT_REGISTER, Cap.PATIENT_VIEW, Cap.FULL_RECORD, Cap.RECORD_PRINT,
+                     Cap.ENCOUNTER_OPEN],
     Role.TRIAGE_NURSE: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.TRIAGE_RECORD, Cap.ALLERGY_RECORD, Cap.LAB_COLLECT],
-    Role.DOCTOR: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.CLINICAL_CONSULT, Cap.CLINICAL_ADMIT, Cap.TRIAGE_CALL,
+    Role.DOCTOR: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.FULL_RECORD, Cap.RECORD_PRINT, Cap.CLINICAL_CONSULT, Cap.CLINICAL_ADMIT, Cap.TRIAGE_CALL,
                   Cap.ALLERGY_RECORD, Cap.DEATH_REQUEST, Cap.LAB_ORDER, Cap.PHARMACY_PRESCRIBE,
                   Cap.RADIOLOGY_ORDER, Cap.MATERNITY_RECORD, Cap.SURGERY_BOOK, Cap.SURGERY_RECORD],
     Role.NURSE: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.NURSE_ADMINISTER, Cap.ALLERGY_RECORD,
@@ -169,10 +172,10 @@ CAPABILITIES = {
                        Cap.RADIOLOGY_VERIFY, Cap.RADIOLOGY_CATALOGUE],
     Role.BILLING: [Cap.BILLING_CREDIT, Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.BILLING_POST, Cap.BILLING_PAY,
                    Cap.BILLING_REFUND, Cap.BILLING_PRICES, Cap.CLAIM_MANAGE, Cap.BEDDAY_POST],
-    Role.LAB_TECHNICIAN: [Cap.SHIFT_CLOCK, Cap.LAB_RECEIVE, Cap.LAB_ENTER_RESULT],
-    Role.LAB_SUPERVISOR: [Cap.SHIFT_CLOCK, Cap.LAB_RECEIVE, Cap.LAB_ENTER_RESULT,
+    Role.LAB_TECHNICIAN: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.FULL_RECORD, Cap.LAB_RECEIVE, Cap.LAB_ENTER_RESULT],
+    Role.LAB_SUPERVISOR: [Cap.SHIFT_CLOCK, Cap.PATIENT_VIEW, Cap.FULL_RECORD, Cap.LAB_RECEIVE, Cap.LAB_ENTER_RESULT,
                           Cap.LAB_VERIFY, Cap.LAB_AMEND, Cap.LAB_CATALOGUE],
-    Role.ADMIN: [Cap.RADIOLOGY_CATALOGUE, Cap.STAFF_APPROVE, Cap.STAFF_ASSIGN_ROLES, Cap.STAFF_DEACTIVATE,
+    Role.ADMIN: [Cap.FULL_RECORD, Cap.RECORD_PRINT, Cap.RADIOLOGY_CATALOGUE, Cap.STAFF_APPROVE, Cap.STAFF_ASSIGN_ROLES, Cap.STAFF_DEACTIVATE,
                  Cap.STAFF_REACTIVATE, Cap.LOCATIONS_MANAGE, Cap.DASHBOARD_ADMIN,
                  Cap.AUDIT_VIEW, Cap.RULES_VIEW, Cap.RULES_EDIT, Cap.BROWSERS_MANAGE, Cap.BILLING_POST, Cap.BILLING_PAY, Cap.BILLING_REFUND, Cap.BILLING_PRICES, Cap.BILLING_LEAD,
                  Cap.ENCOUNTER_OPEN,

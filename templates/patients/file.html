@@ -13,14 +13,14 @@
     </style>
     <div class="space-y-6 text-sm text-slate-800">
         <!-- Screen-only controls -->
-        <div class="no-print flex justify-between items-center bg-slate-50 border border-slate-200 px-4 py-2.5 rounded-xl">
+        {% if not printing %}<div class="no-print flex justify-between items-center bg-slate-50 border border-slate-200 px-4 py-2.5 rounded-xl">
             <a href="{% url 'patients:detail' patient.pk %}" class="text-xs font-semibold text-teal-700 hover:text-teal-900 flex items-center gap-1">
                 <span>←</span> Back to patient details
             </a>
             <button onclick="window.print()" class="bg-teal-700 hover:bg-teal-800 text-white px-4 py-2 rounded-lg text-xs font-bold shadow-sm transition">
                 Print record
             </button>
-        </div>
+        </div>{% endif %}
 
         <!-- Letterhead -->
         <header class="rounded-xl overflow-hidden border border-teal-800/20 shadow-sm print-section">
@@ -159,7 +159,7 @@
                         </div>
                     {% endfor %}
 
-                    {% if show.clinical %}
+                    {% if show.vitals %}
                         <!-- 2. Chief complaint and triage vitals -->
                         <div class="space-y-2">
                             <h3 class="font-bold text-xs uppercase tracking-wider text-teal-900 border-b border-teal-200 pb-1">2. Chief Complaint (CC) &amp; Triage Vitals</h3>
@@ -188,6 +188,8 @@
                             {% endfor %}
                         </div>
 
+                    {% endif %}
+                    {% if show.notes %}
                         <!-- 3. Clinical history and consultation notes -->
                         <div class="space-y-2">
                             <h3 class="font-bold text-xs uppercase tracking-wider text-blue-900 border-b border-blue-200 pb-1">3. Clinical History (HPI), ROS &amp; Physician Consultation Notes</h3>
@@ -432,4 +434,5 @@
             {% endif %}
         </div>
     </div>
+{% if printing %}<script>window.addEventListener("load", function () { window.print(); });</script>{% endif %}
 {% endblock %}

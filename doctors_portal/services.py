@@ -124,14 +124,14 @@ def add_addendum(user, entry, note, text):
 
 
 @transaction.atomic
-def order_lab(user, entry, test):
+def order_lab(user, entry, test, indication=""):
     require_in_consultation(entry)
-    return lab.order_test(user, entry.encounter, test)
+    return lab.order_test(user, entry.encounter, test, indication=indication)
 
 
-def order_panel(user, entry, panel):
+def order_panel(user, entry, panel, indication=""):
     require_in_consultation(entry)
-    return lab.order_panel(user, entry.encounter, panel)
+    return lab.order_panel(user, entry.encounter, panel, indication=indication)
 
 
 @transaction.atomic

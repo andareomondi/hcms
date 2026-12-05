@@ -34,9 +34,9 @@ class PatientFileTests(Base):
         self.assertLess(body.index("2. Chief Complaint"), body.index("3. Clinical History"))
         self.assertContains(response, "Penicillin")
         self.assertContains(response, "Chest crackles")
-        # Clinical staff do not hold finance capabilities, so the account summary and charges stay hidden.
-        self.assertNotContains(response, "Account summary (all visits)")
-        self.assertNotContains(response, "6. Charges and Payments")
+        # Doctors hold the full-record capability, so they see the account summary and charges too.
+        self.assertContains(response, "Account summary (all visits)")
+        self.assertContains(response, "6. Charges and Payments")
 
     def test_account_summary_and_charges_are_shown_to_billing_staff(self):
         self.client.force_login(self.billing_officer)

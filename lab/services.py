@@ -148,7 +148,7 @@ def save_test(actor, data, test=None):
 # ---------------------------------------------------------------------------
 
 @transaction.atomic
-def order_test(actor, encounter, test):
+def order_test(actor, encounter, test, indication=""):
     require(actor, Cap.LAB_ORDER)
     if encounter.status != "OPEN":
         raise LabError("This visit is closed. Tests cannot be ordered on it.")
@@ -158,7 +158,8 @@ def order_test(actor, encounter, test):
         raise LabError("This test has no price yet. Ask the catalogue holder to link a price first.")
     charge = billing.create_service_charge(actor, encounter, price_item=test.price_item,
                                            description=f"Lab: {test.name}")
-    order = LabOrder.objects.create(encounter=encounter, test=test, charge=charge, ordered_by=actor)
+    order = LabOrder.objects.create(encounter=encounter, test=test, charge=charge, ordered_by=actor,
+                                    indication=indication[:500])
     log_action(actor, "lab.ordered", encounter.patient,
                {"description": f"Ordered {test.name} for {encounter.patient.hospital_number}."})
     return order
@@ -264,7 +265,7 @@ def amend(actor, order, value_text, reason):
 
 
 @transaction.atomic
-def order_panel(actor, encounter, panel):
+def order_panel(actor, encounter, panel, indication=""):
     """Orders every active test in the panel. The panel is billed once, on the first order."""
     require(actor, Cap.LAB_ORDER)
     if encounter.status != "OPEN":
@@ -280,7 +281,7 @@ def order_panel(actor, encounter, panel):
                                            description=f"Lab panel: {panel.name}")
     orders = []
     for index, test in enumerate(tests):
-        orders.append(LabOrder.objects.create(encounter=encounter, test=test, panel=panel,
+        orders.append(LabOrder.objects.create(encounter=encounter, test=test, panel=panel, indication=indication[:500],
                                               charge=charge if index == 0 else None, ordered_by=actor))
     log_action(actor, "lab.panel_ordered", encounter.patient,
                {"description": f"Ordered panel {panel.name} ({len(tests)} tests) for {encounter.patient.hospital_number}."})

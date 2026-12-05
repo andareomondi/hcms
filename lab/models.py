@@ -78,6 +78,7 @@ class LabOrder(models.Model):
     test = models.ForeignKey(TestCatalogue, on_delete=models.PROTECT, related_name="orders")
     charge = models.ForeignKey(Charge, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
     panel = models.ForeignKey(LabPanel, on_delete=models.PROTECT, null=True, blank=True, related_name="orders")
+    indication = models.TextField(blank=True, default="")
     status = models.CharField(max_length=15, choices=STATUS, default="ORDERED", db_index=True)
     ordered_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     ordered_at = models.DateTimeField(auto_now_add=True, db_index=True)

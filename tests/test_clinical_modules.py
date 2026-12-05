@@ -480,7 +480,7 @@ class ConsultationIntegrationTests(Base):
         self.client.force_login(self.doctor)
         page = self.client.get(reverse("doctors_portal:consultation", args=[self.enc.pk]))
         self.assertContains(page, "Prescriptions")
-        self.assertContains(page, "Imaging")
+        self.assertContains(page, "Scans")
         self.assertContains(page, "Admission")
 
     def test_other_doctor_cannot_prescribe_into_someone_elses_consultation(self):

@@ -14,6 +14,7 @@ from rules import Cap
 from staff.decorators import capability_required
 from staff.permissions import has_capability
 
+from core.audit import log_action
 from core.pagination import keep_query, paginate
 
 from . import services as s
@@ -270,48 +271,34 @@ def overview(request):
     return render(request, "patients/overview.html", {"chart_data": data, "layout": _layout(PATIENT_LAYOUT, data)})
 
 
-@capability_required(Cap.PATIENT_VIEW)
-def print_file(request, pk):
-    """Printable full file, as legacy 'Print Full File'. Finance is included only for billing staff."""
-    from billing.models import Payment
-    from billing import services as billing_services
-    from django.utils import timezone
-    from triage.models import Encounter
-
-    patient = get_object_or_404(Patient, pk=pk)
-    finance = any(has_capability(request.user, cap)
-                  for cap in (Cap.BILLING_POST, Cap.BILLING_PAY, Cap.BILLING_REFUND))
-    visits = []
-    for enc in Encounter.objects.filter(patient=patient).order_by("opened_at").prefetch_related(
-            "vitals", "clinical_notes__author", "clinical_notes__addenda__author"):
-        item = {"encounter": enc, "type_label": rules.encounter_types()[enc.encounter_type]["label"],
-                "vitals": list(enc.vitals.order_by("recorded_at")), "notes": list(enc.clinical_notes.all())}
-        if finance:
-            item["charges"] = list(enc.charges.order_by("created_at"))
-            item["payments"] = list(Payment.objects.filter(encounter=enc).order_by("recorded_at"))
-            item["balance"] = billing_services.balance(enc)
-        visits.append(item)
-    return render(request, "patients/print_file.html", {
-        "patient": patient, "profile": s.current_profile(patient),
-        "identifiers": s.current_identifiers(patient), "contacts": s.current_contacts(patient),
-        "status": s.current_status(patient), "consent": patient.consents.order_by("-recorded_at").first(),
-        "allergies": patient.allergies.order_by("recorded_at"), "visits": visits, "finance": finance,
-        "printed_by": request.user.get_full_name() or request.user.email, "printed_at": timezone.now(),
-    })
-
-
 def _any_cap(user, *caps):
     return any(has_capability(user, cap) for cap in caps)
 
 
-@capability_required(Cap.PATIENT_VIEW)
-def patient_file(request, pk):
+def record_sections(user):
     """
-    The patient file, laid out as the legacy clinical record: letterhead, past medical history and allergies,
-    account summary, then each visit in order: 2. chief complaint and triage vitals, 3. clinical history and
-    consultation notes, 5. medications, 4A. imaging, 4B. released laboratory results, 6. charges and payments.
-    A section appears only when the viewer holds one of its capabilities. Everything is read from the database.
+    Which parts of the patient record this user may see. Doctors and admins hold the full-record capability and see
+    everything. Everyone else sees only their own department's part. Notes stay with doctors.
     """
+    full = has_capability(user, Cap.FULL_RECORD)
+
+    def can(*caps):
+        return full or _any_cap(user, *caps)
+    return {
+        "vitals": can(Cap.CLINICAL_CONSULT, Cap.NURSE_ADMINISTER, Cap.TRIAGE_RECORD),
+        "notes": can(Cap.CLINICAL_CONSULT),
+        "pharmacy": can(Cap.PHARMACY_DISPENSE, Cap.PHARMACY_STOCK),
+        "radiology": can(Cap.RADIOLOGY_REPORT, Cap.RADIOLOGY_PERFORM, Cap.RADIOLOGY_VERIFY),
+        "lab": can(Cap.LAB_COLLECT, Cap.LAB_RECEIVE, Cap.LAB_ENTER_RESULT, Cap.LAB_VERIFY),
+        "finance": can(Cap.BILLING_POST, Cap.BILLING_PAY, Cap.BILLING_REFUND),
+    }
+
+
+def _shown_sections(user):
+    return sorted(key for key, shown in record_sections(user).items() if shown)
+
+
+def _record_context(request, pk):
     from decimal import Decimal
 
     from django.utils import timezone
@@ -328,13 +315,7 @@ def patient_file(request, pk):
     status = s.current_status(patient)
     if status == "VOIDED" and not s.can_see_voided(request.user):
         raise Http404
-    show = {
-        "clinical": _any_cap(request.user, Cap.CLINICAL_CONSULT, Cap.NURSE_ADMINISTER, Cap.TRIAGE_RECORD),
-        "pharmacy": _any_cap(request.user, Cap.PHARMACY_DISPENSE, Cap.PHARMACY_STOCK),
-        "radiology": _any_cap(request.user, Cap.RADIOLOGY_REPORT, Cap.RADIOLOGY_PERFORM, Cap.RADIOLOGY_VERIFY),
-        "lab": _any_cap(request.user, Cap.LAB_COLLECT, Cap.LAB_RECEIVE, Cap.LAB_ENTER_RESULT, Cap.LAB_VERIFY),
-        "finance": _any_cap(request.user, Cap.BILLING_POST, Cap.BILLING_PAY, Cap.BILLING_REFUND),
-    }
+    show = record_sections(request.user)
     visits = []
     for enc in Encounter.objects.filter(patient=patient).order_by("opened_at"):
         scans = list(ImagingOrder.objects.filter(encounter=enc).select_related("procedure")
@@ -366,7 +347,7 @@ def patient_file(request, pk):
     total_billed = sum((v["billed"] for v in visits), Decimal("0"))
     total_paid = sum((v["paid"] for v in visits), Decimal("0"))
     total_owed = sum((v["balance"] for v in visits if v["balance"] > 0), Decimal("0"))
-    return render(request, "patients/file.html", {
+    return {
         "patient": patient, "status": status, "profile": profile, "phone": phone,
         "sex_label": {"F": "Female", "M": "Male"}.get(profile.sex, "Unknown") if profile else "Unknown",
         "national_id_recorded": s.current_identifiers(patient).filter(kind="NATIONAL_ID").exists(),
@@ -374,7 +355,25 @@ def patient_file(request, pk):
         "finance_totals": {"total": total_billed, "paid": total_paid, "outstanding": total_owed} if show["finance"] else None,
         "relationships": patient.relationships.all(), "relationship_form": RelationshipForm(), "perms_add_relationship": has_capability(request.user, Cap.PATIENT_REGISTER),
         "printed_by": request.user.get_full_name() or request.user.email, "printed_at": timezone.now(),
-    })
+    }
+
+
+@capability_required(Cap.PATIENT_VIEW)
+def patient_file(request, pk):
+    """
+    The patient file, laid out as the legacy clinical record. Sections follow record_sections().
+    """
+    patient = get_object_or_404(Patient, pk=pk)
+    log_action(request.user, "patient.file_viewed", patient, {"sections": _shown_sections(request.user)})
+    return render(request, "patients/file.html", {**_record_context(request, pk), "printing": False})
+
+
+@capability_required(Cap.RECORD_PRINT)
+def print_file(request, pk):
+    """The same record as the file page, printed. Sections follow record_sections(), so nothing extra is printed."""
+    patient = get_object_or_404(Patient, pk=pk)
+    log_action(request.user, "patient.record_printed", patient, {"sections": _shown_sections(request.user)})
+    return render(request, "patients/file.html", {**_record_context(request, pk), "printing": True})
 
 
 @require_POST
