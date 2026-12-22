@@ -205,9 +205,11 @@ def complete(actor, case, data):
     if bed is not None:
         from wards import services as ward_services
         from wards.services import WardError
+        # The surgeon writes the post-op reason on the form. It meets the same 100-character rule as any admission.
+        post_op_reason = (data.get("post_op_reason") or "").strip()
         try:
             ward_services.admit(actor, case.encounter, bed, {
-                "admission_type": "OTHER", "reason": f"Post-operative: {case.procedure.name}",
+                "admission_type": "OTHER", "reason": post_op_reason,
                 "diagnosis": case.procedure.name})
         except WardError as exc:
             raise ValidationError({"post_op_bed": exc.messages})

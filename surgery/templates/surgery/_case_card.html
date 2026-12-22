@@ -30,6 +30,7 @@
                 <textarea name="findings" rows="2" placeholder="Findings" class="border rounded-lg px-2 py-1 md:col-span-2"></textarea>
                 <input name="anaesthesia_type" required data-required data-label="Anaesthesia" placeholder="Anaesthesia given" class="border rounded-lg px-2 py-1">
                 <select name="post_op_bed" class="border rounded-lg px-2 py-1"><option value="">Post-op bed (optional)</option>{% for b in vacant_beds %}<option value="{{ b.pk }}">{{ b.ward.name }} · {{ b.label }}</option>{% endfor %}</select>
+                <textarea name="post_op_reason" rows="2" minlength="100" class="border rounded-lg px-2 py-1 w-full" placeholder="Post-op admission reason (at least 100 characters, required with a bed)"></textarea>
                 <input name="anaesthetist" placeholder="Anaesthetist" class="border rounded-lg px-2 py-1">
                 <input name="ended_at" type="datetime-local" required data-required data-label="End time" class="border rounded-lg px-2 py-1">
                 <select name="recovery_disposition" required data-required data-label="Recovery" class="border rounded-lg px-2 py-1"><option value="">Recovery after theatre</option>{% for code, label in recovery %}<option value="{{ code }}">{{ label }}</option>{% endfor %}</select>

@@ -15,6 +15,7 @@ from surgery import services as s
 from surgery.models import SurgicalCase, TheatreStockMovement
 from wards import services as w
 
+from .helpers import LONG_ADMISSION_REASON
 from .test_clinical_modules import Base
 from tempfile import mkdtemp
 
@@ -124,9 +125,11 @@ class PostOpBedTests(Base):
         self.case.record.save(update_fields=["started_at"])
 
     def test_post_op_bed_admits_the_patient_on_completion(self):
+        # A surgical case blocks visit completion, so the visit is still in consultation when the case ends.
+        self.consulting()
         s.complete(self.doctor, self.case, {
             "procedure_performed": "Appendicectomy", "anaesthesia_type": "General",
-            "recovery_disposition": "WARD", "post_op_bed": str(self.bed.pk),
+            "recovery_disposition": "WARD", "post_op_bed": str(self.bed.pk), "post_op_reason": LONG_ADMISSION_REASON,
             "ended_at": (timezone.now() - timedelta(minutes=1)).isoformat(timespec="minutes")})
         self.bed.refresh_from_db()
         self.assertEqual(self.bed.status, "OCCUPIED")
@@ -137,7 +140,7 @@ class PostOpBedTests(Base):
         with self.assertRaises(ValidationError):
             s.complete(self.nurse, self.case, {
                 "procedure_performed": "Appendicectomy", "anaesthesia_type": "General",
-                "recovery_disposition": "WARD", "post_op_bed": str(self.bed.pk),
+                "recovery_disposition": "WARD", "post_op_bed": str(self.bed.pk), "post_op_reason": LONG_ADMISSION_REASON,
                 "ended_at": (timezone.now() - timedelta(minutes=1)).isoformat(timespec="minutes")})
 
 
