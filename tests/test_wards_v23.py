@@ -102,8 +102,8 @@ class WardRulesTests(Base):
     def test_unpaid_balance_blocks_discharge(self):
         adm = self.admit()
         price = PriceItem.objects.create(code="CONS_W23", name="Consultation", amount=Decimal("800.00"))
-        billing.create_service_charge(self.billing_officer, self.enc, price_item=price, description="Consult")
-        billing.approve_charges(self.billing_officer, self.enc)
+        billing.create_service_charge(self.billing_officer, adm.billing_encounter, price_item=price, description="Consult")
+        billing.approve_charges(self.billing_officer, adm.billing_encounter)
         w.request_discharge(self.nurse, adm)
         with self.assertRaises(ValidationError):
             w.approve_discharge(self.other_doctor, adm, DISCHARGE)

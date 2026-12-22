@@ -19,6 +19,9 @@ from rules import Cap
 from .models import Admission, Bed, BedDay, BedStatusLog, BedType, Transfer, Ward
 
 
+# Encounter type for a ward stay. Opened only by admission, never by reception (see triage.services).
+WARD_STAY_TYPE = "WARD_STAY"
+
 # The written reason for admission. Doctors' legacy form and every admission route use this one rule.
 ADMISSION_REASON_MIN = 100
 
@@ -148,8 +151,12 @@ def admit(actor, encounter, bed, data):
         raise ValidationError(errors)
     try:
         with transaction.atomic():
+            # The stay is its own encounter, so bed-days and the discharge balance do not mix with the visit's.
+            from triage.models import Encounter
+            stay = Encounter.objects.create(patient=encounter.patient, encounter_type=WARD_STAY_TYPE,
+                                            chief_complaint=f"Ward stay: {diagnosis[:200]}", opened_by=actor)
             admission = Admission.objects.create(
-                patient=encounter.patient, encounter=encounter, bed=bed, admission_type=admission_type,
+                patient=encounter.patient, encounter=encounter, stay=stay, bed=bed, admission_type=admission_type,
                 reason=reason[:2000], diagnosis=diagnosis[:2000], expected_discharge=expected, admitted_by=actor)
     except IntegrityError:
         raise WardError("This patient or bed was just admitted by someone else. Refresh and try again.")
@@ -262,12 +269,12 @@ def _complete_discharge(actor, admission_pk, summary, destination, follow_up):
         raise WardError("This patient has already been discharged.")
     if adm.status != "DISCHARGE_REQUESTED":
         raise WardError("Ward staff must request the discharge first.")
-    if not billing.is_settled(adm.encounter):
-        unposted = billing.awaiting_approval(adm.encounter)
+    if not billing.is_settled(adm.billing_encounter):
+        unposted = billing.awaiting_approval(adm.billing_encounter)
         if unposted:
             raise WardError(f"{unposted} charge(s) on this stay are still waiting for billing approval. "
                             "Billing must post them before discharge.")
-        owed = billing.balance(adm.encounter)
+        owed = billing.balance(adm.billing_encounter)
         raise WardError(f"KES {owed} is still owed on this stay. Settle it before discharge.")
     now = timezone.now()
     adm.status = "DISCHARGED"
@@ -275,6 +282,9 @@ def _complete_discharge(actor, admission_pk, summary, destination, follow_up):
     adm.discharge_summary, adm.discharge_destination, adm.follow_up = summary, destination, follow_up
     adm.discharge_confirm_token, adm.discharge_confirm_expires = "", None
     adm.save()
+    if adm.stay_id:
+        adm.stay.status, adm.stay.closed_at = "CLOSED", now
+        adm.stay.save(update_fields=["status", "closed_at"])
     bed = Bed.objects.select_for_update().get(pk=adm.bed_id)
     _log(actor, bed, "CLEANING", "Patient discharged. Needs cleaning before reuse.")
     log_action(actor, "wards.discharged", adm.patient,
@@ -331,7 +341,7 @@ def post_bed_days(actor, today=None):
             if not BedDay.objects.filter(admission=admission, day=day).exists():
                 with transaction.atomic():
                     charge = billing.create_service_charge(
-                        actor, admission.encounter, price_item=price,
+                        actor, admission.billing_encounter, price_item=price,
                         description=f"Bed-day {day:%d %b %Y}: {admission.bed}")
                     BedDay.objects.create(admission=admission, day=day, charge=charge)
                 posted += 1

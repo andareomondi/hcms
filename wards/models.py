@@ -87,7 +87,10 @@ class Admission(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     patient = models.ForeignKey(Patient, on_delete=models.PROTECT, related_name="admissions")
+    # The outpatient visit the admission came from. Clinical links (prescriptions on the visit) use this.
     encounter = models.ForeignKey(Encounter, on_delete=models.PROTECT, related_name="admissions")
+    # The ward stay: its own encounter, opened at admission. Bed-days and the discharge balance are billed here.
+    stay = models.ForeignKey(Encounter, on_delete=models.PROTECT, null=True, blank=True, related_name="ward_stays")
     bed = models.ForeignKey(Bed, on_delete=models.PROTECT, related_name="admissions")
     admission_type = models.CharField(max_length=12, choices=TYPE)
     reason = models.TextField()
@@ -99,6 +102,11 @@ class Admission(models.Model):
     discharged_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
                                       related_name="+")
     discharged_at = models.DateTimeField(null=True, blank=True)
+
+    @property
+    def billing_encounter(self):
+        """Where stay charges go. Admissions made before the ward stay existed fall back to the visit."""
+        return self.stay or self.encounter
     discharge_summary = models.TextField(blank=True)
     discharge_destination = models.CharField(max_length=120, blank=True)
     follow_up = models.TextField(blank=True)

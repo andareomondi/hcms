@@ -31,6 +31,8 @@ def open_encounter(actor, patient, *, encounter_type, chief_complaint):
     require(actor, Cap.ENCOUNTER_OPEN)
     if encounter_type not in rules.encounter_types():
         raise FlowError("Choose a visit type.")
+    if encounter_type == "WARD_STAY":
+        raise FlowError("A ward stay opens only when a doctor admits the patient.")
     if patient_services.current_status(patient) != "ACTIVE":
         raise FlowError("This patient's record is not active. A visit cannot be opened.")
     complaint = (chief_complaint or "").strip()

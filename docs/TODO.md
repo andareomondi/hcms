@@ -40,6 +40,7 @@ Each item lists an owner column for the hospital to fill in. Nothing here should
 | B14 | Labour and postnatal care | OPEN | Labour board exists; postnatal care not built. |
 | B15 | Anaesthesia records | OPEN | Not built. |
 | B16 | Care plans and nursing notes | OPEN | Not built. |
+| B18 | Ward orders during a stay (labs, scans and medicines for a ward patient) without a consultation | OPEN | Stay is billed separately now; ordering from the ward is not built. |
 | B17 | Medication administration record: review of workflow in a ward | OPEN | Built; not exercised in a browser. |
 
 ## C. Money and claims

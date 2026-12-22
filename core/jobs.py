@@ -158,7 +158,7 @@ def unpaid_charge_alerts():
         return 0
     sent = 0
     for admission in Admission.objects.filter(status__in=Admission.ACTIVE).select_related("encounter__patient"):
-        owing = billing_services.balance(admission.encounter)
+        owing = billing_services.balance(admission.billing_encounter)
         if owing <= 0:
             continue
         notify(list(recipients.values()), kind=NotifKind.UNPAID_CHARGES,

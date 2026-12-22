@@ -49,7 +49,7 @@ class GateRegressionTests(Base):
         # New charges start PROVISIONAL. The discharge check counts only APPROVED charges, so an
         # unapproved bed-day would let the patient leave owing money.
         adm = w.admit(self.doctor, self.enc, self.bed, self._data())
-        billing.create_service_charge(self.billing_officer, self.enc, price_item=self.bed_price,
+        billing.create_service_charge(self.billing_officer, adm.billing_encounter, price_item=self.bed_price,
                                       description="Bed-day test")
         w.request_discharge(self.nurse, adm)
         with self.assertRaises(WardError):
