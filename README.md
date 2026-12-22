@@ -2,6 +2,13 @@
 
 Hospital clinical management system. This project merges the legacy `hospital_cms` app with the `hcms_rebuild` foundation. Where both had a screen, the legacy screen and its page flow are kept. The rebuild's rules, models, sign-in and tested code are kept as they were.
 
+## Status, goals and where to start
+
+- **Goal:** a state-of-the-art hospital management system that mainstream hospitals can use, starting with a pilot in one department. Safety, audit and correct money handling come before speed.
+- **Status:** the full suite passes (475 tests, 1 skipped). Several flows are still incomplete, and no screen has been checked in a real browser on this branch. The gaps are listed in `docs/TODO.md`.
+- **Working notes for developers and AI assistants:** `CLAUDE.md` holds the rules that must not be broken, the current state, and how to work in this repo.
+- **Build history:** `docs/progress-log.md` (what each increment built and left out) and `docs/parity-matrix.md` (what exists against the v1 plan).
+
 ## What the system does
 
 **Access and staff**
@@ -126,9 +133,12 @@ python manage.py test --noinput
 python manage.py makemigrations --check --dry-run
 ```
 
-The full suite takes about six minutes. A stopped PostgreSQL shows as "connection refused"; start it and rerun.
+The full suite takes about seven to eleven minutes. Run it in the background if your tool times out. A stopped PostgreSQL shows as "connection refused"; start it and rerun.
 
 ## Known limitations
+
+The full, owned list of open work is in `docs/TODO.md`. The short list below is what a user of the system should know today.
+
 - The drug-interaction table needs pharmacist review.
 - The vaccine schedule needs checking against the national programme.
 - Pharmacy and lab label layouts have no automated tests.
