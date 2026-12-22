@@ -262,6 +262,28 @@ def approve_discharge(actor, admission, data, token=""):
     return _complete_discharge(actor, admission.pk, summary, destination, follow_up)
 
 
+def _open_clinical_items(encounter):
+    """Things on the visit that must be finished before the patient leaves: orders not yet released,
+    surgical cases still open, and prescriptions not yet dispensed or cancelled."""
+    from lab import services as lab_services
+    from pharmacy.models import Prescription
+    from radiology import services as radiology_services
+    from surgery import services as surgery_services
+
+    items = []
+    checks = [
+        (lab_services.outstanding(encounter).count(), "lab order(s) not yet released"),
+        (radiology_services.outstanding(encounter).count(), "imaging order(s) not yet released"),
+        (surgery_services.outstanding(encounter).count(), "surgical case(s) still open"),
+        (Prescription.objects.filter(encounter=encounter, status__in=Prescription.OPEN_STATES).count(),
+         "prescription(s) not yet dispensed or cancelled"),
+    ]
+    for count, label in checks:
+        if count:
+            items.append(f"{count} {label}")
+    return items
+
+
 @transaction.atomic
 def _complete_discharge(actor, admission_pk, summary, destination, follow_up):
     adm = Admission.objects.select_for_update().select_related("encounter", "patient").get(pk=admission_pk)
@@ -269,6 +291,9 @@ def _complete_discharge(actor, admission_pk, summary, destination, follow_up):
         raise WardError("This patient has already been discharged.")
     if adm.status != "DISCHARGE_REQUESTED":
         raise WardError("Ward staff must request the discharge first.")
+    open_items = _open_clinical_items(adm.encounter)
+    if open_items:
+        raise WardError("The patient cannot be discharged yet: " + "; ".join(open_items) + ".")
     if not billing.is_settled(adm.billing_encounter):
         unposted = billing.awaiting_approval(adm.billing_encounter)
         if unposted:

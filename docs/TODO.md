@@ -41,6 +41,7 @@ Each item lists an owner column for the hospital to fill in. Nothing here should
 | B15 | Anaesthesia records | OPEN | Not built. |
 | B16 | Care plans and nursing notes | OPEN | Not built. |
 | B18 | Ward orders during a stay (labs, scans and medicines for a ward patient) without a consultation | OPEN | Stay is billed separately now; ordering from the ward is not built. |
+| B19 | Scheduled doses and open nursing tasks, so discharge can check them | OPEN | Nursing has no dose schedule yet. Discharge does not check nursing tasks. |
 | B17 | Medication administration record: review of workflow in a ward | OPEN | Built; not exercised in a browser. |
 
 ## C. Money and claims
