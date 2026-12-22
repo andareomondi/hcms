@@ -11,7 +11,7 @@ from billing import services as billing
 from billing.models import PriceItem
 from clocking.models import ShiftSession
 from rules import Role
-from tests.helpers import staff_member
+from tests.helpers import LONG_ADMISSION_REASON, settle, staff_member
 from tests.test_clinical_modules import Base
 from wards import services as w
 from wards.models import Admission, BedStatusLog
@@ -31,7 +31,9 @@ class WardRulesTests(Base):
         ShiftSession.objects.create(staff=self.other_doctor.staff_profile, role=Role.DOCTOR, status="OPEN")
 
     def admit(self):
-        return w.admit(self.doctor, self.enc, self.bed, {"admission_type": "EMERGENCY", "reason": "Pneumonia",
+        self.consulting()
+        return w.admit(self.doctor, self.enc, self.bed, {"admission_type": "EMERGENCY",
+                                                         "reason": LONG_ADMISSION_REASON,
                                                          "diagnosis": "Pneumonia", "expected_discharge": ""})
 
     def test_cleaning_is_only_reached_from_out_of_service_and_signed_off_to_vacant(self):
@@ -62,6 +64,7 @@ class WardRulesTests(Base):
     def test_a_different_doctor_approves_directly_and_the_bed_is_cleaned(self):
         adm = self.admit()
         w.request_discharge(self.nurse, adm)
+        settle(self.billing_officer, self.enc)
         w.approve_discharge(self.other_doctor, adm, DISCHARGE)
         adm.refresh_from_db()
         self.bed.refresh_from_db()
@@ -71,9 +74,11 @@ class WardRulesTests(Base):
         adm = self.admit()
         w.request_discharge(self.nurse, adm)
         with self.assertRaises(w.DischargeConfirmationRequired) as ctx:
+            settle(self.billing_officer, self.enc)
             w.approve_discharge(self.doctor, adm, DISCHARGE)
         adm.refresh_from_db()
         self.assertEqual(adm.status, "DISCHARGE_REQUESTED")
+        settle(self.billing_officer, self.enc)
         w.approve_discharge(self.doctor, adm, DISCHARGE, ctx.exception.token)
         adm.refresh_from_db()
         self.assertEqual(adm.status, "DISCHARGED")
@@ -82,13 +87,16 @@ class WardRulesTests(Base):
         adm = self.admit()
         w.request_discharge(self.nurse, adm)
         with self.assertRaises(w.DischargeConfirmationRequired):
+            settle(self.billing_officer, self.enc)
             w.approve_discharge(self.doctor, adm, DISCHARGE)
         adm.refresh_from_db()
         adm.discharge_confirm_expires = timezone.now() - timedelta(minutes=1)
         adm.save(update_fields=["discharge_confirm_expires"])
         with self.assertRaises(w.DischargeConfirmationRequired):
+            settle(self.billing_officer, self.enc)
             w.approve_discharge(self.doctor, adm, DISCHARGE, adm.discharge_confirm_token)
         with self.assertRaises(w.DischargeConfirmationRequired):
+            settle(self.billing_officer, self.enc)
             w.approve_discharge(self.doctor, adm, DISCHARGE, "wrong-token")
 
     def test_unpaid_balance_blocks_discharge(self):

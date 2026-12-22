@@ -54,6 +54,26 @@ def balance(encounter):
     return billed(encounter) - paid(encounter) + refunded(encounter)
 
 
+def awaiting_approval(encounter):
+    """Charges the hospital has recorded but billing has not yet posted. They are owed, but not yet
+    shown as owing, so gates must treat them as unsettled. Otherwise a bed-day or test could be
+    released before anyone posted its price."""
+    return Charge.objects.filter(encounter=encounter, status="PROVISIONAL").count()
+
+
+def is_settled(encounter):
+    """True only when every charge is posted and nothing is owing. Discharge uses this for every stay."""
+    return balance(encounter) <= ZERO and awaiting_approval(encounter) == 0
+
+
+def may_release_care(encounter):
+    """The lab and imaging gate. Routine visits (prepayment) must be fully posted and paid. Emergency visits
+    are not held for posting, so only money already approved and owing is checked for them."""
+    if requires_prepay(encounter.encounter_type):
+        return is_settled(encounter)
+    return balance(encounter) <= ZERO
+
+
 def owed_back(encounter):
     return max(ZERO, -balance(encounter))
 

@@ -12,7 +12,7 @@ from doctors_portal import services as d
 from lab import services as lab
 from lab.models import LabOrder, LabResult, TestCatalogue
 from rules import Role
-from tests.helpers import staff_member
+from tests.helpers import settle, staff_member
 from triage import services as t
 from triage.models import QueueEntry
 
@@ -29,6 +29,7 @@ class LabTests(TestCase):
         self.tech = staff_member("tech@hospital.local", Role.LAB_TECHNICIAN).user
         self.supervisor = staff_member("sup@hospital.local", Role.LAB_SUPERVISOR).user
         self.admin = staff_member("adm@hospital.local", Role.ADMIN).user
+        self.billing_officer = staff_member("bill@hospital.local", Role.BILLING).user
         for doc in (self.doctor, self.other_doctor):
             ShiftSession.objects.create(staff=doc.staff_profile, role=Role.DOCTOR, status="OPEN")
         self.patient = ps.create_patient(self.reception, first_name="Ann", last_name="Wanjiru", sex="F",
@@ -52,6 +53,7 @@ class LabTests(TestCase):
         return lab.order_test(self.doctor, self.enc, test or self.hb)
 
     def _through(self, order, value="14.2"):
+        settle(self.billing_officer, self.enc)
         lab.collect(self.nurse, order)
         lab.receive(self.tech, order)
         lab.enter_result(self.tech, order, value)
@@ -134,6 +136,7 @@ class LabTests(TestCase):
 
     def test_the_person_who_entered_cannot_verify(self):
         order = self._order()
+        settle(self.billing_officer, self.enc)
         lab.collect(self.nurse, order)
         lab.receive(self.tech, order)
         lab.enter_result(self.supervisor, order, "14")
@@ -142,6 +145,7 @@ class LabTests(TestCase):
 
     def test_technician_cannot_verify_or_amend(self):
         order = self._order()
+        settle(self.billing_officer, self.enc)
         lab.collect(self.nurse, order)
         lab.receive(self.tech, order)
         lab.enter_result(self.tech, order, "14")
@@ -203,6 +207,7 @@ class LabTests(TestCase):
         self.client.force_login(self.doctor)
         url = reverse("doctors_portal:consultation", args=[self.enc.pk])
         self.assertEqual(self.client.get(url).status_code, 200)
+        settle(self.billing_officer, self.enc)
         lab.collect(self.nurse, order)
         lab.receive(self.tech, order)
         lab.enter_result(self.tech, order, "999")

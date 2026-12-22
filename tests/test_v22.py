@@ -23,7 +23,7 @@ from radiology import services as rd
 from rules import NotifKind, Role
 from surgery import services as s
 from surgery.models import SurgicalCase
-from tests.helpers import priced_delivery, staff_member
+from tests.helpers import LONG_ADMISSION_REASON, priced_delivery, settle, staff_member
 from tests.test_clinical_modules import Base, RadiologyTests
 from wards import services as w
 from wards.models import BedDay
@@ -40,7 +40,9 @@ class WardBase(Base):
         price = PriceItem.objects.create(code="BED_V22", name="Bed day", amount=Decimal("1500.00"))
         bed_type = w.save_bed_type(self.admin, {"name": "General", "price_item": str(price.pk)})
         w.set_bed_type(self.admin, self.bed, bed_type)
-        self.adm = w.admit(self.doctor, self.enc, self.bed, {"admission_type": "EMERGENCY", "reason": "Pneumonia",
+        self.consulting()
+        self.adm = w.admit(self.doctor, self.enc, self.bed, {"admission_type": "EMERGENCY",
+                                                             "reason": LONG_ADMISSION_REASON,
                                                              "diagnosis": "Pneumonia", "expected_discharge": ""})
 
 
@@ -198,6 +200,7 @@ class CriticalAcknowledgeTests(RadiologyTests):
 
     def test_self_verify_needs_a_reason_and_is_recorded(self):
         order = self.order(self.procedure())
+        settle(self.billing_officer, self.enc)
         rd.arrive(self.radiologist, order)
         rd.perform(self.radiologist, order)
         rd.report(self.radiologist, order, {"findings": "F", "impression": "I"})

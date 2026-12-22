@@ -20,7 +20,7 @@ from pharmacy.models import Dispense, Medicine, Prescription, StockBatch
 from radiology import services as rd
 from radiology.models import ImagingOrder, ImagingProcedure
 from rules import Role
-from tests.helpers import priced_delivery, staff_member
+from tests.helpers import LONG_ADMISSION_REASON, priced_delivery, settle, staff_member
 from triage import services as t
 from triage.models import QueueEntry
 from wards import services as w
@@ -53,6 +53,9 @@ class Base(TestCase):
         self.entry = None
 
     def consulting(self):
+        entry = QueueEntry.objects.get(encounter=self.enc)
+        if entry.status == "IN_CONSULTATION":
+            return entry
         t.call_next(self.doctor, self.doctor)
         return QueueEntry.objects.get(encounter=self.enc)
 
@@ -201,6 +204,7 @@ class RadiologyTests(Base):
         return rd.order_imaging(self.doctor, self.enc, proc, {"indication": "Cough and fever", "priority": "URGENT"})
 
     def through(self, order, critical=False):
+        settle(self.billing_officer, self.enc)
         rd.arrive(self.radiologist, order)
         rd.perform(self.radiologist, order)
         rd.report(self.radiologist, order, {"findings": "Clear lungs", "impression": "Normal",
@@ -211,6 +215,7 @@ class RadiologyTests(Base):
     def test_full_flow_needs_a_different_verifier(self):
         order = self.order(self.procedure())
         self.assertEqual(order.charge.kind, "SERVICE")
+        settle(self.billing_officer, self.enc)
         rd.arrive(self.radiologist, order)
         rd.perform(self.radiologist, order)
         rd.report(self.radiologist, order, {"findings": "F", "impression": "I"})
@@ -225,6 +230,7 @@ class RadiologyTests(Base):
         order = self.order(self.procedure())
         with self.assertRaises(ValidationError):
             rd.report(self.radiologist, order, {"findings": "F", "impression": "I"})
+        settle(self.billing_officer, self.enc)
         rd.arrive(self.radiologist, order)
         rd.perform(self.radiologist, order)
         with self.assertRaises(ValidationError) as ctx:
@@ -283,12 +289,13 @@ class WardTests(Base):
         w.set_bed_type(self.admin, self.bed2, self.bed_type)
 
     def admit_data(self, **over):
-        data = {"admission_type": "EMERGENCY", "reason": "Pneumonia", "diagnosis": "Pneumonia",
+        data = {"admission_type": "EMERGENCY", "reason": LONG_ADMISSION_REASON, "diagnosis": "Pneumonia",
                 "expected_discharge": ""}
         data.update(over)
         return data
 
     def test_admission_takes_a_vacant_bed_and_marks_it_occupied(self):
+        self.consulting()
         adm = w.admit(self.doctor, self.enc, self.bed1, self.admit_data())
         self.bed1.refresh_from_db()
         self.assertEqual(self.bed1.status, "OCCUPIED")
@@ -296,6 +303,7 @@ class WardTests(Base):
         self.assertTrue(BedStatusLog.objects.filter(bed=self.bed1, to_status="OCCUPIED").exists())
 
     def test_occupied_bed_and_repeat_admission_are_refused(self):
+        self.consulting()
         w.admit(self.doctor, self.enc, self.bed1, self.admit_data())
         with self.assertRaises(ValidationError):
             w.admit(self.doctor, self.enc, self.bed1, self.admit_data())
@@ -303,6 +311,7 @@ class WardTests(Base):
             w.admit(self.doctor, self.enc, self.bed2, self.admit_data())
 
     def test_database_refuses_two_active_admissions_on_one_bed(self):
+        self.consulting()
         adm = w.admit(self.doctor, self.enc, self.bed1, self.admit_data())
         second_patient = ps.create_patient(self.reception, first_name="Bo", last_name="Otieno", sex="M",
                                            date_of_birth=date(1980, 5, 5))
@@ -314,6 +323,7 @@ class WardTests(Base):
                                          admitted_by=self.doctor)
 
     def test_admission_needs_reason_diagnosis_and_a_closed_visit_is_refused(self):
+        self.consulting()
         with self.assertRaises(ValidationError):
             w.admit(self.doctor, self.enc, self.bed1, self.admit_data(reason="", diagnosis=""))
         self.enc.status = "CLOSED"
@@ -322,6 +332,7 @@ class WardTests(Base):
             w.admit(self.doctor, self.enc, self.bed1, self.admit_data())
 
     def test_transfer_moves_the_patient_and_leaves_the_old_bed_cleaning(self):
+        self.consulting()
         adm = w.admit(self.doctor, self.enc, self.bed1, self.admit_data())
         w.transfer(self.nurse, adm, self.bed2, "Needs isolation room")
         adm.refresh_from_db()
@@ -333,21 +344,28 @@ class WardTests(Base):
         self.assertEqual(adm.transfers.count(), 1)
 
     def test_transfer_to_an_occupied_bed_is_refused(self):
+        self.consulting()
         adm = w.admit(self.doctor, self.enc, self.bed1, self.admit_data())
         other_patient = ps.create_patient(self.reception, first_name="Bo", last_name="Otieno", sex="M",
                                           date_of_birth=date(1980, 5, 5))
         enc2 = t.open_encounter(self.reception, other_patient, encounter_type="ROUTINE", chief_complaint="x")
-        w.admit(self.doctor, enc2, self.bed2, self.admit_data())
+        t.record_triage(self.triage_nurse, enc2, dict(VITALS, priority="2", doctor=str(self.other_doctor.pk)))
+        settle(self.billing_officer, enc2)
+        t.call_next(self.other_doctor, self.other_doctor)
+        w.admit(self.other_doctor, enc2, self.bed2, self.admit_data())
         with self.assertRaises(ValidationError):
             w.transfer(self.nurse, adm, self.bed2, "Move")
 
     def test_discharge_needs_a_summary_then_the_bed_is_cleaned_and_made_ready(self):
+        self.consulting()
         adm = w.admit(self.doctor, self.enc, self.bed1, self.admit_data())
         w.request_discharge(self.nurse, adm)
         other = staff_member("second.doctor@hospital.local", Role.DOCTOR).user
         ShiftSession.objects.create(staff=other.staff_profile, role=Role.DOCTOR, status="OPEN")
         with self.assertRaises(ValidationError):
+            settle(self.billing_officer, self.enc)
             w.approve_discharge(other, adm, {"discharge_summary": "", "discharge_destination": "Home"})
+        settle(self.billing_officer, self.enc)
         w.approve_discharge(other, adm, {"discharge_summary": "Improved on antibiotics",
                                          "discharge_destination": "Home", "follow_up": "Clinic in 1 week"})
         adm.refresh_from_db()
@@ -359,6 +377,7 @@ class WardTests(Base):
         self.assertEqual(self.bed1.status, "VACANT")
 
     def test_occupied_bed_cannot_be_taken_out_of_service_directly(self):
+        self.consulting()
         w.admit(self.doctor, self.enc, self.bed1, self.admit_data())
         with self.assertRaises(ValidationError):
             w.set_bed_status(self.nurse, self.bed1, "OUT_OF_SERVICE", "Broken")

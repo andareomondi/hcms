@@ -27,6 +27,7 @@ from radiology import services as radiology
 from radiology.models import ImagingOrder, ImagingProcedure
 from surgery.models import SurgicalCase, SurgicalProcedure, Theatre
 from wards import services as ward_services
+from wards.services import ADMISSION_REASON_MIN
 from wards.models import Admission, Bed, Ward
 from lab.models import TestCatalogue
 from triage import services as triage
@@ -411,8 +412,8 @@ def admit(request, pk):
     d.require_in_consultation(entry)
     p = request.POST
     reason = (p.get("reason") or "").strip()
-    if len(reason) < 100:
-        messages.error(request, "The reason for admission must be at least 100 characters.")
+    if len(reason) < ADMISSION_REASON_MIN:
+        messages.error(request, f"The reason for admission must be at least {ADMISSION_REASON_MIN} characters.")
         return redirect("doctors_portal:consultation", pk=encounter.pk)
     note = ClinicalNote.objects.filter(encounter=encounter).order_by("-created_at").first()
     if note is None or not note.diagnosis.strip():

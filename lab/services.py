@@ -184,8 +184,9 @@ def _advance(actor, order, cap, expect, new, stamp):
 
 def collect(actor, order):
     require(actor, Cap.LAB_COLLECT)
-    if order.status == "ORDERED" and billing.balance(order.encounter) > 0:
-        raise LabError("This visit has an unpaid balance. Take payment before the sample is collected.")
+    if order.status == "ORDERED" and not billing.may_release_care(order.encounter):
+        raise LabError("This visit has an unpaid balance or charges waiting for billing approval. "
+                       "Settle it before the sample is collected.")
     return _advance(actor, order, Cap.LAB_COLLECT, "ORDERED", "COLLECTED", "collected")
 
 

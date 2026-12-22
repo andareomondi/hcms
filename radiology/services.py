@@ -102,9 +102,9 @@ def _advance(actor, order, cap, expect, new):
 @transaction.atomic
 def arrive(actor, order):
     require(actor, Cap.RADIOLOGY_PERFORM)
-    if billing.balance(order.encounter) > 0 and order.credit_approved_at is None:
-        raise RadiologyError("This visit has an unpaid balance. Take payment, or approve credit with a reason, "
-                             "before the patient is scanned.")
+    if not billing.may_release_care(order.encounter) and order.credit_approved_at is None:
+        raise RadiologyError("This visit has an unpaid balance or charges waiting for billing approval. Take "
+                             "payment, or approve credit with a reason, before the patient is scanned.")
     _advance(actor, order, Cap.RADIOLOGY_PERFORM, "ORDERED", "ARRIVED")
     order.arrived_at = timezone.now()
     order.save(update_fields=["status", "arrived_at"])

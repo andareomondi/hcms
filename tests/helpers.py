@@ -3,6 +3,11 @@ from datetime import date, timedelta
 
 from django.utils import timezone
 
+# A reason for admission that meets the 100-character rule.
+LONG_ADMISSION_REASON = (
+    "Community-acquired pneumonia with fever, productive cough and hypoxia; needs oxygen and IV antibiotics."
+)
+
 from clocking.models import Location, Site
 from rules import DeptKind, LocKind
 from staff.models import Department, EmployeeIdCounter, RoleAssignment, StaffMember, User
@@ -55,3 +60,14 @@ def priced_delivery(admin, reception, patient):
         item = PriceItem.objects.create(code=f"DEL_{code}", name=f"Delivery {code}", amount=Decimal("15000.00"))
         mat.save_delivery_price(admin, {"delivery_type": code, "price_item": str(item.pk)})
     return triage.open_encounter(reception, patient, encounter_type="EMERGENCY", chief_complaint="Labour")
+
+
+def settle(officer, encounter):
+    """Billing posts every provisional charge, then the visit is paid in full. The order real visits follow:
+    a charge is posted before it is paid, and a sample or scan waits until both have happened."""
+    from billing import services as b
+
+    if b.awaiting_approval(encounter):
+        b.approve_charges(officer, encounter)
+    if b.balance(encounter) > 0:
+        b.record_payment(officer, encounter, amount=str(b.balance(encounter)), method="CASH")

@@ -66,6 +66,7 @@ class RadiologyStep3Tests(Base):
     def test_study_reference_must_have_no_spaces(self):
         self.pay_all()
         order = self.order()
+        self.pay_all()
         rd.arrive(self.radiologist, order)
         with self.assertRaises(ValidationError):
             rd.add_study(self.radiologist, order, "1.2.3 4.5")
@@ -82,6 +83,7 @@ class RadiologyStep3Tests(Base):
     def test_unreported_scan_alerts_once_after_four_hours(self):
         self.pay_all()
         order = self.order()
+        self.pay_all()
         rd.arrive(self.radiologist, order)
         rd.perform(self.radiologist, order)
         ImagingOrder.objects.filter(pk=order.pk).update(performed_at=timezone.now() - timedelta(hours=5))
@@ -93,6 +95,7 @@ class RadiologyStep3Tests(Base):
     def test_recent_scan_does_not_alert(self):
         self.pay_all()
         order = self.order()
+        self.pay_all()
         rd.arrive(self.radiologist, order)
         rd.perform(self.radiologist, order)
         self.assertEqual(rd.unreported_alerts(), 0)

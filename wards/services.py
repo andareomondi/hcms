@@ -7,7 +7,7 @@ cleaning and only becomes vacant when someone marks it ready. Out-of-service bed
 import secrets
 from datetime import date, timedelta
 
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
@@ -17,6 +17,10 @@ from patients.services import require
 from rules import Cap
 
 from .models import Admission, Bed, BedDay, BedStatusLog, BedType, Transfer, Ward
+
+
+# The written reason for admission. Doctors' legacy form and every admission route use this one rule.
+ADMISSION_REASON_MIN = 100
 
 
 class WardError(ValidationError):
@@ -106,6 +110,13 @@ def admit(actor, encounter, bed, data):
     require(actor, Cap.CLINICAL_ADMIT)
     if encounter.status != "OPEN":
         raise WardError("This visit is closed. Admit from an open visit.")
+    # Only the doctor consulting on this visit admits it, and only during the consultation.
+    from triage.models import QueueEntry
+    entry = QueueEntry.objects.filter(encounter=encounter).first()
+    if entry is None or entry.doctor_id != actor.pk:
+        raise PermissionDenied
+    if entry.status != "IN_CONSULTATION":
+        raise WardError("Admit from a consultation that is in progress.")
     if Admission.objects.filter(patient=encounter.patient, status__in=Admission.ACTIVE).exists():
         raise WardError("This patient is already admitted.")
     bed = Bed.objects.select_for_update(of=("self",)).select_related("ward", "bed_type__price_item").get(pk=bed.pk)
@@ -121,8 +132,8 @@ def admit(actor, encounter, bed, data):
         errors["admission_type"] = "Choose an admission type."
     reason = (data.get("reason") or "").strip()
     diagnosis = (data.get("diagnosis") or "").strip()
-    if not reason:
-        errors["reason"] = "Reason for admission is required."
+    if len(reason) < ADMISSION_REASON_MIN:
+        errors["reason"] = f"The reason for admission must be at least {ADMISSION_REASON_MIN} characters."
     if not diagnosis:
         errors["diagnosis"] = "Diagnosis is required."
     expected = None
@@ -251,8 +262,12 @@ def _complete_discharge(actor, admission_pk, summary, destination, follow_up):
         raise WardError("This patient has already been discharged.")
     if adm.status != "DISCHARGE_REQUESTED":
         raise WardError("Ward staff must request the discharge first.")
-    owed = billing.balance(adm.encounter)
-    if owed > 0:
+    if not billing.is_settled(adm.encounter):
+        unposted = billing.awaiting_approval(adm.encounter)
+        if unposted:
+            raise WardError(f"{unposted} charge(s) on this stay are still waiting for billing approval. "
+                            "Billing must post them before discharge.")
+        owed = billing.balance(adm.encounter)
         raise WardError(f"KES {owed} is still owed on this stay. Settle it before discharge.")
     now = timezone.now()
     adm.status = "DISCHARGED"
