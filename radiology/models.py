@@ -72,11 +72,17 @@ class ImagingOrder(models.Model):
 
 
 class ImagingStudy(models.Model):
-    """The images taken for one order. Only a reference to the DICOM study is stored; images stay in the imaging system."""
+    """The images taken for one order. A study holds an uploaded file (DICOM, PDF, PNG or JPEG) kept in private
+    media, a reference to the imaging system (dicom_reference), or both. Uploaded files are never overwritten or
+    deleted; a correction is a new study row."""
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     order = models.ForeignKey(ImagingOrder, on_delete=models.PROTECT, related_name="studies")
     modality = models.CharField(max_length=10)
     dicom_reference = models.CharField(max_length=300, blank=True)
+    file = models.FileField(upload_to="radiology/%Y/%m/", blank=True)
+    file_sha256 = models.CharField(max_length=64, blank=True)
+    original_name = models.CharField(max_length=255, blank=True)
+    file_size = models.PositiveBigIntegerField(default=0)
     recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     recorded_at = models.DateTimeField(auto_now_add=True)
 

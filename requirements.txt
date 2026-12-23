@@ -12,7 +12,9 @@ gunicorn==27.0.1
 psycopg==3.3.9
 psycopg-binary==3.3.9
 pycparser==3.12
+pydicom==3.0.2
 python-dotenv==1.2.4
+numpy==2.3.5
 sqlparse==0.6.1
 tzlocal==5.4.5
 whitenoise==6.12.0

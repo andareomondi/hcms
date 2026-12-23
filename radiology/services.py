@@ -5,20 +5,33 @@ Order -> arrived -> performed -> reported -> verified by a DIFFERENT radiologist
 An amendment after verification adds a new report version and must be verified again.
 A consultation cannot be completed while an imaging order is open (see outstanding()).
 """
+import hashlib
+import io
+import os
+
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.utils import timezone
+from PIL import Image
 
+from access.audit_actions import AuditAction
 from billing import services as billing
 from billing.services import BillingError
 from core.audit import log_action
 from patients.services import require
 from notifications.services import notify
 from rules import Cap, NotifKind, Role
+from staff.permissions import has_capability
 
 from .models import ImagingOrder, ImagingProcedure, ImagingReport, ImagingStudy
 
 UNREPORTED_HOURS = 4
+# The largest scan file one upload may be. Larger files are refused before anything is stored.
+MAX_UPLOAD_BYTES = 500 * 1024 * 1024
+# Who may look at scan files. The same radiology roles that work the worklist.
+VIEW_CAPS = (Cap.RADIOLOGY_PERFORM, Cap.RADIOLOGY_REPORT, Cap.RADIOLOGY_VERIFY)
+DICOM_PREAMBLE_OFFSET = 128
+PREVIEW_MAX_PIXELS = 2048
 
 
 class RadiologyError(ValidationError):
@@ -122,8 +135,72 @@ def perform(actor, order):
     return order
 
 
+def _sniff(handle):
+    """The kind of scan file from its first bytes: PDF, PNG, JPEG or DICOM. None when it matches none of them."""
+    handle.seek(0)
+    head = handle.read(DICOM_PREAMBLE_OFFSET + 4)
+    handle.seek(0)
+    if head.startswith(b"%PDF"):
+        return "PDF"
+    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "PNG"
+    if head.startswith(b"\xff\xd8\xff"):
+        return "JPEG"
+    if head[DICOM_PREAMBLE_OFFSET:DICOM_PREAMBLE_OFFSET + 4] == b"DICM":
+        return "DICOM"
+    return None
+
+
+def _is_image(handle, kind):
+    """Pillow must open the file and agree it is the claimed format."""
+    handle.seek(0)
+    try:
+        with Image.open(handle) as image:
+            image.verify()
+            fmt = image.format
+    except Exception:  # Pillow raises several types for a damaged image; all mean it is refused
+        return False
+    finally:
+        handle.seek(0)
+    return fmt == kind
+
+
+def check_upload(upload):
+    """Validates a scan upload without storing it. Returns (kind, sha256 hex).
+
+    Limits: at most MAX_UPLOAD_BYTES (500 MB). Allowed: DICOM (the bytes DICM at offset 128), PDF (starts with
+    %PDF), PNG or JPEG (verified with Pillow). Anything else raises RadiologyError. The SHA-256 is computed
+    while streaming the file in chunks, so large files are never held in memory.
+    """
+    if upload.size == 0:
+        raise RadiologyError("The file is empty.")
+    if upload.size > MAX_UPLOAD_BYTES:
+        raise RadiologyError(f"The file is larger than {MAX_UPLOAD_BYTES // (1024 * 1024)} MB.")
+    kind = _sniff(upload)
+    if kind is None or (kind in ("PNG", "JPEG") and not _is_image(upload, kind)):
+        raise RadiologyError("Upload a DICOM file, a PDF, a PNG or a JPEG.")
+    digest = hashlib.sha256()
+    for chunk in upload.chunks():
+        digest.update(chunk)
+    upload.seek(0)
+    return kind, digest.hexdigest()
+
+
+def _store_upload(actor, order, upload, kind, digest):
+    """Stores the file as a new study row. Nothing is overwritten: each upload gets its own row and file."""
+    study = ImagingStudy(order=order, modality=order.procedure.modality, file_sha256=digest,
+                         original_name=os.path.basename(upload.name)[:255], file_size=upload.size,
+                         recorded_by=actor)
+    study.file.save(os.path.basename(upload.name), upload, save=False)
+    study.save()
+    log_action(actor, AuditAction.RADIOLOGY_FILE_UPLOADED, order.encounter.patient,
+               {"description": f"Uploaded {kind} scan file for {order.procedure.name}, "
+                               f"{upload.size} bytes, SHA-256 {digest}."})
+    return study
+
+
 @transaction.atomic
-def report(actor, order, data):
+def report(actor, order, data, upload=None):
     require(actor, Cap.RADIOLOGY_REPORT)
     if order.status != "PERFORMED":
         raise RadiologyError("The study must be performed before it can be reported.")
@@ -136,13 +213,82 @@ def report(actor, order, data):
         errors["impression"] = "Impression is required."
     if errors:
         raise ValidationError(errors)
+    scan = check_upload(upload) if upload else None  # checked before anything is written
     ImagingReport.objects.create(order=order, version=1, findings=findings, impression=impression,
                                  critical=data.get("critical") in (True, "on", "1", "true"), reported_by=actor)
     order.status = "REPORTED"
     order.save(update_fields=["status"])
     log_action(actor, "radiology.reported", order.encounter.patient,
                {"description": f"Report written for {order.procedure.name}."})
+    if scan:
+        _store_upload(actor, order, upload, *scan)
     return order
+
+
+def authorise_study_view(actor, study, download=False):
+    """Refuses a viewer without a radiology capability, and writes the view or download audit row."""
+    if not any(has_capability(actor, cap) for cap in VIEW_CAPS):
+        raise PermissionDenied
+    action = AuditAction.RADIOLOGY_FILE_DOWNLOADED if download else AuditAction.RADIOLOGY_FILE_VIEWED
+    verb = "Downloaded" if download else "Viewed"
+    log_action(actor, action, study.order.encounter.patient,
+               {"description": f"{verb} scan file {study.original_name} ({study.file_sha256})."})
+
+
+def stored_kind(study):
+    with study.file.open("rb") as handle:
+        return _sniff(handle)
+
+
+def _number(ds, name, default=None):
+    value = ds.get(name)
+    if value is None or value == "":
+        return default
+    if hasattr(value, "__iter__") and not isinstance(value, (str, bytes)):  # a multi-valued element
+        value = value[0]
+    return float(value)
+
+
+def dicom_preview_png(study):
+    """Renders a PNG preview of a DICOM study with pydicom and numpy.
+
+    Grey-scale images get the rescale slope and intercept, then the window centre and width when present
+    (otherwise min-max scaling). MONOCHROME1 is inverted. Colour images are min-max scaled. Multi-frame images
+    show the first frame. The preview is at most PREVIEW_MAX_PIXELS on each side; the original is kept as it was.
+    """
+    import numpy as np
+    import pydicom
+
+    try:
+        with study.file.open("rb") as handle:
+            ds = pydicom.dcmread(handle)
+            pixels = ds.pixel_array
+    except Exception as exc:  # pydicom raises many types for unreadable or unsupported files
+        raise RadiologyError("This DICOM file cannot be previewed here. Download the original.") from exc
+    colour = pixels.ndim == 3 and pixels.shape[-1] in (3, 4) and _number(ds, "SamplesPerPixel", 1) >= 3
+    if not colour and pixels.ndim == 3:
+        pixels = pixels[0]
+    if pixels.ndim not in (2, 3):
+        raise RadiologyError("This DICOM file has an image shape that cannot be previewed.")
+    arr = pixels.astype(np.float64)
+    if colour:
+        lo, hi = float(arr.min()), float(arr.max())
+    else:
+        arr = arr * _number(ds, "RescaleSlope", 1.0) + _number(ds, "RescaleIntercept", 0.0)
+        centre, width = _number(ds, "WindowCenter"), _number(ds, "WindowWidth")
+        if centre is not None and width is not None and width > 0:
+            lo, hi = centre - width / 2, centre + width / 2
+        else:
+            lo, hi = float(arr.min()), float(arr.max())
+    span = hi - lo
+    scaled = np.clip((arr - lo) / span, 0.0, 1.0) if span > 0 else np.zeros(arr.shape)
+    if not colour and ds.get("PhotometricInterpretation") == "MONOCHROME1":
+        scaled = 1.0 - scaled
+    image = Image.fromarray((scaled * 255).round().astype(np.uint8))
+    image.thumbnail((PREVIEW_MAX_PIXELS, PREVIEW_MAX_PIXELS))
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return buffer.getvalue()
 
 
 @transaction.atomic
