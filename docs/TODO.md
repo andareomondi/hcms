@@ -80,10 +80,10 @@ Each item lists an owner column for the hospital to fill in. Nothing here should
 
 | # | Item | Status | Notes |
 |---|---|---|---|
-| F1 | Downtime procedure: what staff do when the system is offline, and how records are back-filled | OPEN | Required before pilot. |
-| F2 | Backup restore rehearsed end to end, with timings | OPEN | Backups exist; restore has not been rehearsed. |
+| F1 | Downtime procedure: what staff do when the system is offline, and how records are back-filled | DRAFT | Draft template in `docs/operations.md` section 2. Not reviewed; hospital staff must sign off. Required before pilot. |
+| F2 | Backup restore rehearsed end to end, with timings | PARTIAL | Rehearsed on scratch DB (`docs/operations.md` section 1). Production-size timings and the `dbbackup` restore still open. |
 | F3 | Monitoring, alerting and log retention | OPEN | Scheduler job logs exist; no external monitoring. |
-| F4 | Production deployment on a hospital network: hardware, TLS, network segmentation | OPEN | Docker file exists; no site runbook. |
+| F4 | Production deployment on a hospital network: hardware, TLS, network segmentation | OPEN | Docker file exists; checklist in `docs/operations.md` section 4; no site runbook. |
 | F5 | Load test at expected peak (registration and triage hours) | OPEN | Not run. |
 | F6 | Scheduler and advisory-lock behaviour under restarts verified | OPEN | Tested in unit tests; not on a real server. |
 | F7 | Label printers and receipt printers tested on site | OPEN | Label layouts have no automated tests. |
