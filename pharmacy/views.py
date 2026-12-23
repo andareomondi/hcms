@@ -52,8 +52,15 @@ def worklist(request):
             unpriced = Medicine.objects.filter(pk=request.GET["unpriced"]).first()
         except ValidationError:
             unpriced = None
+    for row in rows:
+        row["state"] = ("stock" if row["on_hand"] == 0
+                        else "ready" if row["checks"] >= 2 else "check")
+    summary = {key: sum(1 for r in rows if r["state"] == key) for key in ("ready", "check", "stock")}
     return render(request, "pharmacy/worklist.html", {
-        "page_obj": rx, "rows": rows, "unpriced": unpriced,
+        "page_obj": rx, "rows": rows, "unpriced": unpriced, "summary": summary,
+        "tabs": [("ready", "Ready to dispense", summary["ready"]),
+                 ("check", "Needs a second check", summary["check"]),
+                 ("stock", "Out of stock", summary["stock"])],
         "can_price": has_capability(request.user, Cap.PHARMACY_CATALOGUE)})
 
 

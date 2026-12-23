@@ -1,48 +1,95 @@
 {% extends "base.html" %} {% block title %}Dispensing{% endblock %} {% block content %}
 {% if unpriced %}<div class="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm"><p class="font-semibold text-amber-900">{{ unpriced.generic_name }} has no price, so it cannot be dispensed.</p>{% if can_price %}<a class="font-semibold text-teal-700 underline" href="{% url 'pharmacy:stock' %}?edit={{ unpriced.pk }}">Link a price now</a>{% else %}<p class="text-amber-800">Ask someone who maintains the medicine catalogue to link a price.</p>{% endif %}</div>{% endif %}
-<div class="space-y-6">
-    <div>
+<div class="space-y-6" x-data="{ tab: 'ready' }">
+    <header>
         <h1 class="text-2xl font-bold text-slate-900">Dispensing</h1>
-        <p class="text-sm text-slate-500">Open prescriptions. Stock leaves the oldest unexpired batch first unless you choose a batch. The dispense is billed as provisional.</p>
+        <p class="text-sm text-slate-500 mt-1">Stock leaves the oldest unexpired batch first unless you choose a batch. Each dispense is billed as provisional.</p>
+    </header>
+
+    <div class="flex gap-2 border-b border-slate-200 overflow-x-auto" role="tablist" aria-label="Prescription state">
+        {% for key, label, count in tabs %}
+        <button type="button" role="tab" id="tab-{{ key }}" aria-controls="panel-{{ key }}"
+                :aria-selected="(tab === '{{ key }}').toString()" @click="tab = '{{ key }}'"
+                :class="tab === '{{ key }}' ? 'border-teal-600 text-teal-700' : 'border-transparent text-slate-500 hover:text-slate-800'"
+                class="px-4 py-2.5 -mb-px border-b-2 text-sm font-bold whitespace-nowrap inline-flex items-center gap-2">
+            {{ label }}
+            <span class="px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-700">{{ count }}</span>
+        </button>
+        {% endfor %}
     </div>
-    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-x-auto">
-        <table class="min-w-full text-sm">
-            <thead class="bg-slate-50 text-xs uppercase text-slate-600">
-                <tr><th class="text-left px-4 py-2">Patient</th><th class="text-left px-4 py-2">Medicine</th><th class="text-left px-4 py-2">Prescription</th><th class="text-left px-4 py-2">Stock</th><th class="text-left px-4 py-2">Dispense</th></tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100">
-            {% for row in rows %}
-                {% with rx=row.rx %}
-                <tr>
-                    <td class="px-4 py-2"><div class="font-semibold">{{ row.name }}</div><div class="text-xs text-slate-500">{{ rx.encounter.patient.hospital_number }}</div></td>
-                    <td class="px-4 py-2">{{ rx.medicine }} <span class="text-xs text-slate-500">{{ rx.medicine.form }}</span>
-                        <div class="text-xs text-slate-500">{{ row.priority }} · waiting {{ row.age_hours }} h</div></td>
-                    <td class="px-4 py-2 text-xs">{{ rx.dose }} · {{ rx.frequency }} · {{ rx.duration_days }} day(s)<br>Quantity {{ rx.quantity }} · remaining {{ row.remaining }}<br>{% if rx.instructions %}<span class="text-slate-600">{{ rx.instructions }}</span>{% endif %}</td>
-                    <td class="px-4 py-2 {% if row.on_hand == 0 %}text-rose-600 font-bold{% endif %}">{{ row.on_hand }} {{ rx.medicine.unit }}</td>
-                    <td class="px-4 py-2">
-                        <p class="text-xs mb-1">Checks {{ row.checks }}/2 (same pharmacist both times)</p>
-                        <form method="post" action="{% url 'pharmacy:check_dispense' rx.pk %}" class="mb-2">{% csrf_token %}
-                            <button class="border border-slate-300 rounded-lg px-2 py-1 text-xs font-bold" {% if row.checks >= 2 %}disabled{% endif %}>Check</button>
-                        </form>
-                        {% if row.on_hand == 0 %}<span class="text-xs text-rose-600 font-bold">Out of stock</span>
-                        {% else %}
-                        <form method="post" action="{% url 'pharmacy:dispense' rx.pk %}" class="flex flex-col gap-1" novalidate>{% csrf_token %}
-                            <div class="flex gap-2"><input name="quantity" required value="{{ row.remaining }}" class="border rounded-lg px-2 py-1 text-xs w-20">
-                            <button class="text-teal-700 font-bold text-xs" {% if not row.can_dispense %}disabled title="Check twice first"{% endif %}>Dispense</button></div>
-                            <input name="patient_instructions" placeholder="Patient instructions (optional)" class="border rounded-lg px-2 py-1 text-xs">
-                            <input name="emergency_reason" placeholder="Emergency: reason (skips payment)" class="border rounded-lg px-2 py-1 text-xs">
-                        </form>
-                        {% endif %}
-                        {% if row.last_dispense %}<a class="text-xs text-teal-700 font-bold" href="{% url 'pharmacy:dispense_label' row.last_dispense.pk %}">Print label</a>{% endif %}
-                    </td>
-                </tr>
-                {% endwith %}
-            {% empty %}
-                <tr><td colspan="5" class="px-4 py-6 text-center text-slate-500 italic">No open prescriptions.</td></tr>
-            {% endfor %}
-            </tbody>
-        </table>
-    </div>
+
+    {% for key, label, count in tabs %}
+    <section id="panel-{{ key }}" role="tabpanel" aria-labelledby="tab-{{ key }}" x-show="tab === '{{ key }}'" class="space-y-4">
+        {% for row in rows %}{% if row.state == key %}
+        {% with rx=row.rx %}
+        <article class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <p class="font-bold text-slate-900">{{ row.name }}</p>
+                    <p class="text-xs text-slate-500">{{ rx.encounter.patient.hospital_number }} · waiting {{ row.age_hours }} h</p>
+                </div>
+                <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">{{ row.priority }}</span>
+            </div>
+
+            <dl class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+                <div>
+                    <dt class="text-xs text-slate-500">Medicine</dt>
+                    <dd class="font-semibold text-slate-900">{{ rx.medicine }} <span class="font-normal text-slate-500">{{ rx.medicine.form }}</span></dd>
+                </div>
+                <div>
+                    <dt class="text-xs text-slate-500">Directions</dt>
+                    <dd class="text-slate-800">{{ rx.dose }} · {{ rx.frequency }} · {{ rx.duration_days }} day(s)</dd>
+                    {% if rx.instructions %}<dd class="text-xs text-slate-600 mt-1">{{ rx.instructions }}</dd>{% endif %}
+                </div>
+                <div>
+                    <dt class="text-xs text-slate-500">Quantity</dt>
+                    <dd class="text-slate-800">Prescribed {{ rx.quantity }} · remaining {{ row.remaining }}</dd>
+                    <dd class="text-xs {% if row.on_hand == 0 %}text-rose-600 font-bold{% else %}text-slate-600{% endif %}">In stock: {{ row.on_hand }} {{ rx.medicine.unit }}</dd>
+                </div>
+            </dl>
+
+            <div class="border-t border-slate-100 pt-4 grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div class="space-y-2">
+                    <h3 class="text-sm font-bold text-slate-900">Second check</h3>
+                    <p class="text-xs text-slate-500">Checks {{ row.checks }} of 2. The same pharmacist must do both.</p>
+                    {% if row.checks < 2 %}
+                    <form method="post" action="{% url 'pharmacy:check_dispense' rx.pk %}">{% csrf_token %}
+                        <button class="border border-slate-300 hover:bg-slate-50 rounded-xl px-4 py-2 text-sm font-bold">Record check</button>
+                    </form>
+                    {% endif %}
+                </div>
+
+                <div class="space-y-2">
+                    <h3 class="text-sm font-bold text-slate-900">Dispense</h3>
+                    {% if row.on_hand == 0 %}
+                        <p class="text-sm font-bold text-rose-600">Out of stock. Receive stock before dispensing.</p>
+                    {% else %}
+                    <form method="post" action="{% url 'pharmacy:dispense' rx.pk %}" class="space-y-2" novalidate>{% csrf_token %}
+                        <div class="flex flex-wrap items-end gap-2">
+                            <div>
+                                <label class="block text-xs text-slate-500" for="qty-{{ rx.pk }}">Quantity</label>
+                                <input id="qty-{{ rx.pk }}" name="quantity" required value="{{ row.remaining }}" class="border border-slate-300 rounded-xl px-3 py-2 text-sm w-24">
+                            </div>
+                            <button class="bg-teal-600 hover:bg-teal-700 text-white rounded-xl px-4 py-2 text-sm font-bold disabled:opacity-40 disabled:cursor-not-allowed" {% if not row.can_dispense %}disabled title="Needs two checks by the same pharmacist"{% endif %}>Dispense</button>
+                        </div>
+                        <label class="sr-only" for="pi-{{ rx.pk }}">Patient instructions</label>
+                        <input id="pi-{{ rx.pk }}" name="patient_instructions" placeholder="Patient instructions (optional)" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm">
+                        <label class="sr-only" for="em-{{ rx.pk }}">Emergency reason</label>
+                        <input id="em-{{ rx.pk }}" name="emergency_reason" placeholder="Emergency reason (skips payment)" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm">
+                    </form>
+                    {% endif %}
+                    {% if row.last_dispense %}<a class="text-sm text-teal-700 font-bold hover:underline" href="{% url 'pharmacy:dispense_label' row.last_dispense.pk %}">Print label</a>{% endif %}
+                </div>
+            </div>
+        </article>
+        {% endwith %}
+        {% endif %}{% endfor %}
+        {% if count == 0 %}
+        <p class="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">Nothing in this group on this page.</p>
+        {% endif %}
+    </section>
+    {% endfor %}
+
     {% include "includes/_pagination.html" with page_obj=page_obj param="page" %}
 </div>
 {% endblock %}
