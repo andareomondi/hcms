@@ -1,48 +1,106 @@
 {% extends "base.html" %} {% block title %}Ward setup{% endblock %} {% block content %}
-<div class="space-y-6">
-    <div>
+<div class="space-y-6" x-data="{ tab: 'wards' }">
+    <header>
         <h1 class="text-2xl font-bold text-slate-900">Ward setup</h1>
-        <p class="text-sm text-slate-500">Wards and beds. Beds cannot be removed once used, only taken out of service.</p>
+        <p class="text-sm text-slate-500 mt-1">Set up wards, beds and bed types. A bed that has been used cannot be removed, only taken out of service.</p>
+        <p class="text-xs text-slate-500 mt-1">{{ wards.count }} ward(s) · {{ bed_count }} bed(s) · {{ bed_types.count }} bed type(s)</p>
+    </header>
+
+    <div class="flex gap-2 border-b border-slate-200" role="tablist" aria-label="Setup section">
+        <button type="button" role="tab" id="tab-wards" aria-controls="panel-wards" :aria-selected="(tab === 'wards').toString()" @click="tab = 'wards'"
+                :class="tab === 'wards' ? 'border-teal-600 text-teal-700' : 'border-transparent text-slate-500 hover:text-slate-800'"
+                class="px-4 py-2.5 -mb-px border-b-2 text-sm font-bold">Wards and beds</button>
+        <button type="button" role="tab" id="tab-types" aria-controls="panel-types" :aria-selected="(tab === 'types').toString()" @click="tab = 'types'"
+                :class="tab === 'types' ? 'border-teal-600 text-teal-700' : 'border-transparent text-slate-500 hover:text-slate-800'"
+                class="px-4 py-2.5 -mb-px border-b-2 text-sm font-bold">Bed types and prices</button>
     </div>
-    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-3">
-        <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">Bed types (daily bed-day price)</h2>
-        <ul class="text-sm divide-y divide-slate-100">
-        {% for bt in bed_types %}
-            <li class="py-2 flex justify-between"><span>{{ bt.name }}{% if not bt.active %} (inactive){% endif %}</span><span class="text-xs">{% if bt.price is not None %}KES {{ bt.price }} per day{% else %}<span class="text-amber-700 font-bold">No bed-day price</span>{% endif %}</span></li>
-        {% empty %}<li class="py-2 text-slate-500 italic">No bed types yet. A bed needs one before a patient can be admitted to it.</li>{% endfor %}
-        </ul>
-        <form method="post" action="{% url 'wards:save_bed_type' %}" class="grid md:grid-cols-4 gap-2 text-sm" novalidate data-validate>{% csrf_token %}
-            <input name="name" required data-required data-label="Bed type name" placeholder="Name, e.g. General" class="border rounded-lg px-2 py-1">
-            <input name="price" inputmode="decimal" value="{{ editing.price|default_if_none:'' }}" placeholder="KES, empty for no price yet" class="w-full border rounded-xl px-3 py-2"><input name="price_reason" maxlength="100" placeholder="Reason (only when changing a price)" class="mt-1 w-full border rounded-xl px-3 py-2">
-            <button class="text-teal-700 font-bold text-xs">Save bed type</button>
-        </form>
-        {% include "includes/_validate.html" %}
-    </section>
-    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
-        <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700 mb-3">Add a ward</h2>
-        <form method="post" action="{% url 'wards:save_ward' %}" class="grid md:grid-cols-4 gap-3 text-sm" novalidate data-validate>{% csrf_token %}
-            <label class="space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Code *</span><input name="code" required data-required data-label="Code" class="w-full border rounded-xl px-3 py-2"></label>
-            <label class="space-y-1 md:col-span-2"><span class="text-xs font-semibold uppercase text-slate-600">Name *</span><input name="name" required data-required data-label="Name" class="w-full border rounded-xl px-3 py-2"></label>
-            <label class="space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Observations every (hours)</span><input name="observation_interval_hours" inputmode="numeric" placeholder="Empty = no schedule" class="w-full border rounded-xl px-3 py-2"></label>
-            <div class="md:col-span-4"><button class="bg-teal-600 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-teal-700">Save ward</button></div>
-        </form>
-        {% include "includes/_validate.html" %}
-    </section>
-    {% for ward in wards %}
-    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-3">
-        <div class="flex justify-between items-center">
-            <div><h2 class="font-bold">{{ ward.name }}</h2><p class="text-xs text-slate-500">{{ ward.code }} · {{ ward.beds.count }} bed(s) · {% if ward.active %}Active{% else %}Inactive{% endif %}</p></div>
+
+    <section id="panel-wards" role="tabpanel" aria-labelledby="tab-wards" x-show="tab === 'wards'" class="space-y-6">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
+            <h2 class="font-bold text-slate-900">Add a ward</h2>
+            <form method="post" action="{% url 'wards:save_ward' %}" class="grid md:grid-cols-4 gap-3 text-sm" novalidate data-validate>{% csrf_token %}
+                <label class="space-y-1"><span class="block text-xs font-semibold text-slate-600">Code</span><input name="code" required data-required data-label="Code" class="w-full border border-slate-300 rounded-xl px-3 py-2"></label>
+                <label class="space-y-1 md:col-span-2"><span class="block text-xs font-semibold text-slate-600">Name</span><input name="name" required data-required data-label="Name" class="w-full border border-slate-300 rounded-xl px-3 py-2"></label>
+                <label class="space-y-1"><span class="block text-xs font-semibold text-slate-600">Observations every (hours)</span><input name="observation_interval_hours" inputmode="numeric" placeholder="Leave empty for no schedule" class="w-full border border-slate-300 rounded-xl px-3 py-2"></label>
+                <div class="md:col-span-4"><button class="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded-xl text-sm font-bold">Save ward</button></div>
+            </form>
+            {% include "includes/_validate.html" %}
         </div>
-        <ul class="text-sm text-slate-700 flex flex-wrap gap-2">{% for bed in ward.beds.all %}<li class="border rounded-lg px-2 py-1">{{ bed.label }}{% if bed.isolation %} · isolation{% endif %}
-            <form method="post" action="{% url 'wards:set_bed_type' bed.pk %}" class="inline">{% csrf_token %}<select name="bed_type" onchange="this.form.submit()" class="text-xs border rounded"><option value="">No type</option>{% for bt in bed_types %}<option value="{{ bt.pk }}" {% if bed.bed_type_id == bt.pk %}selected{% endif %}>{{ bt.name }}</option>{% endfor %}</select></form></li>{% endfor %}</ul>
-        <form method="post" action="{% url 'wards:add_bed' ward.pk %}" class="flex flex-wrap gap-2 items-end text-sm">{% csrf_token %}
-            <input name="label" required placeholder="Bed label, e.g. 3B" class="border rounded-lg px-2 py-1 text-xs">
-            <label class="text-xs flex items-center gap-1"><input type="checkbox" name="isolation"> Isolation bed</label>
-            <button class="text-teal-700 font-bold text-xs">Add bed</button>
-        </form>
+
+        {% for ward in wards %}
+        <article class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                    <h2 class="font-bold text-slate-900">{{ ward.name }}</h2>
+                    <p class="text-xs text-slate-500">Code {{ ward.code }} · {{ ward.beds.count }} bed(s)</p>
+                </div>
+                <span class="text-xs font-bold px-2.5 py-1 rounded-full {% if ward.active %}bg-emerald-50 text-emerald-800 border border-emerald-200{% else %}bg-slate-100 text-slate-600{% endif %}">{% if ward.active %}Active{% else %}Inactive{% endif %}</span>
+            </div>
+
+            <div>
+                <h3 class="text-xs font-semibold text-slate-600 mb-2">Beds</h3>
+                <ul class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
+                {% for bed in ward.beds.all %}
+                    <li class="border border-slate-200 rounded-xl p-3 space-y-2">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="font-bold text-slate-900">{{ bed.label }}</span>
+                            {% if bed.isolation %}<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">Isolation</span>{% endif %}
+                        </div>
+                        <form method="post" action="{% url 'wards:set_bed_type' bed.pk %}">{% csrf_token %}
+                            <label class="block text-xs text-slate-500" for="bt-{{ bed.pk }}">Bed type</label>
+                            <select id="bt-{{ bed.pk }}" name="bed_type" onchange="this.form.submit()" class="mt-1 w-full border border-slate-300 rounded-lg px-2 py-1.5 text-sm">
+                                <option value="">No type</option>
+                                {% for bt in bed_types %}<option value="{{ bt.pk }}" {% if bed.bed_type_id == bt.pk %}selected{% endif %}>{{ bt.name }}</option>{% endfor %}
+                            </select>
+                            <noscript><button class="mt-1 text-teal-700 font-bold text-xs">Save bed type</button></noscript>
+                        </form>
+                    </li>
+                {% empty %}
+                    <li class="text-sm text-slate-500 italic col-span-full">No beds on this ward yet.</li>
+                {% endfor %}
+                </ul>
+            </div>
+
+            <form method="post" action="{% url 'wards:add_bed' ward.pk %}" class="flex flex-wrap gap-3 items-end border-t border-slate-100 pt-4 text-sm">{% csrf_token %}
+                <label class="space-y-1"><span class="block text-xs font-semibold text-slate-600">New bed label</span><input name="label" required placeholder="e.g. 3B" class="border border-slate-300 rounded-xl px-3 py-2"></label>
+                <label class="flex items-center gap-2 text-sm text-slate-700 pb-2"><input type="checkbox" name="isolation" class="rounded border-slate-300"> Isolation bed</label>
+                <button class="bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-xl text-sm font-bold">Add bed</button>
+            </form>
+        </article>
+        {% empty %}
+        <p class="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">No wards yet. Add one above.</p>
+        {% endfor %}
     </section>
-    {% empty %}
-    <p class="text-sm text-slate-500 italic">No wards yet.</p>
-    {% endfor %}
+
+    <section id="panel-types" role="tabpanel" aria-labelledby="tab-types" x-show="tab === 'types'" class="space-y-6">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-x-auto">
+            <table class="min-w-full text-sm">
+                <thead class="bg-slate-50 text-xs text-slate-600">
+                    <tr><th class="text-left px-4 py-2 font-semibold">Bed type</th><th class="text-left px-4 py-2 font-semibold">Bed-day price</th><th class="text-left px-4 py-2 font-semibold">Status</th></tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                {% for bt in bed_types %}
+                    <tr>
+                        <td class="px-4 py-2 font-semibold text-slate-900">{{ bt.name }}</td>
+                        <td class="px-4 py-2">{% if bt.price is not None %}KES {{ bt.price }} per day{% else %}<span class="font-bold text-amber-700">No bed-day price yet</span>{% endif %}</td>
+                        <td class="px-4 py-2">{% if bt.active %}Active{% else %}<span class="text-slate-500">Inactive</span>{% endif %}</td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="3" class="px-4 py-6 text-center text-slate-500 italic">No bed types yet. A bed needs a type before a patient can be admitted to it.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
+            <h2 class="font-bold text-slate-900">Add or change a bed type</h2>
+            <form method="post" action="{% url 'wards:save_bed_type' %}" class="grid md:grid-cols-2 gap-3 text-sm" novalidate data-validate>{% csrf_token %}
+                <label class="space-y-1"><span class="block text-xs font-semibold text-slate-600">Name</span><input name="name" required data-required data-label="Bed type name" placeholder="e.g. General" class="w-full border border-slate-300 rounded-xl px-3 py-2"></label>
+                <label class="space-y-1"><span class="block text-xs font-semibold text-slate-600">Bed-day price (KES)</span><input name="price" inputmode="decimal" placeholder="Leave empty for no price yet" class="w-full border border-slate-300 rounded-xl px-3 py-2"></label>
+                <label class="space-y-1 md:col-span-2"><span class="block text-xs font-semibold text-slate-600">Reason for the price change</span><input name="price_reason" maxlength="100" placeholder="Needed only when changing an existing price" class="w-full border border-slate-300 rounded-xl px-3 py-2"></label>
+                <div class="md:col-span-2"><button class="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded-xl text-sm font-bold">Save bed type</button></div>
+            </form>
+            {% include "includes/_validate.html" %}
+        </div>
+    </section>
 </div>
 {% endblock %}
