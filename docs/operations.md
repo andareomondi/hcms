@@ -23,11 +23,23 @@ Results (scratch data, about 0.5 MB dump):
 
 After restore, row counts matched the source for every table compared: charges, payments, payment allocations, audit events, and all patient tables.
 
+The daily job (`core/jobs.py: daily_db_backup`) uses Django `dbbackup`, so that path was rehearsed too:
+
+```
+DB_NAME=<source> manage.py dbbackup -q
+DB_NAME=<target> manage.py dbrestore -I /absolute/path/to/file.psql.bin --noinput -q
+```
+
+- `dbbackup` took about 0.9 s; `dbrestore` about 1.3 s. Row counts matched.
+- `dbrestore` takes its connection from settings. It does not accept `-U` or `-H`.
+- `dbrestore -I` needs an absolute path. A bare filename is opened from the current folder, not from `data_backups/`, and fails.
+- Filename quirk: the backup was labelled `default-hcms_test-...` although the dump header says `dbname: hcms_browser`. The content was correct, but the label is misleading. Not yet traced; the backup job should be checked before a pilot.
+
 Not yet done:
 
 - Timing on a production-size database. Scale these numbers before quoting a recovery time to a hospital.
-- The Django `dbbackup` / `dbrestore` commands. The rehearsal used `pg_dump` and `pg_restore` directly. The daily job (`core/jobs.py: daily_db_backup`) uses `dbbackup`, so its output format must be checked with a real restore before it is relied on.
-- A restore onto a different server, and restore of `data_backups/` copies written by the daily job.
+- Restore onto a different server, and restore of real `data_backups/` copies written by the daily job on the hospital server.
+- Tracing the filename label (see above).
 
 ## 2. Downtime procedure (F1): DRAFT, needs hospital sign-off
 
