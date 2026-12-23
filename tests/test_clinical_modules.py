@@ -491,6 +491,7 @@ class ConsultationIntegrationTests(Base):
     def test_doctor_prescribes_and_orders_from_the_consultation(self):
         entry = self.consulting()
         med = self.medicine()
+        self.stock(med, "B1", FUTURE, 10)
         rx = d.prescribe(self.doctor, entry, med, {"dose": "1", "frequency": "BD", "duration_days": "2",
                                                    "quantity": "4"})
         self.assertIsInstance(rx, Prescription)

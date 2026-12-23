@@ -283,9 +283,16 @@
                             <tr>
                                 <td class="p-3 text-xs font-mono">{{ order.prescribed_at|date:"Y-m-d H:i" }}</td>
                                 <td class="p-3 font-bold">
+                                    {% if order.source == "EXTERNAL" %}
+                                        {{ order.label }}
+                                        <div class="inline-block mt-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-100 text-amber-900">External, not supplied or billed by the hospital</div>
+                                        {% if order.external_reason %}<div class="text-xs font-normal text-slate-600">Reason: {{ order.external_reason }}</div>{% endif %}
+                                        <div class="text-xs font-normal text-slate-600">Allergy check acknowledged by {{ order.external_acknowledged_by.get_full_name|default:order.external_acknowledged_by.email }} at {{ order.external_acknowledged_at|date:"Y-m-d H:i" }}</div>
+                                    {% else %}
                                     {{ order.medicine.brand_name|default:order.medicine.generic_name }} <span class="text-xs font-normal text-slate-500">({{ order.medicine.strength }})</span>
+                                    {% endif %}
                                 </td>
-                                <td class="p-3 text-xs">{{ order.dose }} · {{ order.frequency }} · {{ order.duration_days }} day(s) · qty {{ order.quantity }}</td>
+                                <td class="p-3 text-xs">{{ order.dose }} · {{ order.frequency }} · {{ order.duration_days }} day(s){% if order.source != "EXTERNAL" %} · qty {{ order.quantity }}{% endif %}</td>
                                 <td class="p-3 text-xs font-bold">{{ order.get_status_display }}</td>
                             </tr>
                         {% empty %}

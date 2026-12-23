@@ -29,7 +29,7 @@ def _show(request, exc):
 
 @capability_required(Cap.PHARMACY_DISPENSE)
 def worklist(request):
-    rx = paginate(request, Prescription.objects.filter(status__in=Prescription.OPEN_STATES)
+    rx = paginate(request, Prescription.objects.filter(status__in=Prescription.OPEN_STATES, source="FORMULARY")
                   .select_related("encounter__patient", "medicine").order_by("prescribed_at"), "page")
     from django.utils import timezone
     from rules import queue_priorities

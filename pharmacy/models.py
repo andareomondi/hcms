@@ -56,10 +56,21 @@ class Prescription(models.Model):
     STATUS = [("PRESCRIBED", "Prescribed"), ("PARTIAL", "Partly dispensed"), ("DISPENSED", "Dispensed"),
               ("CANCELLED", "Cancelled")]
     OPEN_STATES = ["PRESCRIBED", "PARTIAL"]
+    SOURCE = [("FORMULARY", "Hospital formulary"), ("EXTERNAL", "External, not supplied or billed by the hospital")]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     encounter = models.ForeignKey(Encounter, on_delete=models.PROTECT, related_name="prescriptions")
-    medicine = models.ForeignKey(Medicine, on_delete=models.PROTECT, related_name="prescriptions")
+    source = models.CharField(max_length=10, choices=SOURCE, default="FORMULARY", db_index=True)
+    # FORMULARY rows name a medicine. EXTERNAL rows have no medicine; the patient buys it outside.
+    medicine = models.ForeignKey(Medicine, on_delete=models.PROTECT, related_name="prescriptions",
+                                 null=True, blank=True)
+    external_name = models.CharField(max_length=200, blank=True)
+    external_strength = models.CharField(max_length=60, blank=True)
+    external_form = models.CharField(max_length=60, blank=True)
+    external_reason = models.TextField(blank=True)
+    external_acknowledged_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+                                                 null=True, blank=True, related_name="+")
+    external_acknowledged_at = models.DateTimeField(null=True, blank=True)
     dose = models.CharField(max_length=80)
     frequency = models.CharField(max_length=80)
     duration_days = models.PositiveSmallIntegerField(default=1)
@@ -77,7 +88,20 @@ class Prescription(models.Model):
 
     class Meta:
         ordering = ["prescribed_at"]
-        constraints = [models.CheckConstraint(condition=Q(quantity__gte=1), name="rx_quantity_positive")]
+        constraints = [
+            models.CheckConstraint(condition=Q(quantity__gte=1), name="rx_quantity_positive"),
+            # A formulary prescription names a medicine; an external one never does and always names itself.
+            models.CheckConstraint(
+                condition=(Q(source="FORMULARY", medicine__isnull=False)
+                           | Q(source="EXTERNAL", medicine__isnull=True, external_name__gt="")),
+                name="rx_source_matches_medicine"),
+        ]
+
+    @property
+    def label(self):
+        if self.source == "EXTERNAL":
+            return " ".join(p for p in (self.external_name, self.external_strength) if p)
+        return str(self.medicine)
 
 
 class StockBatch(models.Model):

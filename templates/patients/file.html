@@ -250,8 +250,17 @@
                                         {% for rx in v.prescriptions %}
                                             <tr class="align-top odd:bg-white even:bg-violet-50/30">
                                                 <td class="py-1.5 px-2.5 text-slate-600 whitespace-nowrap">{{ rx.prescribed_at|date:"Y-m-d H:i" }}</td>
+                                                {% if rx.source == "EXTERNAL" %}
+                                                <td class="py-1.5 px-2.5 font-semibold text-slate-900">{{ rx.label }}
+                                                    <div class="inline-block mt-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-100 text-amber-900">External, not supplied or billed by the hospital</div>
+                                                    {% if rx.external_reason %}<div class="text-xs font-normal text-slate-600">Reason: {{ rx.external_reason }}</div>{% endif %}
+                                                    <div class="text-xs font-normal text-slate-600">Allergy check acknowledged by {{ rx.external_acknowledged_by.get_full_name|default:rx.external_acknowledged_by.email }} at {{ rx.external_acknowledged_at|date:"Y-m-d H:i" }}</div>
+                                                </td>
+                                                <td class="py-1.5 px-2.5 text-slate-700">{{ rx.dose }} · {{ rx.frequency }} · {{ rx.duration_days }} day(s)</td>
+                                                {% else %}
                                                 <td class="py-1.5 px-2.5 font-semibold text-slate-900">{{ rx.medicine.generic_name }} <span class="text-violet-800">{{ rx.medicine.strength }}</span></td>
                                                 <td class="py-1.5 px-2.5 text-slate-700">{{ rx.dose }} · {{ rx.frequency }} · {{ rx.duration_days }} day(s) · qty {{ rx.quantity }}</td>
+                                                {% endif %}
                                                 <td class="py-1.5 px-2.5">
                                                     <span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-medium bg-violet-100 text-violet-900">{{ rx.get_status_display }}</span>
                                                 </td>
