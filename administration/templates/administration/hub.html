@@ -78,11 +78,11 @@
         </ul>
     </section>
 
-    {% if is_superuser %}
+    {% if can_manage_data %}
     <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 text-sm">
         <h2 class="font-bold text-slate-900">Data manager</h2>
-        <p class="text-xs text-slate-500 mt-1">Full model access for superusers, for records the screens above do not cover.</p>
-        <a href="/admin/" class="text-teal-700 font-bold text-xs">Open the data manager</a>
+        <p class="text-xs text-slate-500 mt-1">Add and correct catalogue records, and browse records the screens above do not cover. Nothing is deleted here.</p>
+        <a href="{% url 'administration:data_index' %}" class="text-teal-700 font-bold text-xs">Open the data manager</a>
     </div>
     {% endif %}
 </div>

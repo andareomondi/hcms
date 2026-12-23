@@ -155,5 +155,6 @@ def hub(request):
     query = request.GET.get("q", "")
     return render(request, "administration/hub.html", {
         "top": top, "cards": rest, "is_superuser": request.user.is_superuser,
+        "can_manage_data": has_capability(request.user, Cap.DATA_MANAGE),
         "pending": pending_changes(), "health": system_health(), "changes": changelog(),
         "query": query, "results": search(request.user, query)})

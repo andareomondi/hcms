@@ -126,7 +126,7 @@ def daily_db_backup():
     except Exception as exc:  # the scheduler must keep running
         logger.error("Database backup failed: %s", exc)
         notify(get_user_model().objects.filter(is_superuser=True, is_active=True), NotifKind.BACKUP_FAILED,
-               f"The daily database backup failed: {str(exc)[:200]}", link="/admin/")
+               f"The daily database backup failed: {str(exc)[:200]}", link="/administration/")
         return False
 
 

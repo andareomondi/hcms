@@ -97,8 +97,14 @@ def coverage_by_site(scope):
     return _bar(labels, [("Present", present), ("Capacity", capacity)], "Headcount against capacity by site")
 
 
+def _role_code(employee_id):
+    """EMP-<role>-<number> gives the role code. Any other shape is grouped under OTHER, never a crash."""
+    parts = (employee_id or "").split("-")
+    return parts[1] if len(parts) >= 3 and parts[1] else "OTHER"
+
+
 def employee_ids_by_role_code(scope):
-    counts = Counter(sid.split("-")[1] for sid in StaffMember.objects.values_list("employee_id", flat=True))
+    counts = Counter(_role_code(sid) for sid in StaffMember.objects.values_list("employee_id", flat=True))
     labels = sorted(counts)
     return _bar(labels, [("IDs issued", [counts[k] for k in labels])], "Employee IDs issued by role code")
 

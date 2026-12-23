@@ -54,6 +54,7 @@ def register_readonly(model):
     ReadOnlyAdmin.search_fields = search
     ReadOnlyAdmin.list_filter = list_filter
     ReadOnlyAdmin.__name__ = f"{model.__name__}Admin"
+    ReadOnlyAdmin.admin_kind = "readonly"  # read by the in-app data manager
     admin.site.register(model, ReadOnlyAdmin)
 
 
@@ -71,4 +72,5 @@ def register_config(model):
     ConfigAdmin.search_fields = search
     ConfigAdmin.list_filter = list_filter
     ConfigAdmin.__name__ = f"{model.__name__}Admin"
+    ConfigAdmin.admin_kind = "config"  # read by the in-app data manager
     admin.site.register(model, ConfigAdmin)

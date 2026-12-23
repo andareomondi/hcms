@@ -1,0 +1,41 @@
+{% extends "base.html" %} {% block title %}{{ label }} - Data manager{% endblock %} {% block content %}
+<div class="space-y-6">
+    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div>
+            <a href="{% url 'administration:data_index' %}" class="text-xs text-slate-500 hover:underline">← Data manager</a>
+            <h1 class="text-2xl font-bold text-slate-900">{{ label }}</h1>
+            <p class="text-sm text-slate-500">{% if editable %}Select a record to correct it.{% else %}Read only. Corrections are recorded as new entries elsewhere.{% endif %}</p>
+        </div>
+        <div class="flex gap-2 items-center">
+            <form method="get" class="flex gap-2">
+                <input name="q" value="{{ query }}" placeholder="Search" class="border rounded-xl px-3 py-2 text-sm">
+                <button class="bg-slate-800 text-white rounded-xl px-3 py-2 text-sm font-bold">Search</button>
+            </form>
+            {% if editable %}<a href="{% url 'administration:data_create' app_label model_name %}" class="bg-teal-700 text-white rounded-xl px-3 py-2 text-sm font-bold">Add</a>{% endif %}
+        </div>
+    </div>
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-x-auto">
+        <table class="w-full text-left text-sm min-w-[640px]">
+            <thead class="bg-slate-100/70 text-slate-600 text-xs uppercase tracking-wider">
+                <tr>{% for c in columns %}<th class="p-3">{{ c.verbose_name|capfirst }}</th>{% endfor %}</tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+                {% for row in table %}
+                <tr class="hover:bg-slate-50">
+                    {% for cell in row.cells %}
+                    <td class="p-3">{% if forloop.first and editable %}<a class="text-teal-800 font-semibold hover:underline" href="{% url 'administration:data_edit' app_label model_name row.pk %}">{{ cell|default:"—" }}</a>{% else %}{{ cell|default:"—" }}{% endif %}</td>
+                    {% endfor %}
+                </tr>
+                {% empty %}<tr><td colspan="{{ columns|length }}" class="p-8 text-center text-slate-500 italic">No records{% if query %} match “{{ query }}”{% endif %}.</td></tr>{% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if page.has_other_pages %}
+    <div class="flex gap-3 items-center text-sm">
+        {% if page.has_previous %}<a class="underline" href="?page={{ page.previous_page_number }}&q={{ query }}">Previous</a>{% endif %}
+        <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+        {% if page.has_next %}<a class="underline" href="?page={{ page.next_page_number }}&q={{ query }}">Next</a>{% endif %}
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

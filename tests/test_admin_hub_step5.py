@@ -28,9 +28,11 @@ class AdminHubTests(TestCase):
         superuser = get_user_model().objects.create_superuser("root@hospital.local", "x" * 14)
         self.assertIn("Rules editor", [s["title"] for s in visible_sections(superuser)])
 
-    def test_django_data_manager_link_only_for_superusers(self):
+    def test_data_manager_card_is_in_app_and_for_admins_and_superusers(self):
         self.client.force_login(self.admin)
-        self.assertNotContains(self.client.get(reverse("administration:hub")), "Open the data manager")
+        response = self.client.get(reverse("administration:hub"))
+        self.assertContains(response, reverse("administration:data_index"))
+        self.assertNotContains(response, 'href="/admin/"')
         superuser = get_user_model().objects.create_superuser("root2@hospital.local", "x" * 14)
         self.client.force_login(superuser)
         self.assertContains(self.client.get(reverse("administration:hub")), "Open the data manager")
