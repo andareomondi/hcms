@@ -211,8 +211,25 @@ def approvals(request):
                       .select_related("patient", "requested_by").order_by("requested_at"), "deaths_page") if can_death else []
     duplicates = paginate(request, PossibleDuplicate.objects.filter(status="OPEN").select_related("patient")
                           .order_by("raised_at"), "dups_page") if can_dup else []
+    # Show the hospital numbers of the records each duplicate was raised against.
+    if can_dup:
+        duplicates.object_list = list(duplicates.object_list)
+        candidate_ids = {c for d in duplicates.object_list for c in d.candidate_ids}
+        numbers = {str(p.pk): p.hospital_number for p in Patient.objects.filter(pk__in=candidate_ids)}
+        for d in duplicates.object_list:
+            d.candidate_numbers = [numbers.get(c, "Unknown record") for c in d.candidate_ids]
+    # Approval history: who asked, when, who decided, when, and the outcome.
+    death_history = paginate(request, PatientChangeRequest.objects.filter(change_type="DEATH")
+                             .exclude(status="PENDING").select_related("patient", "requested_by", "decided_by")
+                             .order_by("-decided_at"), "deaths_hist_page") if can_death else []
+    dup_history = paginate(request, PossibleDuplicate.objects.exclude(status="OPEN")
+                           .select_related("patient", "raised_by", "reviewed_by")
+                           .order_by("-reviewed_at"), "dups_hist_page") if can_dup else []
+    history_count = (death_history.paginator.count if can_death else 0) + (
+        dup_history.paginator.count if can_dup else 0)
     return render(request, "patients/approvals.html", {
         "deaths": deaths, "duplicates": duplicates, "can_death": can_death, "can_dup": can_dup,
+        "death_history": death_history, "dup_history": dup_history, "history_count": history_count,
         "duplicate_form": DuplicateReviewForm(), "keep": keep_query(request)})
 
 

@@ -31,10 +31,20 @@
                 <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">{{ row.priority }}</span>
             </div>
 
+            {% for h in row.allergy_hits %}
+            <div class="rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-sm">
+                <p class="font-bold text-red-700">⚠ Allergy: {{ h.substance }}</p>
+                {% if rx.allergy_override_reason %}<p class="text-xs text-amber-900 mt-1">Prescriber's override: {{ rx.allergy_override_reason }}</p>{% endif %}
+            </div>
+            {% empty %}
+            {% if rx.allergy_override_reason %}<p class="text-xs text-amber-900">Prescriber's override: {{ rx.allergy_override_reason }}</p>{% endif %}
+            {% endfor %}
+
             <dl class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
                 <div>
                     <dt class="text-xs text-slate-500">Medicine</dt>
                     <dd class="font-semibold text-slate-900">{{ rx.medicine }} <span class="font-normal text-slate-500">{{ rx.medicine.form }}</span></dd>
+                    <dd class="text-xs text-slate-600 mt-1">Prescribed by {{ row.prescriber }} on {{ rx.prescribed_at|date:"d M Y, H:i" }}</dd>
                 </div>
                 <div>
                     <dt class="text-xs text-slate-500">Directions</dt>
@@ -43,7 +53,7 @@
                 </div>
                 <div>
                     <dt class="text-xs text-slate-500">Quantity</dt>
-                    <dd class="text-slate-800">Prescribed {{ rx.quantity }} · remaining {{ row.remaining }}</dd>
+                    <dd class="text-slate-800">Prescribed {{ rx.quantity }} · given {{ row.dispensed }} · remaining {{ row.remaining }}</dd>
                     <dd class="text-xs {% if row.on_hand == 0 %}text-rose-600 font-bold{% else %}text-slate-600{% endif %}">In stock: {{ row.on_hand }} {{ rx.medicine.unit }}</dd>
                 </div>
             </dl>
@@ -78,6 +88,7 @@
                         <input id="em-{{ rx.pk }}" name="emergency_reason" placeholder="Emergency reason (skips payment)" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm">
                     </form>
                     {% endif %}
+                    <p class="text-xs text-slate-600">{% if row.dispense_count %}{{ row.dispense_count }} dispense(s) so far. Last: {{ row.last_dispense.quantity }} on {{ row.last_dispense.dispensed_at|date:"d M Y, H:i" }}.{% else %}Nothing dispensed yet.{% endif %}</p>
                     {% if row.last_dispense %}<a class="text-sm text-teal-700 font-bold hover:underline" href="{% url 'pharmacy:dispense_label' row.last_dispense.pk %}">Print label</a>{% endif %}
                 </div>
             </div>
