@@ -2,21 +2,20 @@
 from django.test import TestCase
 from django.urls import reverse
 
-from billing.models import PriceItem
 from rules import Cap, Role
 from tests.test_clinical_modules import Base
 
 
 class HubTests(Base):
     def test_admin_sees_every_configuration_section_with_real_counts(self):
-        PriceItem.objects.create(code="XRAY", name="X-ray", amount=1500)
         self.client.force_login(self.admin)
         response = self.client.get(reverse("administration:hub"))
         self.assertEqual(response.status_code, 200)
         for title in ["Manage wards and beds", "Change prices", "Laboratory tests", "Imaging procedures",
                       "Surgery and theatres", "Staff and departments", "Audit log"]:
             self.assertContains(response, title)
-        self.assertContains(response, f"{PriceItem.objects.count()} prices")
+        from billing import prices as billing_prices
+        self.assertContains(response, f"{len(billing_prices.priced_rows())} prices")
 
     def test_nurse_without_configuration_rights_cannot_open_the_hub(self):
         self.client.force_login(self.nurse)

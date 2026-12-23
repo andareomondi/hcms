@@ -7,7 +7,6 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from django.utils import timezone
 
-from billing.models import PriceItem
 from maternity import services as m
 from maternity.models import LabourBed, LabourStay, NameCorrection, Newborn, Vaccination
 from patients import services as ps
@@ -31,9 +30,9 @@ class TheatreStockTests(Base):
     def setUp(self):
         super().setUp()
         self.theatre = s.save_theatre(self.admin, {"name": "Theatre T", "active": True})
-        price = PriceItem.objects.create(code="SURG_TS", name="Lap chole", amount=Decimal("20000.00"))
+        price = Decimal("20000.00")
         self.procedure = s.save_procedure(self.admin, {"code": "LAPC", "name": "Lap chole",
-                                                       "price_item": str(price.pk), "active": True})
+                                                       "price": str(price), "active": True})
         self.case = s.book(self.doctor, self.enc, {
             "procedure": str(self.procedure.pk), "theatre": str(self.theatre.pk),
             "scheduled_start": future().isoformat(timespec="minutes"), "expected_minutes": "60",
@@ -102,13 +101,13 @@ class PostOpBedTests(Base):
     def setUp(self):
         super().setUp()
         self.theatre = s.save_theatre(self.admin, {"name": "Theatre P", "active": True})
-        price = PriceItem.objects.create(code="SURG_PO", name="Appy", amount=Decimal("9000.00"))
+        price = Decimal("9000.00")
         self.procedure = s.save_procedure(self.admin, {"code": "APPO", "name": "Appendicectomy",
-                                                       "price_item": str(price.pk), "active": True})
+                                                       "price": str(price), "active": True})
         self.ward = w.save_ward(self.admin, {"code": "SUR", "name": "Surgical ward"})
         self.bed = w.add_bed(self.admin, self.ward, {"label": "S1"})
-        bed_price = PriceItem.objects.create(code="BED_SUR", name="Surgical bed day", amount=Decimal("1500.00"))
-        bed_type = w.save_bed_type(self.admin, {"name": "Surgical", "price_item": str(bed_price.pk)})
+        bed_price = Decimal("1500.00")
+        bed_type = w.save_bed_type(self.admin, {"name": "Surgical", "price": str(bed_price)})
         w.set_bed_type(self.admin, self.bed, bed_type)
         self.case = s.book(self.doctor, self.enc, {
             "procedure": str(self.procedure.pk), "theatre": str(self.theatre.pk),
@@ -150,8 +149,8 @@ class MaternityFinishTests(Base):
         super().setUp()
         self.pregnancy = m.open_pregnancy(self.doctor, self.patient, {
             "gravida": "1", "parity": "0", "lmp": (timezone.localdate() - timedelta(days=100)).isoformat()})
-        self.price = PriceItem.objects.create(code="DEL_VAG", name="Vaginal delivery", amount=Decimal("15000.00"))
-        m.save_delivery_price(self.admin, {"delivery_type": "VAGINAL", "price_item": str(self.price.pk)})
+        self.price = Decimal("15000.00")
+        m.save_delivery_price(self.admin, {"delivery_type": "VAGINAL", "price": str(self.price)})
         self.bed = LabourBed.objects.create(name="Labour 1")
         self.bed2 = LabourBed.objects.create(name="Labour 2")
         self.dates = {"delivered_at": (timezone.now() - timedelta(hours=1)).isoformat(timespec="minutes"),
@@ -167,7 +166,7 @@ class MaternityFinishTests(Base):
         with self.assertRaises(ValidationError) as ctx:
             m.record_delivery(self.doctor, self.pregnancy, dict(self.dates))
         self.assertIn("delivery_type", ctx.exception.message_dict)
-        m.save_delivery_price(self.admin, {"delivery_type": "VAGINAL", "price_item": str(self.price.pk)})
+        m.save_delivery_price(self.admin, {"delivery_type": "VAGINAL", "price": str(self.price)})
         delivery = m.record_delivery(self.doctor, self.pregnancy, dict(self.dates))
         self.assertIsNotNone(delivery.charge)
         self.assertEqual(delivery.charge.amount, Decimal("15000.00"))

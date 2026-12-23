@@ -62,7 +62,7 @@ class NavigationTests(Base):
 class UnpricedItemTests(Base):
     def setUp(self):
         super().setUp()
-        self.unpriced = self.medicine("NOPRICE", price_item="")
+        self.unpriced = self.medicine("NOPRICE", price="")
         self.priced = self.medicine("PRICED", price="25.00")
 
     def test_unpriced_page_lists_only_items_without_a_price(self):

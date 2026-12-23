@@ -4,7 +4,6 @@ from django.test import TestCase
 from django.urls import reverse
 
 from administration.views import visible_sections
-from billing.models import PriceItem
 from rules import Role
 
 from tests.helpers import staff_member
@@ -56,8 +55,9 @@ class AdminHubTests(TestCase):
 
     def test_changelog_records_price_changes(self):
         from billing import services as b
-        b.create_price_item(self.admin, "HUB_TEST", "Hub test item", "100.00", "Testing the changelog")
+        from billing.models import ConsultationFee
+        fee = ConsultationFee.objects.get(encounter_type="ROUTINE")
+        b.set_price(self.admin, fee, "1234", "Testing the changelog")
         self.client.force_login(self.admin)
         response = self.client.get(reverse("administration:hub"))
-        self.assertTrue(PriceItem.objects.filter(code="HUB_TEST").exists())
-        self.assertIn("billing.price_created", [e.action for e in response.context["changes"]])
+        self.assertIn("billing.price_changed", [e.action for e in response.context["changes"]])

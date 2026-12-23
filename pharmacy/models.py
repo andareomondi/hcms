@@ -5,11 +5,12 @@ Dispensing is not administration: a dispense records what left the pharmacy, not
 """
 import uuid
 
+from simple_history.models import HistoricalRecords
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
 
-from billing.models import Charge, PriceItem
+from billing.models import Charge
 from triage.models import Encounter
 
 
@@ -38,7 +39,9 @@ class Medicine(models.Model):
                                        related_name="medicines",
                                        help_text="Patients allergic to this class are blocked from this medicine.")
     reorder_level = models.PositiveIntegerField(default=0)
-    price_item = models.ForeignKey(PriceItem, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    price = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True,
+                                help_text="Price for one unit. Empty means not billable yet.")
+    history = HistoricalRecords()
     active = models.BooleanField(default=True)
     updated_at = models.DateTimeField(auto_now=True)
 

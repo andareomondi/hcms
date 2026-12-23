@@ -5,7 +5,6 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from billing.models import PriceItem
 from core.pagination import paginate
 from patients import services as patient_services
 from rules import Cap
@@ -95,12 +94,11 @@ def action(request, pk):
 
 @capability_required(Cap.RADIOLOGY_CATALOGUE)
 def catalogue(request):
-    procedures = paginate(request, ImagingProcedure.objects.select_related("price_item").order_by("name"), "page")
+    procedures = paginate(request, ImagingProcedure.objects.order_by("name"), "page")
     editing = ImagingProcedure.objects.filter(pk=request.GET.get("edit")).first() if request.GET.get("edit") else None
     return render(request, "radiology/catalogue.html", {
         "page_obj": procedures, "procedures": procedures, "editing": editing,
-        "modalities": ImagingProcedure.MODALITY,
-        "prices": PriceItem.objects.filter(active=True).order_by("name")})
+        "modalities": ImagingProcedure.MODALITY})
 
 
 @require_POST

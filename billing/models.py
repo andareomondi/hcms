@@ -1,5 +1,5 @@
 """
-Billing ledger. Prices are kept with their history. Charges are approved before they can be paid.
+Billing ledger. Each priced record keeps its own price, with its history. Charges are approved before they can be paid.
 A reversal is a new charge with a negative amount that points at the original charge, so partial
 corrections never edit an earlier row. Payments and refunds are append-only.
 """
@@ -9,36 +9,25 @@ from django.conf import settings
 from django.db import models
 from django.db.models import Q
 
+from simple_history.models import HistoricalRecords
+
 from triage.models import Encounter
 
 
-class PriceItem(models.Model):
-    code = models.CharField(max_length=40, unique=True)
-    name = models.CharField(max_length=120)
-    amount = models.DecimalField(max_digits=12, decimal_places=2)
+class ConsultationFee(models.Model):
+    """The price of a visit by encounter type. Each type has one fee."""
+    encounter_type = models.CharField(max_length=30, unique=True)
+    price = models.DecimalField(max_digits=12, decimal_places=2)
     active = models.BooleanField(default=True)
     updated_at = models.DateTimeField(auto_now=True)
+    history = HistoricalRecords()
 
     class Meta:
-        ordering = ["name"]
-        constraints = [models.CheckConstraint(condition=Q(amount__gte=0), name="price_not_negative")]
+        ordering = ["encounter_type"]
+        constraints = [models.CheckConstraint(condition=Q(price__gte=0), name="consult_fee_not_negative")]
 
     def __str__(self):
-        return f"{self.name} KES {self.amount}"
-
-
-class PriceRevision(models.Model):
-    """Append-only history of every price. The latest row for an item is its price."""
-
-    item = models.ForeignKey(PriceItem, on_delete=models.PROTECT, related_name="revisions")
-    amount = models.DecimalField(max_digits=12, decimal_places=2)
-    reason = models.CharField(max_length=300)
-    changed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+",
-                                   null=True, blank=True)  # null only for the starting tariff
-    changed_at = models.DateTimeField(auto_now_add=True, db_index=True)
-
-    class Meta:
-        ordering = ["-changed_at"]
+        return f"{self.encounter_type} KES {self.price}"
 
 
 class Charge(models.Model):
@@ -47,7 +36,7 @@ class Charge(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     encounter = models.ForeignKey(Encounter, on_delete=models.PROTECT, related_name="charges")
-    price_item = models.ForeignKey(PriceItem, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    item_code = models.CharField(max_length=40, blank=True, help_text="Code of the priced record at the time of charge.")
     kind = models.CharField(max_length=20, choices=KIND, db_index=True)
     description = models.CharField(max_length=255)
     amount = models.DecimalField(max_digits=12, decimal_places=2)

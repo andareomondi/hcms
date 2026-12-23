@@ -5,11 +5,12 @@ keep their provisional charge; billing voids it (only the billing officer can vo
 """
 import uuid
 
+from simple_history.models import HistoricalRecords
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
 
-from billing.models import Charge, PriceItem
+from billing.models import Charge
 from triage.models import Encounter
 
 
@@ -44,7 +45,9 @@ class SurgicalProcedure(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     code = models.CharField(max_length=20, unique=True)
     name = models.CharField(max_length=120)
-    price_item = models.ForeignKey(PriceItem, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    price = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True,
+                                help_text="Price for one unit. Empty means not billable yet.")
+    history = HistoricalRecords()
     active = models.BooleanField(default=True)
 
     class Meta:

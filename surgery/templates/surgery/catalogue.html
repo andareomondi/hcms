@@ -9,13 +9,13 @@
         <form method="post" action="{% url 'surgery:save_procedure' %}" class="grid md:grid-cols-4 gap-2 text-sm" novalidate data-validate>{% csrf_token %}
             <input name="code" required data-required data-label="Code" placeholder="Code" class="border rounded-lg px-2 py-1">
             <input name="name" required data-required data-label="Name" placeholder="Procedure name" class="border rounded-lg px-2 py-1 md:col-span-2">
-            <select name="price_item" class="border rounded-lg px-2 py-1"><option value="">No price yet</option>{% for p in prices %}<option value="{{ p.pk }}">{{ p.name }} · KES {{ p.amount }}</option>{% endfor %}</select>
+            <input name="price" inputmode="decimal" value="{{ editing.price|default_if_none:'' }}" placeholder="KES, empty for no price yet" class="w-full border rounded-xl px-3 py-2"><input name="price_reason" maxlength="100" placeholder="Reason (only when changing a price)" class="mt-1 w-full border rounded-xl px-3 py-2">
             <button class="text-teal-700 font-bold text-xs md:col-span-4 text-left">Add procedure</button>
         </form>
         {% include "includes/_validate.html" %}
         <table class="min-w-full text-sm"><thead class="text-xs uppercase text-slate-500"><tr><th class="text-left py-1">Code</th><th class="text-left py-1">Procedure</th><th class="text-left py-1">Price</th><th class="text-left py-1">State</th></tr></thead>
             <tbody class="divide-y divide-slate-100">
-            {% for p in procedures %}<tr><td class="py-1 font-mono text-xs">{{ p.code }}</td><td>{{ p.name }}</td><td>{% if p.price_item %}KES {{ p.price_item.amount }}{% else %}<span class="text-amber-700 font-bold">No price</span>{% endif %}</td><td>{% if p.active %}Active{% else %}Inactive{% endif %}</td></tr>
+            {% for p in procedures %}<tr><td class="py-1 font-mono text-xs">{{ p.code }}</td><td>{{ p.name }}</td><td>{% if p.price is not None %}KES {{ p.price }}{% else %}<span class="text-amber-700 font-bold">No price</span>{% endif %}</td><td>{% if p.active %}Active{% else %}Inactive{% endif %}</td></tr>
             {% empty %}<tr><td colspan="4" class="py-1 text-slate-500 italic">No procedures yet.</td></tr>{% endfor %}
             </tbody></table>
     </section>

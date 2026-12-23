@@ -6,10 +6,11 @@ a test with no limits set is never flagged. A result is never edited; an amendme
 """
 import uuid
 
+from simple_history.models import HistoricalRecords
 from django.conf import settings
 from django.db import models
 
-from billing.models import Charge, PriceItem
+from billing.models import Charge
 from triage.models import Encounter
 
 
@@ -23,7 +24,9 @@ class TestCatalogue(models.Model):
     ref_high = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
     critical_low = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
     critical_high = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
-    price_item = models.ForeignKey(PriceItem, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    price = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True,
+                                help_text="Price for one unit. Empty means not billable yet.")
+    history = HistoricalRecords()
     active = models.BooleanField(default=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -56,7 +59,9 @@ class LabPanel(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     code = models.CharField(max_length=20, unique=True)
     name = models.CharField(max_length=120)
-    price_item = models.ForeignKey(PriceItem, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    price = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True,
+                                help_text="Price for one unit. Empty means not billable yet.")
+    history = HistoricalRecords()
     tests = models.ManyToManyField(TestCatalogue, related_name="panels", blank=True)
     active = models.BooleanField(default=True)
 

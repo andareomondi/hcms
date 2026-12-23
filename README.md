@@ -64,7 +64,7 @@ Hospital clinical management system. This project merges the legacy `hospital_cm
 - Payments in cash or M-Pesa, allocated across charges oldest first. Receipts are numbered.
 - Discounts by the billing lead only, with a reason.
 - Refunds need three people: the officer requests, the billing lead approves, and a third person confirms the payout.
-- Prices are kept with their history. Printable PDF bill per visit.
+- Each priced record (medicine, test, panel, scan, surgery, bed type, delivery, consultation fee) holds its own price. Every price change is kept in its history with who and why. Printable PDF bill per visit.
 - Charts: aged debtors, revenue collected by service, daily collections, refunds.
 - Unpaid-charge alert every hour to on-duty nurses and reception for admitted patients.
 - Currency is KES. No VAT.

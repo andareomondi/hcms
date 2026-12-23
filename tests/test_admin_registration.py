@@ -7,7 +7,8 @@ class AdminRegistrationSmoke(TestCase):
     def test_every_app_model_is_registered(self):
         skip = {"admin", "auth", "contenttypes", "sessions"}
         missing = [m.__name__ for m in apps.get_models()
-                   if m not in admin.site._registry and m._meta.app_label not in skip]
+                   if m not in admin.site._registry and m._meta.app_label not in skip
+                   and not m.__name__.startswith("Historical")]  # simple-history tables are generated
         self.assertEqual(missing, [])
 
     def test_readonly_admin_refuses_add_and_delete(self):

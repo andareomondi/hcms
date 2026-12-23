@@ -5,7 +5,6 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.utils import timezone
 
 from billing import services as b
-from billing.models import PriceItem
 from notifications.models import Notification
 from radiology import services as rd
 from radiology.charts import BUILDERS as RAD_BUILDERS
@@ -16,9 +15,9 @@ from tests.test_clinical_modules import Base
 class RadiologyStep3Tests(Base):
     def setUp(self):
         super().setUp()
-        price = PriceItem.objects.create(code="US_ABD", name="Abdominal ultrasound", amount=Decimal("2500"))
+        price = Decimal("2500")
         self.us = ImagingProcedure.objects.create(code="US_ABD", name="Abdominal ultrasound", modality="US",
-                                                  price_item=price, uses_contrast=False)
+                                                  price=price, uses_contrast=False)
 
     def order(self):
         return rd.order_imaging(self.doctor, self.enc, self.us, {"indication": "Right upper quadrant pain"})

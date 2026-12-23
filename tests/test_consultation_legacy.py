@@ -3,7 +3,6 @@ from decimal import Decimal
 
 from django.urls import reverse
 
-from billing.models import PriceItem
 from lab.models import LabOrder, TestCatalogue
 from pharmacy.models import Prescription
 from tests.test_clinical_modules import Base
@@ -19,8 +18,8 @@ class LegacyConsultationTests(Base):
         self.url = reverse("doctors_portal:consultation", args=[self.enc.pk])
 
     def _lab_test(self, code="FBC", name="Full blood count"):
-        price = PriceItem.objects.create(code=f"P_{code}", name=name, amount=Decimal("500.00"))
-        return TestCatalogue.objects.create(code=code, name=name, specimen="Blood", unit="g/dL", price_item=price)
+        price = Decimal("500.00")
+        return TestCatalogue.objects.create(code=code, name=name, specimen="Blood", unit="g/dL", price=price)
 
     def test_page_uses_the_legacy_headings_and_actions(self):
         page = self.client.get(self.url)

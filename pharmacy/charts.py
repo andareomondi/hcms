@@ -46,8 +46,8 @@ def stock_movements_by_kind(scope=None):
 
 def stock_value_by_medicine(scope=None):
     totals = {}
-    for batch in StockBatch.objects.select_related("medicine__price_item"):
-        price = batch.medicine.price_item.amount if batch.medicine.price_item_id else 0
+    for batch in StockBatch.objects.select_related("medicine"):
+        price = batch.medicine.price or 0
         totals[str(batch.medicine)] = totals.get(str(batch.medicine), 0) + ph_on_hand(batch) * float(price)
     labels = sorted(totals)
     return _bar(labels, [("Stock value", [round(totals[k], 2) for k in labels])], "Stock value by medicine")

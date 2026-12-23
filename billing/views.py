@@ -14,7 +14,8 @@ from staff.permissions import has_capability
 from triage.models import Encounter
 
 from . import services as b
-from .models import Charge, Discount, PriceItem, PriceRevision, Payment, Refund, RefundRequest  # noqa: F401
+from . import prices as prices_module
+from .models import Charge, Discount, Payment, Refund, RefundRequest  # noqa: F401
 from .pdf import bill_pdf
 from .unpriced import unpriced_items
 
@@ -67,7 +68,7 @@ def encounter_billing(request, pk):
     if not _any_billing(request.user):
         raise PermissionDenied
     encounter = get_object_or_404(Encounter.objects.select_related("patient"), pk=pk)
-    charges = paginate(request, encounter.charges.select_related("price_item").order_by("created_at"),
+    charges = paginate(request, encounter.charges.order_by("created_at"),
                        "charges_page")
     payments = paginate(request, encounter.payments.order_by("-recorded_at"), "payments_page")
     refunds = paginate(request, encounter.refunds.order_by("-paid_at"), "refunds_page")
@@ -149,33 +150,25 @@ def encounter_action(request, pk):
 def prices(request):
     if not has_capability(request.user, Cap.BILLING_PRICES):
         raise PermissionDenied
-    items = paginate(request, PriceItem.objects.order_by("name"))
-    items.object_list = list(items.object_list)
-    history = paginate(request, PriceRevision.objects.select_related("item", "changed_by")
-                       .order_by("-changed_at"), "history_page")
-    return render(request, "billing/prices.html", {"rows": items, "history": history, "keep": keep_query(request)})
+    rows = prices_module.priced_rows()
+    changes = []
+    for model in prices_module.history_models():
+        changes.extend(model.objects.select_related("history_user").order_by("-history_date")[:50])
+    changes.sort(key=lambda h: h.history_date, reverse=True)
+    return render(request, "billing/prices.html", {"rows": rows, "changes": changes[:100], "keep": keep_query(request)})
 
 
 @require_POST
 @login_required
-def create_price(request):
-    p = request.POST
+def set_price(request, key, pk):
+    if key not in {k for k, *_ in prices_module.PRICED}:
+        raise Http404
+    record = prices_module.record_for(key, pk)
+    if record is None:
+        raise Http404
     try:
-        item = b.create_price_item(request.user, p.get("code", ""), p.get("name", ""), p.get("amount", ""),
-                                   p.get("reason", ""))
-        messages.success(request, f"{item.name} added at KES {item.amount}. Link it in the catalogue that uses it.")
-    except (ValidationError, b.BillingError) as exc:
-        _fail(request, exc)
-    return redirect("billing:prices")
-
-
-@require_POST
-@login_required
-def set_price(request, pk):
-    item = get_object_or_404(PriceItem, pk=pk)
-    try:
-        b.set_price(request.user, item, request.POST.get("amount", ""), request.POST.get("reason", ""))
-        messages.success(request, f"{item.name} now costs KES {item.amount}.")
+        b.set_price(request.user, record, request.POST.get("amount", ""), request.POST.get("reason", ""))
+        messages.success(request, f"{record} now costs KES {record.price}.")
     except ValidationError as exc:
         _fail(request, exc)
     return redirect("billing:prices")

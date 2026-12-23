@@ -6,7 +6,6 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from billing.models import PriceItem
 from core.pagination import paginate
 from patients import services as patient_services
 from rules import Cap
@@ -172,9 +171,8 @@ def book(request, encounter_pk):
 @capability_required(Cap.SURGERY_CATALOGUE)
 def catalogue(request):
     return render(request, "surgery/catalogue.html", {
-        "procedures": SurgicalProcedure.objects.select_related("price_item").order_by("name"),
-        "theatres": Theatre.objects.all(),
-        "prices": PriceItem.objects.filter(active=True).order_by("name")})
+        "procedures": SurgicalProcedure.objects.order_by("name"),
+        "theatres": Theatre.objects.all()})
 
 
 @require_POST

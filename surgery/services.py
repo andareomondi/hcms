@@ -12,6 +12,7 @@ from django.db.models import Sum
 from django.utils import timezone
 
 from billing import services as billing
+from billing.services import BillingError
 from core.audit import log_action
 from patients.services import require
 from rules import Cap
@@ -51,16 +52,15 @@ def save_procedure(actor, data, procedure=None):
         errors["code"] = "Another procedure uses this code."
     if not name:
         errors["name"] = "Name is required."
-    price = None
-    if (data.get("price_item") or "").strip():
-        from billing.models import PriceItem
-        price = PriceItem.objects.filter(pk=data["price_item"], active=True).first()
-        if price is None:
-            errors["price_item"] = "Choose an active price, or leave it empty."
+    target = SurgicalProcedure() if procedure is None else procedure
+    try:
+        billing.apply_price(actor, target, data.get("price"), data.get("price_reason"))
+    except BillingError as exc:
+        errors["price"] = exc.messages[0]
     if errors:
         raise ValidationError(errors)
-    procedure = procedure or SurgicalProcedure()
-    procedure.code, procedure.name, procedure.price_item = code, name, price
+    procedure = target
+    procedure.code, procedure.name = code, name
     procedure.active = bool(data.get("active", True))
     procedure.save()
     log_action(actor, "surgery.procedure_saved", None, {"description": f"Saved procedure {code} {name}."})
@@ -77,8 +77,8 @@ def book(actor, encounter, data):
         if data.get("procedure") else None
     if procedure is None:
         errors["procedure"] = "Choose a procedure."
-    elif procedure.price_item is None or not procedure.price_item.active:
-        errors["procedure"] = "This procedure has no price yet. Link a price in the surgery catalogue first."
+    elif procedure.price is None:
+        errors["procedure"] = "This procedure has no price yet. Set a price in the surgery catalogue first."
     theatre = Theatre.objects.filter(pk=data.get("theatre") or None, active=True).first() \
         if data.get("theatre") else None
     if theatre is None:
@@ -111,7 +111,7 @@ def book(actor, encounter, data):
         if other.scheduled_start + timedelta(minutes=other.expected_minutes) > start:
             raise ValidationError({"scheduled_start": f"{theatre} is booked from "
                                    f"{timezone.localtime(other.scheduled_start):%H:%M}. Choose another time or theatre."})
-    charge = billing.create_service_charge(actor, encounter, price_item=procedure.price_item,
+    charge = billing.create_service_charge(actor, encounter, price=procedure.price, item_code=procedure.code,
                                            description=f"Surgery: {procedure.name}")
     case = SurgicalCase.objects.create(
         encounter=encounter, procedure=procedure, theatre=theatre, surgeon=actor, charge=charge,

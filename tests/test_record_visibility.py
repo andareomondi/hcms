@@ -5,7 +5,6 @@ from decimal import Decimal
 from django.urls import reverse
 
 from billing import services as billing
-from billing.models import PriceItem
 from doctors_portal.models import ClinicalNote
 from patients import services as ps
 from tests.test_clinical_modules import Base
@@ -24,8 +23,8 @@ class RecordVisibilityTests(Base):
         enc = triage.open_encounter(self.reception, self.patient, encounter_type="ROUTINE", chief_complaint="Cough")
         ClinicalNote.objects.create(encounter=enc, author=self.doctor, presenting_complaint="Cough",
                                     examination="Chest crackles", diagnosis="Pneumonia", plan="Amoxicillin")
-        price = PriceItem.objects.create(code="VIS_CONS", name="Consultation", amount=Decimal("800.00"))
-        billing.create_service_charge(self.billing_officer, enc, price_item=price, description="Consultation")
+        price = Decimal("800.00")
+        billing.create_service_charge(self.billing_officer, enc, price=price, description="Consultation")
 
     def _shown(self, user, url_name="patients:file"):
         self.client.force_login(user)

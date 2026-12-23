@@ -127,7 +127,7 @@ def consultation(request, pk):
         order.latest_study = order.studies.order_by("-recorded_at").first()
         order.can_cancel = (can_act and order.status in ("ORDERED", "ARRIVED")
                             and not (order.charge and order.charge.status == "APPROVED"))
-    procedures = list(ImagingProcedure.objects.filter(active=True, price_item__isnull=False).order_by("name"))
+    procedures = list(ImagingProcedure.objects.filter(active=True, price__isnull=False).order_by("name"))
     for p in procedures:
         p.label = f"{p.name} ({p.get_modality_display()})"
     provisional = Charge.objects.filter(encounter=encounter, status="PROVISIONAL").aggregate(t=Sum("amount"))["t"] or 0
@@ -142,20 +142,20 @@ def consultation(request, pk):
         "note_templates": d.note_templates(),
         "medication_orders": encounter.prescriptions.select_related("medicine").order_by("prescribed_at"),
         "prescriptions": encounter.prescriptions.select_related("medicine").order_by("prescribed_at"),
-        "medicines": Medicine.objects.filter(active=True, price_item__isnull=False).order_by("generic_name"),
+        "medicines": Medicine.objects.filter(active=True, price__isnull=False).order_by("generic_name"),
         "scan_orders": scans, "imaging_rows": [{"order": o, "report": radiology.current_report(o)} for o in scans],
         "procedures": procedures,
         "lab_orders": lab_orders,
-        "lab_tests": TestCatalogue.objects.filter(active=True, price_item__isnull=False).order_by("name"),
-        "tests": TestCatalogue.objects.filter(active=True, price_item__isnull=False).order_by("name"),
-        "panels": LabPanel.objects.filter(active=True, price_item__isnull=False).order_by("name"),
+        "lab_tests": TestCatalogue.objects.filter(active=True, price__isnull=False).order_by("name"),
+        "tests": TestCatalogue.objects.filter(active=True, price__isnull=False).order_by("name"),
+        "panels": LabPanel.objects.filter(active=True, price__isnull=False).order_by("name"),
         "show_lab_report": _any_cap(request.user, Cap.FULL_RECORD),
         "show_finance": _any_cap(request.user, Cap.BILLING_POST, Cap.BILLING_PAY, Cap.BILLING_REFUND),
         "tally": {"provisional": provisional, "paid": billing.paid(encounter), "outstanding": billing.balance(encounter)},
         "balance": billing.balance(encounter), "cleared": billing.prepay_cleared(encounter),
         "surgery_rows": [{"case": c, "record": getattr(c, "record", None)} for c in
                          SurgicalCase.objects.filter(encounter=encounter).select_related("procedure", "theatre").order_by("-booked_at")],
-        "surgery_procedures": SurgicalProcedure.objects.filter(active=True, price_item__active=True).order_by("name"),
+        "surgery_procedures": SurgicalProcedure.objects.filter(active=True, price__isnull=False).order_by("name"),
         "theatres": Theatre.objects.filter(active=True).order_by("name"),
         "can_book_surgery": has_capability(request.user, Cap.SURGERY_BOOK),
         "wards": Ward.objects.filter(active=True).prefetch_related("beds").order_by("name"),
@@ -372,7 +372,7 @@ def formulary_search(request, pk):
     q = (request.GET.get("q") or "").strip()
     if len(q) < 2:
         return HttpResponse('<p class="p-3 text-xs text-slate-400 italic text-center">Type at least two letters to search.</p>')
-    meds = (Medicine.objects.filter(active=True, price_item__isnull=False)
+    meds = (Medicine.objects.filter(active=True, price__isnull=False)
             .filter(Q(generic_name__icontains=q) | Q(brand_name__icontains=q)).order_by("generic_name")[:15])
     rows = []
     for m in meds:

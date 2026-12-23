@@ -59,11 +59,10 @@ def board(request):
 
 @capability_required(Cap.WARD_CONFIGURE)
 def setup(request):
-    from billing.models import PriceItem
+    
     return render(request, "wards/setup.html", {
         "wards": Ward.objects.all().prefetch_related("beds__bed_type"), "bed_count": Bed.objects.count(),
-        "bed_types": BedType.objects.select_related("price_item"),
-        "prices": PriceItem.objects.filter(active=True).order_by("name")})
+        "bed_types": BedType.objects.all()})
 
 
 @require_POST

@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from triage.charts import _bar, _doughnut, _line, _per_day
 
-from .models import Charge, Payment, PriceItem, PriceRevision, Refund
+from .models import Charge, Payment, Refund
 
 
 def charges_by_status(scope):
@@ -22,8 +22,8 @@ def charges_by_status(scope):
 
 def billed_by_service(scope):
     rows = (Charge.objects.filter(status="APPROVED", kind__in=["CONSULTATION", "SERVICE"])
-            .values("price_item__name").annotate(total=Sum("amount")).order_by("price_item__name"))
-    labels = [r["price_item__name"] or "Other" for r in rows]
+            .values("item_code").annotate(total=Sum("amount")).order_by("item_code"))
+    labels = [r["item_code"] or "Other" for r in rows]
     return _bar(labels, [float(r["total"] or 0) for r in rows], "Approved billing by service (KES)")
 
 
@@ -47,7 +47,9 @@ def refunds_per_month(scope):
 
 
 def price_changes_per_month(scope):
-    buckets = Counter(timezone.localtime(r.changed_at).strftime("%Y-%m") for r in PriceRevision.objects.all())
+    from .prices import history_models
+    buckets = Counter(timezone.localtime(r.history_date).strftime("%Y-%m")
+                      for model in history_models() for r in model.objects.all())
     labels = sorted(buckets)
     return _line(labels, [buckets[k] for k in labels], "Price changes per month")
 
@@ -73,9 +75,9 @@ def aged_debtors(scope=None):
 def revenue_by_service(scope=None):
     """What has actually been collected, by service. Comes from payment allocations, not from charges."""
     from .models import PaymentAllocation
-    rows = (PaymentAllocation.objects.values("charge__price_item__name")
-            .annotate(total=Sum("amount")).order_by("charge__price_item__name"))
-    labels = [r["charge__price_item__name"] or "Other" for r in rows]
+    rows = (PaymentAllocation.objects.values("charge__item_code")
+            .annotate(total=Sum("amount")).order_by("charge__item_code"))
+    labels = [r["charge__item_code"] or "Other" for r in rows]
     return _bar(labels, [float(r["total"] or 0) for r in rows], "Collected by service (KES)")
 
 

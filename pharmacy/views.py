@@ -5,7 +5,6 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from billing.models import PriceItem
 from core.pagination import paginate
 from patients import services as patient_services
 from rules import Cap
@@ -101,7 +100,7 @@ def stock(request):
     return render(request, "pharmacy/stock.html", {
         "pending_adjustments": StockAdjustment.objects.filter(status="PENDING").select_related("batch__medicine", "requested_by")[:50],
         "page_obj": medicines, "medicines": medicines, "editing": editing, "batch_rows": batch_rows,
-        "low": low, "prices": PriceItem.objects.filter(active=True).order_by("name"),
+        "low": low,
         "can_catalogue": can_catalogue, "can_stock": can_stock})
 
 

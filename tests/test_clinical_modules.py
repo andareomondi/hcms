@@ -10,7 +10,6 @@ from django.utils import timezone
 
 import patients.services as ps
 from billing import services as billing
-from billing.models import PriceItem
 from clocking.models import ShiftSession
 from doctors_portal import services as d
 from maternity import services as mat
@@ -60,10 +59,9 @@ class Base(TestCase):
         return QueueEntry.objects.get(encounter=self.enc)
 
     def medicine(self, code="PARA", price="10.00", **over):
-        price_item = PriceItem.objects.create(code=f"MED_{code}", name=f"Medicine {code}",
-                                              amount=Decimal(price))
+        price = Decimal(price) if price != "" else None
         data = {"code": code, "generic_name": "Paracetamol", "strength": "500mg", "form": "Tablet",
-                "unit": "tablet", "price_item": str(price_item.pk), "active": True, "reorder_level": "5"}
+                "unit": "tablet", "price": str(price) if price is not None else "", "active": True, "reorder_level": "5"}
         data.update(over)
         return ph.save_medicine(self.pharmacist, data)
 
@@ -147,7 +145,7 @@ class PharmacyTests(Base):
     def test_unpriced_medicine_cannot_be_dispensed(self):
         med = self.medicine()
         self.stock(med, "B1", FUTURE, 10)
-        med.price_item = None
+        med.price = None
         med.save()
         with self.assertRaises(ValidationError):
             self.dispense_checked(self.rx(med, 2), 2)
@@ -196,9 +194,9 @@ class PharmacyTests(Base):
 # ---------------------------------------------------------------- Radiology
 class RadiologyTests(Base):
     def procedure(self, price="2500.00"):
-        price_item = PriceItem.objects.create(code="IMG_XR", name="Chest X-ray", amount=Decimal(price))
+        price = Decimal(price)
         return rd.save_procedure(self.radiologist, {"code": "XRCH", "name": "Chest X-ray", "modality": "XR",
-                                                    "price_item": str(price_item.pk), "active": True})
+                                                    "price": str(price), "active": True})
 
     def order(self, proc):
         return rd.order_imaging(self.doctor, self.enc, proc, {"indication": "Cough and fever", "priority": "URGENT"})
@@ -283,8 +281,8 @@ class WardTests(Base):
         self.ward = w.save_ward(self.admin, {"code": "MED", "name": "Medical ward"})
         self.bed1 = w.add_bed(self.admin, self.ward, {"label": "1"})
         self.bed2 = w.add_bed(self.admin, self.ward, {"label": "2"})
-        bed_price = PriceItem.objects.create(code="BED_GEN", name="General bed day", amount=Decimal("1500.00"))
-        self.bed_type = w.save_bed_type(self.admin, {"name": "General", "price_item": str(bed_price.pk)})
+        bed_price = Decimal("1500.00")
+        self.bed_type = w.save_bed_type(self.admin, {"name": "General", "price": str(bed_price)})
         w.set_bed_type(self.admin, self.bed1, self.bed_type)
         w.set_bed_type(self.admin, self.bed2, self.bed_type)
 

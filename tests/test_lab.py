@@ -6,7 +6,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 import patients.services as ps
-from billing.models import Charge, PriceItem
+from billing.models import Charge
 from clocking.models import ShiftSession
 from doctors_portal import services as d
 from lab import services as lab
@@ -36,9 +36,9 @@ class LabTests(TestCase):
                                          date_of_birth=date(1990, 1, 1))
         self.enc = t.open_encounter(self.reception, self.patient, encounter_type="EMERGENCY", chief_complaint="Fall")
         t.record_triage(self.nurse, self.enc, dict(VITALS, priority="2", doctor=str(self.doctor.pk)))
-        self.price = PriceItem.objects.create(code="LAB_HB", name="Haemoglobin", amount=Decimal("300.00"))
+        self.price = Decimal("300.00")
         self.hb = self._test(code="HB", name="Haemoglobin", ref_low="12", ref_high="16",
-                             critical_low="7", critical_high="20", price_item=str(self.price.pk))
+                             critical_low="7", critical_high="20", price=str(self.price))
 
     def _test(self, **over):
         data = {"code": "HB", "name": "Test", "unit": "g/dL", "active": True}
@@ -91,7 +91,7 @@ class LabTests(TestCase):
         self._through(order, "14")
         result = LabResult.objects.get(order=order)
         lab.save_test(self.supervisor, {"code": "HB", "name": "Haemoglobin", "ref_low": "20",
-                                        "ref_high": "30", "price_item": str(self.price.pk)}, test=self.hb)
+                                        "ref_high": "30", "price": str(self.price)}, test=self.hb)
         result.refresh_from_db()
         self.assertEqual(result.flag, "NORMAL")
 

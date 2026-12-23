@@ -11,7 +11,6 @@ from django.utils import timezone
 
 import patients.services as ps
 from billing import services as billing
-from billing.models import PriceItem
 from claims import services as claims
 from claims.models import ClaimRecord
 from maternity import services as mat
@@ -37,8 +36,8 @@ class WardBase(Base):
         super().setUp()
         ward = w.save_ward(self.admin, {"code": "MED", "name": "Medical ward"})
         self.bed = w.add_bed(self.admin, ward, {"label": "1"})
-        price = PriceItem.objects.create(code="BED_V22", name="Bed day", amount=Decimal("1500.00"))
-        bed_type = w.save_bed_type(self.admin, {"name": "General", "price_item": str(price.pk)})
+        price = Decimal("1500.00")
+        bed_type = w.save_bed_type(self.admin, {"name": "General", "price": str(price)})
         w.set_bed_type(self.admin, self.bed, bed_type)
         self.consulting()
         self.adm = w.admit(self.doctor, self.enc, self.bed, {"admission_type": "EMERGENCY",
@@ -80,9 +79,9 @@ class SurgeryTests(Base):
     def setUp(self):
         super().setUp()
         self.theatre = s.save_theatre(self.admin, {"name": "Theatre 1", "active": True})
-        price = PriceItem.objects.create(code="SURG_APP", name="Appendicectomy", amount=Decimal("45000.00"))
+        price = Decimal("45000.00")
         self.procedure = s.save_procedure(self.admin, {"code": "APPY", "name": "Appendicectomy",
-                                                       "price_item": str(price.pk), "active": True})
+                                                       "price": str(price), "active": True})
         self.start = timezone.localtime(timezone.now() + timedelta(days=1)).replace(tzinfo=None, second=0, microsecond=0)
 
     def book(self, start=None, theatre=None):
@@ -136,8 +135,8 @@ class SurgeryTests(Base):
 class ClaimTests(Base):
     def setUp(self):
         super().setUp()
-        price = PriceItem.objects.create(code="CONS_V22", name="Consultation", amount=Decimal("500.00"))
-        billing.create_service_charge(self.billing_officer, self.enc, price_item=price, description="Consultation")
+        price = Decimal("500.00")
+        billing.create_service_charge(self.billing_officer, self.enc, price=price, description="Consultation")
         billing.approve_charges(self.billing_officer, self.enc)
 
     def test_claim_needs_approved_charges_and_is_one_open_per_visit(self):
@@ -233,9 +232,9 @@ class SurgeryCasePageTests(Base):
     def setUp(self):
         super().setUp()
         theatre = s.save_theatre(self.admin, {"name": "Theatre 2", "active": True})
-        price = PriceItem.objects.create(code="SURG_PAGE", name="Hernia repair", amount=Decimal("30000.00"))
+        price = Decimal("30000.00")
         proc = s.save_procedure(self.admin, {"code": "HERN", "name": "Hernia repair",
-                                             "price_item": str(price.pk), "active": True})
+                                             "price": str(price), "active": True})
         start = timezone.localtime(timezone.now() + timedelta(days=2)).replace(tzinfo=None, second=0, microsecond=0)
         self.case = s.book(self.doctor, self.enc, {
             "procedure": str(proc.pk), "theatre": str(theatre.pk), "scheduled_start": start.isoformat(timespec="minutes"),

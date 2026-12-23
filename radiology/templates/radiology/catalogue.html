@@ -16,9 +16,7 @@
                 </select></label>
             <label class="space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Body part</span><input name="body_part" value="{{ editing.body_part|default:'' }}" class="w-full border rounded-xl px-3 py-2"></label>
             <label class="space-y-1 md:col-span-2"><span class="text-xs font-semibold uppercase text-slate-600">Price</span>
-                <select name="price_item" class="w-full border rounded-xl px-3 py-2"><option value="">No price yet</option>
-                    {% for p in prices %}<option value="{{ p.pk }}" {% if editing.price_item_id == p.pk %}selected{% endif %}>{{ p.name }} · KES {{ p.amount }}</option>{% endfor %}
-                </select></label>
+                <input name="price" inputmode="decimal" value="{{ editing.price|default_if_none:'' }}" placeholder="KES, empty for no price yet" class="w-full border rounded-xl px-3 py-2"><input name="price_reason" maxlength="100" placeholder="Reason (only when changing a price)" class="mt-1 w-full border rounded-xl px-3 py-2"></label>
             <label class="flex items-center gap-2"><input type="checkbox" name="active" {% if not editing or editing.active %}checked{% endif %}> Active</label>
             <div class="md:col-span-4"><button class="bg-teal-600 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-teal-700">Save procedure</button>
                 {% if editing %}<a href="{% url 'radiology:catalogue' %}" class="ml-3 text-sm text-slate-600 hover:underline">Cancel</a>{% endif %}</div>
@@ -35,7 +33,7 @@
                     <td class="px-4 py-2">{{ p.name }}</td>
                     <td class="px-4 py-2">{{ p.get_modality_display }}</td>
                     <td class="px-4 py-2">{{ p.body_part|default:"—" }}</td>
-                    <td class="px-4 py-2">{% if p.price_item %}KES {{ p.price_item.amount }}{% else %}<span class="text-amber-700 font-bold">No price</span>{% endif %}</td>
+                    <td class="px-4 py-2">{% if p.price is not None %}KES {{ p.price }}{% else %}<span class="text-amber-700 font-bold">No price</span>{% endif %}</td>
                     <td class="px-4 py-2">{% if p.active %}Active{% else %}Inactive{% endif %}</td>
                     <td class="px-4 py-2"><a href="?edit={{ p.pk }}" class="text-teal-700 font-bold text-xs">Edit</a></td>
                 </tr>

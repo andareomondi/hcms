@@ -16,7 +16,7 @@ from core.audit import log_action
 from patients.services import require
 from rules import Cap
 
-from .models import (BillingAccount, Charge, Discount, Payment, PaymentAllocation, PriceItem, PriceRevision,
+from .models import (BillingAccount, Charge, ConsultationFee, Discount, Payment, PaymentAllocation,
                      ReceiptCounter, Refund, RefundRequest)
 
 ZERO = Decimal("0.00")
@@ -95,32 +95,33 @@ def prepay_cleared(encounter):
     return consultation_approved and balance(encounter) <= ZERO
 
 
-def current_price(code):
-    item = PriceItem.objects.filter(code=code, active=True).first()
-    if item is None:
-        raise BillingError(f"No active price is set for {code}. Set it on the Prices page first.")
-    return item
+def consultation_fee(encounter_type):
+    fee = ConsultationFee.objects.filter(encounter_type=encounter_type, active=True).first()
+    if fee is None:
+        raise BillingError(f"No active consultation fee is set for {encounter_type}. Set it on the Prices page first.")
+    return fee
 
 
 @transaction.atomic
 def create_consultation_charge(actor, encounter):
     """Called when a visit is opened. The charge starts provisional until billing approves it."""
-    item = current_price(f"CONSULT_{encounter.encounter_type}")
+    fee = consultation_fee(encounter.encounter_type)
     return Charge.objects.create(
-        encounter=encounter, price_item=item, kind="CONSULTATION", description=item.name,
-        amount=item.amount, created_by=actor)
+        encounter=encounter, item_code=f"CONSULT_{encounter.encounter_type}", kind="CONSULTATION",
+        description=f"{encounter.encounter_type.replace('_', ' ').title()} consultation",
+        amount=fee.price, created_by=actor)
 
 
 @transaction.atomic
-def create_service_charge(actor, encounter, *, price_item, description, amount=None):
+def create_service_charge(actor, encounter, *, price, description, item_code="", amount=None):
     """A billable service during a visit (lab test, imaging, medicine). Starts provisional.
-    amount defaults to the price item amount; pass a total when the quantity is more than one."""
-    if price_item is None or not price_item.active:
-        raise BillingError("This service has no active price. Set one on the Prices page first.")
-    total = price_item.amount if amount is None else amount
+    price is the record's own price; amount defaults to it. Pass a total when the quantity is more than one."""
+    if price is None:
+        raise BillingError("This service has no price. Set one in its catalogue first.")
+    total = price if amount is None else amount
     return Charge.objects.create(
-        encounter=encounter, price_item=price_item, kind="SERVICE", description=description[:255],
-        amount=total, created_by=actor)
+        encounter=encounter, item_code=(item_code or "")[:40], kind="SERVICE",
+        description=description[:255], amount=total, created_by=actor)
 
 
 @transaction.atomic
@@ -167,55 +168,57 @@ def void_charge(actor, charge, reason):
     return charge
 
 
+def parse_price(raw):
+    """A price typed into a form. Empty means no price yet. Raises BillingError for anything else."""
+    text = str(raw or "").strip().replace(",", "")
+    if not text:
+        return None
+    try:
+        amount = Decimal(text).quantize(Decimal("0.01"))
+    except Exception:
+        raise BillingError("Enter the price as a number.")
+    if amount < ZERO:
+        raise BillingError("A price cannot be negative.")
+    return amount
+
+
 @transaction.atomic
-def set_price(actor, item, amount, reason):
-    """Admin, superuser and billing officers can change a price. Every change is kept in the history."""
+def set_price(actor, record, amount, reason):
+    """Change the price held by one record (medicine, test, procedure, bed type, delivery, consultation fee).
+    Needs the billing prices capability. simple-history keeps the old and new values with who and why."""
     require(actor, Cap.BILLING_PRICES)
     reason = (reason or "").strip()
     if not reason:
         raise BillingError("Say why the price is changing.")
-    try:
-        amount = Decimal(str(amount)).quantize(Decimal("0.01"))
-    except Exception:
-        raise BillingError("Enter the price as a number.")
-    if amount < ZERO:
-        raise BillingError("A price cannot be negative.")
-    if amount == item.amount:
+    new = parse_price(amount)
+    if new is None:
+        raise BillingError("Enter the price.")
+    if record.price == new:
         raise BillingError("The price is already this amount.")
-    PriceRevision.objects.create(item=item, amount=amount, reason=reason, changed_by=actor)
-    item.amount = amount
-    item.save(update_fields=["amount", "updated_at"])
+    record._history_user = actor
+    record._change_reason = reason[:100]
+    record.price = new
+    record.save(update_fields=["price"])
     log_action(actor, "billing.price_changed", None,
-               {"description": f"{item.name} set to KES {amount}: {reason}"})
-    return item
+               {"description": f"{record} set to KES {new}: {reason}"})
+    return record
 
 
-def create_price_item(actor, code, name, amount, reason):
-    """Create a service price (for example X-ray or CT) from the Prices page. The first history row records why."""
-    require(actor, Cap.BILLING_PRICES)
-    code = (code or "").strip().upper()
-    name = (name or "").strip()
-    reason = (reason or "").strip()
-    if not code or len(code) > 40:
-        raise BillingError("Enter a code of up to 40 characters, for example XRAY-CHEST.")
-    if not name or len(name) > 120:
-        raise BillingError("Enter the service name, up to 120 characters.")
-    if not reason:
-        raise BillingError("Say why this price is being added.")
-    try:
-        amount = Decimal(str(amount)).quantize(Decimal("0.01"))
-    except Exception:
-        raise BillingError("Enter the price as a number.")
-    if amount < ZERO:
-        raise BillingError("A price cannot be negative.")
-    if PriceItem.objects.filter(code=code).exists():
-        raise BillingError(f"The code {code} is already used. Choose another code.")
-    with transaction.atomic():
-        item = PriceItem.objects.create(code=code, name=name, amount=amount)
-        PriceRevision.objects.create(item=item, amount=amount, reason=f"Added: {reason}", changed_by=actor)
-        log_action(actor, "billing.price_created", None,
-                   {"description": f"Price {code} '{name}' added at KES {amount}: {reason}"})
-    return item
+def apply_price(actor, record, raw, reason=""):
+    """Sets the price on a record being saved by its catalogue (not yet saved). Returns nothing; the caller saves.
+    Setting the first price needs only the catalogue's own capability. Changing an existing price needs the
+    billing prices capability and a reason. simple-history keeps every change."""
+    new = parse_price(raw)
+    if new == record.price:
+        return
+    reason = (reason or "").strip()[:100]
+    if record.price is not None:
+        require(actor, Cap.BILLING_PRICES)
+        if not reason:
+            raise BillingError("Say why the price is changing.")
+    record._history_user = actor
+    record._change_reason = reason or "Price set"
+    record.price = new
 
 
 def refresh_account(patient):
@@ -304,7 +307,7 @@ def reverse_charge(actor, charge, *, amount, reason):
     if amount > remaining:
         raise BillingError(f"Only KES {remaining} of this charge can still be reversed.")
     reversal = Charge.objects.create(
-        encounter=charge.encounter, price_item=charge.price_item, kind="REVERSAL",
+        encounter=charge.encounter, item_code=charge.item_code, kind="REVERSAL",
         description=f"Reversal of {charge.description}", amount=-amount, reversal_of=charge,
         status="APPROVED", reason=reason, created_by=actor, approved_by=actor, approved_at=timezone.now())
     refresh_account(charge.encounter.patient)

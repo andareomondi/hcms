@@ -23,7 +23,7 @@ def _rows():
         ("Bed type", BedType, "wards:setup", Cap.WARD_CONFIGURE, False),
     ]
     for kind, model, url, cap, editable_by_id in specs:
-        qs = model.objects.filter(price_item__isnull=True)
+        qs = model.objects.filter(price__isnull=True)
         if any(f.name == "active" for f in model._meta.get_fields()):
             qs = qs.filter(active=True)
         for obj in qs.order_by("pk")[:500]:

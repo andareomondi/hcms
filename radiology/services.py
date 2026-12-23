@@ -10,6 +10,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from billing import services as billing
+from billing.services import BillingError
 from core.audit import log_action
 from patients.services import require
 from notifications.services import notify
@@ -47,18 +48,16 @@ def save_procedure(actor, data, procedure=None):
         errors["name"] = "Name is required."
     if modality not in dict(ImagingProcedure.MODALITY):
         errors["modality"] = "Choose a modality."
-    price = None
-    if (data.get("price_item") or "").strip():
-        from billing.models import PriceItem
-        price = PriceItem.objects.filter(pk=data["price_item"], active=True).first()
-        if price is None:
-            errors["price_item"] = "Choose an active price, or leave it empty."
+    target = ImagingProcedure() if procedure is None else procedure
+    try:
+        billing.apply_price(actor, target, data.get("price"), data.get("price_reason"))
+    except BillingError as exc:
+        errors["price"] = exc.messages[0]
     if errors:
         raise ValidationError(errors)
-    procedure = procedure or ImagingProcedure()
+    procedure = target
     procedure.code, procedure.name, procedure.modality = code, name, modality
     procedure.body_part = (data.get("body_part") or "").strip()
-    procedure.price_item = price
     procedure.active = bool(data.get("active", True))
     procedure.save()
     log_action(actor, "radiology.procedure_saved", None,
@@ -79,9 +78,9 @@ def order_imaging(actor, encounter, procedure, data):
     priority = data.get("priority") or "ROUTINE"
     if priority not in dict(ImagingOrder.PRIORITY):
         raise ValidationError({"priority": "Choose a priority."})
-    if procedure.price_item is None or not procedure.price_item.active:
-        raise RadiologyError("This procedure has no price yet. Link a price in the imaging catalogue first.")
-    charge = billing.create_service_charge(actor, encounter, price_item=procedure.price_item,
+    if procedure.price is None:
+        raise RadiologyError("This procedure has no price yet. Set a price in the imaging catalogue first.")
+    charge = billing.create_service_charge(actor, encounter, price=procedure.price, item_code=procedure.code,
                                            description=f"Imaging: {procedure.name}")
     order = ImagingOrder.objects.create(
         encounter=encounter, procedure=procedure, charge=charge, priority=priority, indication=indication[:2000],

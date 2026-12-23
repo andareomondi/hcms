@@ -8,7 +8,6 @@ from decimal import Decimal
 from django.core.exceptions import PermissionDenied, ValidationError
 
 from billing import services as billing
-from billing.models import PriceItem
 from tests.test_clinical_modules import Base
 from wards import services as w
 from wards.models import Admission
@@ -23,8 +22,8 @@ class GateRegressionTests(Base):
         super().setUp()
         self.ward = w.save_ward(self.admin, {"code": "MED", "name": "Medical"})
         self.bed = w.add_bed(self.admin, self.ward, {"label": "1"})
-        price = PriceItem.objects.create(code="BED_REG", name="Bed day", amount=Decimal("1500.00"))
-        bed_type = w.save_bed_type(self.admin, {"name": "General", "price_item": str(price.pk)})
+        price = Decimal("1500.00")
+        bed_type = w.save_bed_type(self.admin, {"name": "General", "price": str(price)})
         w.set_bed_type(self.admin, self.bed, bed_type)
         self.bed_price = price
         self.consulting()
@@ -49,7 +48,7 @@ class GateRegressionTests(Base):
         # New charges start PROVISIONAL. The discharge check counts only APPROVED charges, so an
         # unapproved bed-day would let the patient leave owing money.
         adm = w.admit(self.doctor, self.enc, self.bed, self._data())
-        billing.create_service_charge(self.billing_officer, adm.billing_encounter, price_item=self.bed_price,
+        billing.create_service_charge(self.billing_officer, adm.billing_encounter, price=self.bed_price,
                                       description="Bed-day test")
         w.request_discharge(self.nurse, adm)
         with self.assertRaises(WardError):

@@ -16,10 +16,8 @@
             <label class="space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Reference high</span><input name="ref_high" inputmode="decimal" value="{{ editing.ref_high|default_if_none:'' }}" class="w-full border rounded-xl px-3 py-2"></label>
             <label class="space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Critical low</span><input name="critical_low" inputmode="decimal" value="{{ editing.critical_low|default_if_none:'' }}" class="w-full border rounded-xl px-3 py-2"></label>
             <label class="space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Critical high</span><input name="critical_high" inputmode="decimal" value="{{ editing.critical_high|default_if_none:'' }}" class="w-full border rounded-xl px-3 py-2"></label>
-            <label class="space-y-1 md:col-span-2"><span class="text-xs font-semibold uppercase text-slate-600">Price (from the Prices page)</span>
-                <select name="price_item" class="w-full border rounded-xl px-3 py-2"><option value="">No price yet</option>
-                    {% for p in prices %}<option value="{{ p.pk }}" {% if editing.price_item_id == p.pk %}selected{% endif %}>{{ p.name }} · KES {{ p.amount }}</option>{% endfor %}
-                </select></label>
+            <label class="space-y-1 md:col-span-2"><span class="text-xs font-semibold uppercase text-slate-600">Price, KES</span>
+                <input name="price" inputmode="decimal" value="{{ editing.price|default_if_none:'' }}" placeholder="KES, empty for no price yet" class="w-full border rounded-xl px-3 py-2"><input name="price_reason" maxlength="100" placeholder="Reason (only when changing a price)" class="mt-1 w-full border rounded-xl px-3 py-2"></label>
             <label class="flex items-center gap-2 md:col-span-2 text-sm"><input type="checkbox" name="active" {% if not editing or editing.active %}checked{% endif %}> Active (can be ordered)</label>
             <div class="md:col-span-4"><button class="bg-teal-600 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-teal-700">Save test</button>
                 {% if editing %}<a href="{% url 'lab:catalogue' %}" class="ml-3 text-sm text-slate-600 hover:underline">Cancel</a>{% endif %}</div>
@@ -39,7 +37,7 @@
                     <td class="px-4 py-2">{{ t.specimen|default:"—" }}</td>
                     <td class="px-4 py-2">{% if t.ref_low is not None or t.ref_high is not None %}{{ t.ref_low|default_if_none:"" }} – {{ t.ref_high|default_if_none:"" }} {{ t.unit }}{% else %}Not set{% endif %}</td>
                     <td class="px-4 py-2">{% if t.critical_low is not None or t.critical_high is not None %}{{ t.critical_low|default_if_none:"" }} / {{ t.critical_high|default_if_none:"" }}{% else %}Not set{% endif %}</td>
-                    <td class="px-4 py-2">{% if t.price_item %}KES {{ t.price_item.amount }}{% else %}<span class="text-amber-700 font-bold">No price</span>{% endif %}</td>
+                    <td class="px-4 py-2">{% if t.price is not None %}KES {{ t.price }}{% else %}<span class="text-amber-700 font-bold">No price</span>{% endif %}</td>
                     <td class="px-4 py-2">{% if t.active %}Active{% else %}Inactive{% endif %}</td>
                     <td class="px-4 py-2"><a href="?edit={{ t.pk }}" class="text-teal-700 font-bold text-xs">Edit</a></td>
                 </tr>

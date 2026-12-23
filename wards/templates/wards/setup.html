@@ -8,13 +8,12 @@
         <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">Bed types (daily bed-day price)</h2>
         <ul class="text-sm divide-y divide-slate-100">
         {% for bt in bed_types %}
-            <li class="py-2 flex justify-between"><span>{{ bt.name }}{% if not bt.active %} (inactive){% endif %}</span><span class="text-xs">{% if bt.price_item %}KES {{ bt.price_item.amount }} per day{% else %}<span class="text-amber-700 font-bold">No bed-day price</span>{% endif %}</span></li>
+            <li class="py-2 flex justify-between"><span>{{ bt.name }}{% if not bt.active %} (inactive){% endif %}</span><span class="text-xs">{% if bt.price is not None %}KES {{ bt.price }} per day{% else %}<span class="text-amber-700 font-bold">No bed-day price</span>{% endif %}</span></li>
         {% empty %}<li class="py-2 text-slate-500 italic">No bed types yet. A bed needs one before a patient can be admitted to it.</li>{% endfor %}
         </ul>
         <form method="post" action="{% url 'wards:save_bed_type' %}" class="grid md:grid-cols-4 gap-2 text-sm" novalidate data-validate>{% csrf_token %}
             <input name="name" required data-required data-label="Bed type name" placeholder="Name, e.g. General" class="border rounded-lg px-2 py-1">
-            <select name="price_item" class="border rounded-lg px-2 py-1 md:col-span-2"><option value="">No price yet</option>
-                {% for p in prices %}<option value="{{ p.pk }}">{{ p.name }} · KES {{ p.amount }}</option>{% endfor %}</select>
+            <input name="price" inputmode="decimal" value="{{ editing.price|default_if_none:'' }}" placeholder="KES, empty for no price yet" class="w-full border rounded-xl px-3 py-2"><input name="price_reason" maxlength="100" placeholder="Reason (only when changing a price)" class="mt-1 w-full border rounded-xl px-3 py-2">
             <button class="text-teal-700 font-bold text-xs">Save bed type</button>
         </form>
         {% include "includes/_validate.html" %}

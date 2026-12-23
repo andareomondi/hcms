@@ -63,8 +63,8 @@ class ChartCoverageTests(SimpleTestCase):
         for label in FEATURE_APPS:
             for model in apps.get_app_config(label).get_models():
                 key = f"{model._meta.app_label}.{model.__name__}"
-                if key in NOT_FEATURE_MODELS:
-                    continue
+                if key in NOT_FEATURE_MODELS or model.__name__.startswith("Historical"):
+                    continue  # simple-history change tables are generated, not features
                 if not rules.charts_for(key):
                     missing.append(key)
         self.assertEqual(missing, [], f"Models without a chart: {missing}")

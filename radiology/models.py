@@ -5,10 +5,11 @@ reporting radiologist; the flag is shown to the doctor and does not replace clin
 """
 import uuid
 
+from simple_history.models import HistoricalRecords
 from django.conf import settings
 from django.db import models
 
-from billing.models import Charge, PriceItem
+from billing.models import Charge
 from triage.models import Encounter
 
 
@@ -21,7 +22,9 @@ class ImagingProcedure(models.Model):
     name = models.CharField(max_length=120)
     modality = models.CharField(max_length=10, choices=MODALITY)
     body_part = models.CharField(max_length=80, blank=True)
-    price_item = models.ForeignKey(PriceItem, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    price = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True,
+                                help_text="Price for one unit. Empty means not billable yet.")
+    history = HistoricalRecords()
     uses_contrast = models.BooleanField(default=False, help_text="Iodinated or other contrast is given.")
     active = models.BooleanField(default=True)
     updated_at = models.DateTimeField(auto_now=True)

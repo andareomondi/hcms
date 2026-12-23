@@ -6,7 +6,6 @@ from django.urls import reverse
 
 import patients.services as ps
 from billing import services as b
-from billing.models import PriceItem
 from lab import services as lab
 from lab.models import LabOrder, LabPanel, LabReferenceRange, TestCatalogue
 from tests.test_clinical_modules import Base
@@ -17,9 +16,9 @@ class LabStep3Tests(Base):
         super().setUp()
         self.lab_tech = __import__("tests.helpers", fromlist=["staff_member"]).staff_member(
             "labtech@hospital.local", "LAB_TECHNICIAN").user
-        price = PriceItem.objects.create(code="LAB_HB", name="Haemoglobin", amount=Decimal("50"))
+        price = Decimal("50")
         self.hb = TestCatalogue.objects.create(code="HB", name="Haemoglobin", specimen="Blood", unit="g/dL",
-                                               ref_low=Decimal("12"), ref_high=Decimal("16"), price_item=price)
+                                               ref_low=Decimal("12"), ref_high=Decimal("16"), price=price)
 
     def pay_visit(self):
         b.record_payment(self.billing_officer, self.enc, amount=str(b.balance(self.enc)), method="CASH")
@@ -37,11 +36,8 @@ class LabStep3Tests(Base):
 
     def test_panel_is_billed_once_and_orders_each_test(self):
         second = TestCatalogue.objects.create(code="WBC", name="White cell count", specimen="Blood", unit="x10^9/L",
-                                              price_item=PriceItem.objects.create(code="LAB_WBC", name="WBC",
-                                                                                  amount=Decimal("30")))
-        panel = LabPanel.objects.create(
-            code="FBC", name="Full blood count", price_item=PriceItem.objects.create(
-                code="PANEL_FBC", name="FBC panel", amount=Decimal("80")))
+                                              price=Decimal("30"))
+        panel = LabPanel.objects.create(code="FBC", name="Full blood count", price=Decimal("80"))
         panel.tests.add(self.hb, second)
         orders = lab.order_panel(self.doctor, self.enc, panel)
         self.assertEqual(len(orders), 2)

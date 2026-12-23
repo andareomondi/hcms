@@ -9,7 +9,7 @@ from django.urls import reverse
 import patients.services as ps
 import rules
 from billing import services as b
-from billing.models import Charge, PriceItem, PriceRevision
+from billing.models import ConsultationFee, Charge
 from rules import Role
 from tests.helpers import staff_member
 from triage import services as t
@@ -52,7 +52,7 @@ class Base(TestCase):
 class ChargesAndGateTests(Base):
     def test_routine_visit_is_gated_until_paid(self):
         enc = t.open_encounter(self.reception, self.patient, encounter_type="ROUTINE", chief_complaint="Check")
-        self.assertEqual(Charge.objects.get(encounter=enc).price_item.code, "CONSULT_ROUTINE")
+        self.assertEqual(Charge.objects.get(encounter=enc).item_code, "CONSULT_ROUTINE")
         self.assertFalse(b.prepay_cleared(enc))
         self.visit_triaged(enc, 1)
         with self.assertRaises(t.FlowError):
@@ -228,17 +228,17 @@ class PriceTests(Base):
     def test_price_change_keeps_history_and_leaves_old_bills_alone(self):
         enc = t.open_encounter(self.reception, self.patient, encounter_type="ROUTINE", chief_complaint="Check")
         old_amount = Charge.objects.get(encounter=enc).amount
-        item = PriceItem.objects.get(code="CONSULT_ROUTINE")
-        b.set_price(self.billing, item, "1800", "New tariff")
-        item.refresh_from_db()
-        self.assertEqual(item.amount, Decimal("1800"))
+        fee = ConsultationFee.objects.get(encounter_type="ROUTINE")
+        b.set_price(self.billing, fee, "1800", "New tariff")
+        fee.refresh_from_db()
+        self.assertEqual(fee.price, Decimal("1800"))
         self.assertEqual(Charge.objects.get(encounter=enc).amount, old_amount)
-        self.assertTrue(PriceRevision.objects.filter(item=item, reason="New tariff").exists())
+        self.assertTrue(fee.history.filter(history_change_reason="New tariff").exists())
 
     def test_only_price_roles_can_change_prices(self):
-        item = PriceItem.objects.get(code="CONSULT_ROUTINE")
+        fee = ConsultationFee.objects.get(encounter_type="ROUTINE")
         with self.assertRaises(PermissionDenied):
-            b.set_price(self.reception, item, "1", "Nope")
+            b.set_price(self.reception, fee, "1", "Nope")
 
 
 class ViewTests(Base):

@@ -5,7 +5,6 @@ from decimal import Decimal
 from django.utils import timezone
 
 from billing import services as billing
-from billing.models import PriceItem
 from triage import services as triage
 from triage.services import FlowError
 from wards import services as w
@@ -22,8 +21,8 @@ class WardStayTests(Base):
         super().setUp()
         self.ward = w.save_ward(self.admin, {"code": "MED", "name": "Medical"})
         self.bed = w.add_bed(self.admin, self.ward, {"label": "1"})
-        price = PriceItem.objects.create(code="BED_STAY", name="Bed day", amount=Decimal("1500.00"))
-        bed_type = w.save_bed_type(self.admin, {"name": "General", "price_item": str(price.pk)})
+        price = Decimal("1500.00")
+        bed_type = w.save_bed_type(self.admin, {"name": "General", "price": str(price)})
         w.set_bed_type(self.admin, self.bed, bed_type)
         self.consulting()
 

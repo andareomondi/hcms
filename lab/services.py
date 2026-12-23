@@ -13,6 +13,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from billing import services as billing
+from billing.services import BillingError
 from core.audit import log_action
 from patients.services import require
 from notifications.services import notify
@@ -120,23 +121,19 @@ def save_test(actor, data, test=None):
         errors["critical_low"] = "Critical low must not be above the reference low."
     if chi is not None and hi is not None and chi < hi:
         errors["critical_high"] = "Critical high must not be below the reference high."
-    price_id = (data.get("price_item") or "").strip()
-    price = None
-    if price_id:
-        from billing.models import PriceItem
-        price = PriceItem.objects.filter(pk=price_id, active=True).first()
-        if price is None:
-            errors["price_item"] = "Choose an active price, or leave it empty."
-    if errors:
-        raise ValidationError(errors)
     if test is None:
         test = TestCatalogue()
+    try:
+        billing.apply_price(actor, test, data.get("price"), data.get("price_reason"))
+    except BillingError as exc:
+        errors["price"] = exc.messages[0]
+    if errors:
+        raise ValidationError(errors)
     test.code, test.name = code, name
     test.specimen = (data.get("specimen") or "").strip()
     test.unit = (data.get("unit") or "").strip()
     test.ref_low, test.ref_high = lo, hi
     test.critical_low, test.critical_high = clo, chi
-    test.price_item = price
     test.active = bool(data.get("active", True))
     test.save()
     log_action(actor, "lab.test_saved", None, {"description": f"Saved lab test {code} {name}."})
@@ -154,9 +151,9 @@ def order_test(actor, encounter, test, indication=""):
         raise LabError("This visit is closed. Tests cannot be ordered on it.")
     if not test.active:
         raise LabError("This test is not active in the catalogue.")
-    if test.price_item is None or not test.price_item.active:
-        raise LabError("This test has no price yet. Ask the catalogue holder to link a price first.")
-    charge = billing.create_service_charge(actor, encounter, price_item=test.price_item,
+    if test.price is None:
+        raise LabError("This test has no price yet. Ask the catalogue holder to set a price first.")
+    charge = billing.create_service_charge(actor, encounter, price=test.price, item_code=test.code,
                                            description=f"Lab: {test.name}")
     order = LabOrder.objects.create(encounter=encounter, test=test, charge=charge, ordered_by=actor,
                                     indication=indication[:500])
@@ -273,12 +270,12 @@ def order_panel(actor, encounter, panel, indication=""):
         raise LabError("This visit is closed. Tests cannot be ordered on it.")
     if not panel.active:
         raise LabError("This panel is not active.")
-    if panel.price_item is None or not panel.price_item.active:
-        raise LabError("This panel has no price yet. Link a price in the catalogue first.")
+    if panel.price is None:
+        raise LabError("This panel has no price yet. Set a price in the catalogue first.")
     tests = list(panel.tests.filter(active=True).order_by("name"))
     if not tests:
         raise LabError("This panel has no active tests.")
-    charge = billing.create_service_charge(actor, encounter, price_item=panel.price_item,
+    charge = billing.create_service_charge(actor, encounter, price=panel.price, item_code=panel.code,
                                            description=f"Lab panel: {panel.name}")
     orders = []
     for index, test in enumerate(tests):

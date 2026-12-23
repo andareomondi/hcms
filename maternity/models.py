@@ -5,6 +5,7 @@ a patient identity is a separate reconciliation step (not built yet).
 """
 import uuid
 
+from simple_history.models import HistoricalRecords
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
@@ -73,10 +74,12 @@ class Delivery(models.Model):
 
 
 class DeliveryPrice(models.Model):
-    """Catalogue: which price item bills each delivery type. Editable by the maternity lead and admin."""
+    """Catalogue: the price of each delivery type. Editable by the maternity lead and admin."""
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     delivery_type = models.CharField(max_length=12, choices=Delivery.TYPE, unique=True)
-    price_item = models.ForeignKey("billing.PriceItem", on_delete=models.PROTECT, related_name="+")
+    price = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True,
+                                help_text="Price for one unit. Empty means not billable yet.")
+    history = HistoricalRecords()
     active = models.BooleanField(default=True)
 
     class Meta:

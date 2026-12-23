@@ -12,6 +12,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from billing import services as billing
+from billing.services import BillingError
 from core.audit import log_action
 from patients.services import require
 from rules import Cap
@@ -122,12 +123,12 @@ def admit(actor, encounter, bed, data):
         raise WardError("Admit from a consultation that is in progress.")
     if Admission.objects.filter(patient=encounter.patient, status__in=Admission.ACTIVE).exists():
         raise WardError("This patient is already admitted.")
-    bed = Bed.objects.select_for_update(of=("self",)).select_related("ward", "bed_type__price_item").get(pk=bed.pk)
+    bed = Bed.objects.select_for_update(of=("self",)).select_related("ward", "bed_type").get(pk=bed.pk)
     if not bed.ward.active:
         raise WardError("This ward is not active.")
     if bed.status != "VACANT":
         raise WardError("That bed is not vacant. Choose another bed.")
-    if bed.bed_type is None or bed.bed_type.price_item is None or not bed.bed_type.price_item.active:
+    if bed.bed_type is None or bed.bed_type.price is None:
         raise WardError("This bed has no bed type with a bed-day price. Set it up in ward setup first.")
     errors = {}
     admission_type = data.get("admission_type") or ""
@@ -325,14 +326,12 @@ def save_bed_type(actor, data, bed_type=None):
         raise ValidationError({"name": "Name is required."})
     if BedType.objects.filter(name=name).exclude(pk=getattr(bed_type, "pk", None)).exists():
         raise ValidationError({"name": "A bed type with this name already exists."})
-    price = None
-    if (data.get("price_item") or "").strip():
-        from billing.models import PriceItem
-        price = PriceItem.objects.filter(pk=data["price_item"], active=True).first()
-        if price is None:
-            raise ValidationError({"price_item": "Choose an active price, or leave it empty."})
     bed_type = bed_type or BedType()
-    bed_type.name, bed_type.price_item = name, price
+    try:
+        billing.apply_price(actor, bed_type, data.get("price"), data.get("price_reason"))
+    except BillingError as exc:
+        raise ValidationError({"price": exc.messages[0]})
+    bed_type.name = name
     bed_type.active = bool(data.get("active", True))
     bed_type.save()
     log_action(actor, "wards.bed_type_saved", None, {"description": f"Saved bed type {name}."})
@@ -355,10 +354,10 @@ def post_bed_days(actor, today=None):
     require(actor, Cap.BEDDAY_POST)
     today = today or timezone.localdate()
     posted = 0
-    for admission in Admission.objects.select_related("bed__bed_type__price_item", "encounter", "patient") \
+    for admission in Admission.objects.select_related("bed__bed_type", "encounter", "patient") \
             .filter(status__in=Admission.ACTIVE).select_related("bed"):
-        price = admission.bed.bed_type.price_item if admission.bed.bed_type_id else None
-        if price is None or not price.active:
+        bed_type = admission.bed.bed_type if admission.bed.bed_type_id else None
+        if bed_type is None or bed_type.price is None:
             continue
         start = timezone.localtime(admission.admitted_at).date()
         day = start
@@ -366,7 +365,7 @@ def post_bed_days(actor, today=None):
             if not BedDay.objects.filter(admission=admission, day=day).exists():
                 with transaction.atomic():
                     charge = billing.create_service_charge(
-                        actor, admission.billing_encounter, price_item=price,
+                        actor, admission.billing_encounter, price=bed_type.price, item_code=f"BED:{bed_type.name}"[:40],
                         description=f"Bed-day {day:%d %b %Y}: {admission.bed}")
                     BedDay.objects.create(admission=admission, day=day, charge=charge)
                 posted += 1

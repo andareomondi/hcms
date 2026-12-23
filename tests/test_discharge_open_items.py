@@ -1,7 +1,6 @@
 """Discharge is refused while the visit still has an open prescription. Nursing tasks are not modelled yet."""
 from decimal import Decimal
 
-from billing.models import PriceItem
 from wards import services as w
 from wards.services import WardError
 from tests.test_clinical_modules import Base
@@ -15,8 +14,8 @@ class DischargeOpenItemsTests(Base):
         super().setUp()
         self.ward = w.save_ward(self.admin, {"code": "MED", "name": "Medical"})
         self.bed = w.add_bed(self.admin, self.ward, {"label": "1"})
-        price = PriceItem.objects.create(code="BED_OPEN", name="Bed day", amount=Decimal("1500.00"))
-        bed_type = w.save_bed_type(self.admin, {"name": "General", "price_item": str(price.pk)})
+        price = Decimal("1500.00")
+        bed_type = w.save_bed_type(self.admin, {"name": "General", "price": str(price)})
         w.set_bed_type(self.admin, self.bed, bed_type)
         self.consulting()
 

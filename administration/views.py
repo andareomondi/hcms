@@ -17,7 +17,8 @@ from django.db.models import Q
 from django.shortcuts import render
 from django.utils import timezone
 
-from billing.models import PriceItem, RefundRequest
+from billing import prices as billing_prices
+from billing.models import RefundRequest
 from billing.unpriced import unpriced_items
 from clocking.models import Location
 from core.models import AuditEvent
@@ -43,7 +44,7 @@ SECTIONS = [
      "top": True},
     {"key": "prices", "title": "Change prices", "cap": Cap.BILLING_PRICES, "url": "billing:prices",
      "help": "Every chargeable service: consultation, X-ray, CT, bed days, surgery, lab tests and medicines.",
-     "count": lambda: PriceItem.objects.count(), "count_label": "prices", "top": True},
+     "count": lambda: len(billing_prices.priced_rows()), "count_label": "prices", "top": True},
     {"key": "unpriced", "title": "Items without a price", "cap": Cap.BILLING_PRICES, "url": "billing:unpriced",
      "help": "Active catalogue items that cannot be ordered or dispensed until a price is linked.",
      "count": lambda: len(unpriced_items()), "count_label": "unpriced",

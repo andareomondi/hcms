@@ -8,7 +8,6 @@ from django.urls import reverse
 from django.utils import timezone
 
 from billing import services as billing
-from billing.models import PriceItem
 from clocking.models import ShiftSession
 from rules import Role
 from tests.helpers import LONG_ADMISSION_REASON, settle, staff_member
@@ -24,8 +23,8 @@ class WardRulesTests(Base):
         super().setUp()
         self.ward = w.save_ward(self.admin, {"code": "MED", "name": "Medical"})
         self.bed = w.add_bed(self.admin, self.ward, {"label": "1"})
-        price = PriceItem.objects.create(code="BED_W23", name="Bed day", amount=Decimal("1500.00"))
-        bt = w.save_bed_type(self.admin, {"name": "General", "price_item": str(price.pk)})
+        price = Decimal("1500.00")
+        bt = w.save_bed_type(self.admin, {"name": "General", "price": str(price)})
         w.set_bed_type(self.admin, self.bed, bt)
         self.other_doctor = staff_member("other.doctor@hospital.local", Role.DOCTOR).user
         ShiftSession.objects.create(staff=self.other_doctor.staff_profile, role=Role.DOCTOR, status="OPEN")
@@ -101,8 +100,8 @@ class WardRulesTests(Base):
 
     def test_unpaid_balance_blocks_discharge(self):
         adm = self.admit()
-        price = PriceItem.objects.create(code="CONS_W23", name="Consultation", amount=Decimal("800.00"))
-        billing.create_service_charge(self.billing_officer, adm.billing_encounter, price_item=price, description="Consult")
+        price = Decimal("800.00")
+        billing.create_service_charge(self.billing_officer, adm.billing_encounter, price=price, description="Consult")
         billing.approve_charges(self.billing_officer, adm.billing_encounter)
         w.request_discharge(self.nurse, adm)
         with self.assertRaises(ValidationError):

@@ -14,6 +14,7 @@ The codebase is `rebuild/combined`. It merges the legacy `hospital_cms` app (cal
 - Full suite: 480 tests, all passing, 1 skipped. Run with `python manage.py test --parallel 1 --keepdb`. It takes about 7 to 11 minutes, so run it in the background if your tool times out.
 - Admission rules (100-character reason, only the assigned doctor, only during consultation) are enforced in `wards/services.py`. Do not reintroduce checks only in views.
 - Payment gates use `billing.is_settled` (discharge) and `billing.may_release_care` (lab and imaging). Charges still `PROVISIONAL` count as unsettled.
+- There is no shared price list. Each priced record holds its own `price`; consultation fees are `billing.ConsultationFee` rows. Price history is kept by simple-history (`history` on each record). Change prices with `billing.set_price`; a catalogue sets a first price with `billing.apply_price`.
 - Admission opens a `WARD_STAY` encounter (`Admission.stay`). Bed-days and the discharge balance bill to it, and discharge closes it. The visit stays the clinical source (`Admission.encounter`). Reception cannot open a ward stay.
 - Not built or not verified: ward orders during the stay (labs and scans ordered for a ward patient still run through a consultation), visit completion checks for pharmacy and nursing items, a decision on the emergency payment bypass, browser tests of the critical journeys. The full list is in `docs/TODO.md`.
 - No screen has been checked in a real browser on the combined branch. Treat any UI claim as unverified until it has been seen.

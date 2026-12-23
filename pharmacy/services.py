@@ -14,6 +14,7 @@ from django.db.models import Sum
 from django.utils import timezone
 
 from billing import services as billing
+from billing.services import BillingError
 from core.audit import log_action
 from patients.services import require
 from rules import Cap
@@ -91,23 +92,19 @@ def save_medicine(actor, data, medicine=None):
         reorder = int(raw)
     else:
         errors["reorder_level"] = "Enter a whole number, or 0."
-    price = None
-    price_id = (data.get("price_item") or "").strip()
-    if price_id:
-        from billing.models import PriceItem
-        price = PriceItem.objects.filter(pk=price_id, active=True).first()
-        if price is None:
-            errors["price_item"] = "Choose an active price, or leave it empty."
+    medicine = medicine or Medicine()
+    try:
+        billing.apply_price(actor, medicine, data.get("price"), data.get("price_reason"))
+    except BillingError as exc:
+        errors["price"] = exc.messages[0]
     if errors:
         raise ValidationError(errors)
-    medicine = medicine or Medicine()
     medicine.code, medicine.generic_name = code, generic
     for field in ("brand_name", "strength", "form", "route"):
         setattr(medicine, field, (data.get(field) or "").strip())
     medicine.unit = (data.get("unit") or "unit").strip() or "unit"
     medicine.controlled = bool(data.get("controlled"))
     medicine.reorder_level = reorder
-    medicine.price_item = price
     medicine.active = bool(data.get("active", True))
     medicine.save()
     log_action(actor, "pharmacy.medicine_saved", None, {"description": f"Saved medicine {code} {generic}."})
@@ -345,7 +342,7 @@ def dispense(actor, rx, quantity, *, batch=None, patient_instructions="", emerge
         raise ValidationError({"quantity": f"Enter between 1 and {remaining}."})
     medicine = rx.medicine
     emergency_reason = (emergency_reason or "").strip()[:300]
-    if medicine.price_item_id is None or not medicine.price_item.active:
+    if medicine.price is None:
         raise UnpricedMedicine(medicine.pk, "This medicine has no price, so it cannot be dispensed. "
                                "Link a price in the medicine catalogue first.")
     if batch is not None:
@@ -371,7 +368,7 @@ def dispense(actor, rx, quantity, *, batch=None, patient_instructions="", emerge
                    {"description": f"Emergency dispense without payment: {emergency_reason}"})
     else:
         charge = billing.create_service_charge(
-            actor, rx.encounter, price_item=medicine.price_item, amount=medicine.price_item.amount * quantity,
+            actor, rx.encounter, price=medicine.price, amount=medicine.price * quantity, item_code=medicine.code,
             description=f"Medicine: {medicine} x{quantity} {medicine.unit} (priced per single unit)")
     record = Dispense.objects.create(prescription=rx, batch=chosen, quantity=quantity, charge=charge,
                                      patient_instructions=(patient_instructions or "").strip()[:2000],

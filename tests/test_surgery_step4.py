@@ -8,7 +8,6 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from django.utils import timezone
 
-from billing.models import PriceItem
 from surgery import services as s
 from surgery.models import SurgicalCase, SurgicalSignOff
 
@@ -26,9 +25,9 @@ class SurgeryStep4Tests(Base):
     def setUp(self):
         super().setUp()
         self.theatre = s.save_theatre(self.admin, {"name": "Theatre 9", "active": True})
-        price = PriceItem.objects.create(code="SURG_T9", name="Hernia repair", amount=Decimal("30000.00"))
+        price = Decimal("30000.00")
         self.procedure = s.save_procedure(self.admin, {"code": "HERN", "name": "Hernia repair",
-                                                       "price_item": str(price.pk), "active": True})
+                                                       "price": str(price), "active": True})
         start = timezone.localtime(timezone.now() + timedelta(days=2)).replace(tzinfo=None, second=0, microsecond=0)
         self.case = s.book(self.doctor, self.enc, {
             "procedure": str(self.procedure.pk), "theatre": str(self.theatre.pk),

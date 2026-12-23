@@ -20,7 +20,7 @@ from rules import Cap
 from datetime import timedelta
 
 from billing import services as billing
-from billing.models import PriceItem
+from billing.services import BillingError
 from triage.models import Encounter
 
 from .models import (ANCVisit, Delivery, DeliveryPrice, LabourBed, LabourStay, NameCorrection, Newborn, Pregnancy,
@@ -155,9 +155,9 @@ def record_delivery(actor, pregnancy, data):
     if not attendant:
         errors["attendant"] = "Name the attendant."
     encounter = None
-    price = DeliveryPrice.objects.select_related("price_item").filter(
+    price = DeliveryPrice.objects.filter(
         delivery_type=delivery_type, active=True).first() if delivery_type in dict(Delivery.TYPE) else None
-    if delivery_type in dict(Delivery.TYPE) and (price is None or not price.price_item.active):
+    if delivery_type in dict(Delivery.TYPE) and (price is None or price.price is None):
         errors["delivery_type"] = "This delivery type has no price yet. Set it in the maternity catalogue first."
     if price is not None:
         encounter = Encounter.objects.filter(pk=data.get("encounter") or None, patient=pregnancy.patient).first() \
@@ -168,7 +168,8 @@ def record_delivery(actor, pregnancy, data):
         raise ValidationError(errors)
     charge = None
     if price is not None:
-        charge = billing.create_service_charge(actor, encounter, price_item=price.price_item,
+        charge = billing.create_service_charge(actor, encounter, price=price.price,
+                                               item_code=f"DEL_{price.delivery_type}",
                                                description=f"Delivery: {price.get_delivery_type_display()}")
     delivery = Delivery.objects.create(
         pregnancy=pregnancy, delivered_at=delivered_at, delivery_type=delivery_type,
@@ -232,14 +233,16 @@ def save_delivery_price(actor, data, price=None):
     kind = data.get("delivery_type") or ""
     if kind not in dict(Delivery.TYPE):
         raise ValidationError({"delivery_type": "Choose a delivery type."})
-    item = PriceItem.objects.filter(pk=data.get("price_item") or None, active=True).first() \
-        if data.get("price_item") else None
-    if item is None:
-        raise ValidationError({"price_item": "Choose an active price."})
     if DeliveryPrice.objects.filter(delivery_type=kind).exclude(pk=getattr(price, "pk", None)).exists():
         raise ValidationError({"delivery_type": "This delivery type already has a price."})
     price = price or DeliveryPrice()
-    price.delivery_type, price.price_item = kind, item
+    try:
+        billing.apply_price(actor, price, data.get("price"), data.get("price_reason"))
+    except BillingError as exc:
+        raise ValidationError({"price": exc.messages[0]})
+    if price.price is None:
+        raise ValidationError({"price": "Enter the price."})
+    price.delivery_type = kind
     price.active = bool(data.get("active", True))
     price.save()
     log_action(actor, "maternity.price_saved", None, {"description": f"Delivery price set for {kind}."})

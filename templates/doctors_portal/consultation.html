@@ -409,7 +409,7 @@
                     <summary class="cursor-pointer text-teal-700 font-bold text-xs">Book surgery</summary>
                     <form method="post" action="{% url 'surgery:book' encounter.id %}" class="grid gap-2 pt-3" novalidate data-validate>{% csrf_token %}
                         <select name="procedure" required data-required data-label="Procedure" class="w-full border rounded-xl px-2 py-2"><option value="">Procedure</option>
-                            {% for p in surgery_procedures %}<option value="{{ p.pk }}">{{ p.name }} · KES {{ p.price_item.amount }}</option>{% endfor %}</select>
+                            {% for p in surgery_procedures %}<option value="{{ p.pk }}">{{ p.name }} · KES {{ p.price }}</option>{% endfor %}</select>
                         <select name="theatre" required data-required data-label="Theatre" class="w-full border rounded-xl px-2 py-2"><option value="">Theatre</option>
                             {% for t in theatres %}<option value="{{ t.pk }}">{{ t.name }}</option>{% endfor %}</select>
                         <input type="datetime-local" name="scheduled_start" required data-required data-label="Start" class="w-full border rounded-xl px-2 py-2">
@@ -679,7 +679,7 @@
                           class="flex flex-col gap-3 min-h-0">
                         {% csrf_token %}
                         <div class="overflow-y-auto space-y-4 pr-1" style="max-height: 45vh">
-                            {% if panels %}<label class="block space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Panel (one bill)</span><select name="panel" class="w-full border rounded-xl px-3 py-2 text-sm"><option value="">Or choose a panel</option>{% for p in panels %}<option value="{{ p.pk }}">{{ p.name }} · KES {{ p.price_item.amount|floatformat:0 }}</option>{% endfor %}</select></label>{% endif %}
+                            {% if panels %}<label class="block space-y-1"><span class="text-xs font-semibold uppercase text-slate-600">Panel (one bill)</span><select name="panel" class="w-full border rounded-xl px-3 py-2 text-sm"><option value="">Or choose a panel</option>{% for p in panels %}<option value="{{ p.pk }}">{{ p.name }} · KES {{ p.price|floatformat:0 }}</option>{% endfor %}</select></label>{% endif %}
                             <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Tests</p>
                             {% for t in lab_tests %}
                                 <label class="flex items-center justify-between gap-3 border border-slate-200 rounded-xl p-2.5 cursor-pointer hover:bg-slate-50 has-[:checked]:border-violet-600 has-[:checked]:bg-violet-50">
@@ -688,7 +688,7 @@
                                         <span class="font-semibold">{{ t.name }}</span>
                                         <span class="text-xs text-slate-500">{{ t.specimen }}</span>
                                     </span>
-                                    <span class="text-sm font-extrabold text-amber-700 whitespace-nowrap bg-amber-50 px-2 py-0.5 rounded-lg">KES {{ t.price_item.amount|floatformat:0 }}</span>
+                                    <span class="text-sm font-extrabold text-amber-700 whitespace-nowrap bg-amber-50 px-2 py-0.5 rounded-lg">KES {{ t.price|floatformat:0 }}</span>
                                 </label>
                             {% empty %}
                                 <p class="text-sm text-slate-500 italic">No priced tests in the catalogue yet.</p>
