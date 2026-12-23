@@ -23,6 +23,7 @@ from lab import services as lab
 from lab.models import LabPanel
 from pharmacy import services as pharmacy
 from pharmacy.models import Medicine, Prescription
+from pharmacy.services import StockShortError
 from radiology import services as radiology
 from radiology.models import ImagingOrder, ImagingProcedure
 from surgery.models import SurgicalCase, SurgicalProcedure, Theatre
@@ -142,6 +143,7 @@ def consultation(request, pk):
         "note_templates": d.note_templates(),
         "medication_orders": encounter.prescriptions.select_related("medicine").order_by("prescribed_at"),
         "prescriptions": encounter.prescriptions.select_related("medicine").order_by("prescribed_at"),
+        "prefill": request.session.pop("prefill_external", None),
         "medicines": Medicine.objects.filter(active=True, price__isnull=False).order_by("generic_name"),
         "scan_orders": scans, "imaging_rows": [{"order": o, "report": radiology.current_report(o)} for o in scans],
         "procedures": procedures,
@@ -221,22 +223,48 @@ def prescribe(request, pk):
     encounter = get_object_or_404(Encounter, pk=pk)
     entry = d.assigned_entry(request.user, encounter)
     p = request.POST
+    route = (p.get("route") or "").strip()
+    dose = p.get("dose") or p.get("dose_text", "")
+    frequency = p.get("frequency", "")
+    duration = p.get("duration_days", "")
     if p.get("source") == "EXTERNAL":
-        messages.error(request, "External purchases are not available yet. Choose a formulary medicine.")
+        data = {"external_name": p.get("external_name", ""), "external_strength": p.get("external_strength", ""),
+                "external_form": p.get("external_form", ""), "external_reason": p.get("external_reason", ""),
+                "dose": dose, "frequency": frequency, "duration_days": duration,
+                "instructions": f"Route: {route}" if route else "",
+                "allergy_check_acknowledged": p.get("allergy_check_acknowledged") == "1"}
+        try:
+            d.prescribe_external(request.user, entry, data)
+            messages.success(request, f"External prescription recorded for {data['external_name'].strip()}. "
+                                      "Not supplied or billed by the hospital.")
+        except ValidationError as exc:
+            _show(request, exc)
         return redirect("doctors_portal:consultation", pk=encounter.pk)
     medicine = _lookup(Medicine, p.get("medication_id") or p.get("medicine"))
     if medicine is None:
         messages.error(request, "Choose a medicine from the list.")
     else:
-        route = (p.get("route") or "").strip()
-        data = {"dose": p.get("dose") or p.get("dose_text", ""), "frequency": p.get("frequency", ""),
-                "duration_days": p.get("duration_days", ""), "quantity": p.get("quantity", ""),
+        data = {"dose": dose, "frequency": frequency,
+                "duration_days": duration, "quantity": p.get("quantity", ""),
                 "instructions": f"Route: {route}" if route else p.get("instructions", ""),
                 "allergy_override_reason": p.get("allergy_override_reason", ""),
                 "interaction_override_reason": p.get("interaction_override_reason", "")}
         try:
             d.prescribe(request.user, entry, medicine, data)
             messages.success(request, f"{medicine} prescribed. Pharmacy will dispense it.")
+        except StockShortError as exc:
+            # v1: the hospital cannot supply it, so the prescriber's entries are kept and the external form is pre-filled.
+            request.session["prefill_external"] = {
+                "external_name": medicine.brand_name or medicine.generic_name,
+                "external_strength": medicine.strength,
+                "external_form": medicine.form,
+                "external_reason": (f"Hospital stock not available at prescribing: {exc} "
+                                    "Prescribed as external to avoid a delay."),
+                "route": route, "frequency": frequency, "dose_text": dose, "duration_days": duration,
+            }
+            messages.error(request, f"{exc} The hospital cannot supply this prescription. The external "
+                                    "prescription is filled in below. Review it, confirm the allergy check, "
+                                    "and issue it.")
         except ValidationError as exc:
             _show(request, exc)
     return redirect("doctors_portal:consultation", pk=encounter.pk)

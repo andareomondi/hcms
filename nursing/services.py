@@ -87,6 +87,8 @@ def record_administration(actor, admission, prescription, outcome, dose_given=""
         raise ValidationError("This prescription belongs to a different visit.")
     if prescription.status == "CANCELLED":
         raise ValidationError("This prescription was cancelled.")
+    if prescription.source != "FORMULARY":
+        raise ValidationError("External prescriptions are not supplied or administered by the hospital.")
     if outcome not in dict(Administration.OUTCOME):
         raise ValidationError({"outcome": "Choose the outcome."})
     dose_given = (dose_given or "").strip()[:80]

@@ -10,11 +10,12 @@ from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.utils import timezone
 
 from billing import services as billing
 from billing.services import BillingError
+from access.audit_actions import AuditAction
 from core.audit import log_action
 from patients.services import require
 from rules import Cap
@@ -22,10 +23,15 @@ from rules import Cap
 from .models import Dispense, Medicine, Prescription, StockAdjustment, StockBatch, StockMovement
 
 EXPIRY_WARNING_DAYS = 90
+EXTERNAL_NOT_SUPPLIED = "External prescriptions are not supplied or billed by the hospital."
 
 
 class PharmacyError(ValidationError):
     """A pharmacy rule the user must see. Shown as it is."""
+
+
+class StockShortError(PharmacyError):
+    """The hospital cannot supply the requested quantity. The prescriber may issue an external prescription."""
 
 
 class UnpricedMedicine(PharmacyError):
@@ -47,6 +53,12 @@ def stock_for(medicine):
 
 def total_on_hand(medicine):
     return sum(on_hand(b) for b in medicine.batches.all())
+
+
+def usable_on_hand(medicine, today=None):
+    """Units in batches that have not expired. Only these count as supplyable at prescribing."""
+    today = today or timezone.localdate()
+    return sum(on_hand(b) for b in medicine.batches.all() if b.expiry_date >= today)
 
 
 def expiry_state(batch, today=None):
@@ -139,13 +151,19 @@ def interaction_conflicts(patient, medicine):
     from datetime import timedelta
     from .interactions import find_interactions
     since = timezone.now() - timedelta(days=90)
-    others = (Prescription.objects.filter(encounter__patient=patient, prescribed_at__gte=since)
+    others = (Prescription.objects.filter(encounter__patient=patient, prescribed_at__gte=since, source="FORMULARY")
               .exclude(status="CANCELLED").exclude(medicine=medicine).select_related("medicine"))
     names = {rx.medicine.generic_name for rx in others}
     return find_interactions(medicine.generic_name, sorted(names))
 
 
-def prescribe(actor, encounter, medicine, data):
+def prescribe(actor, encounter, medicine, data, *, require_stock=False):
+    """
+    A formulary prescription. With require_stock (the consultation path), it is refused with StockShortError
+    when the hospital cannot supply the quantity from unexpired stock; the prescriber then issues an
+    external prescription instead (v1 behaviour). Without it, the prescription is written and may be
+    marked out of stock at the worklist.
+    """
     require(actor, Cap.PHARMACY_PRESCRIBE)
     if encounter.status != "OPEN":
         raise PharmacyError("This visit is closed. Prescriptions cannot be written on it.")
@@ -162,6 +180,11 @@ def prescribe(actor, encounter, medicine, data):
     quantity = _int(data.get("quantity"), "quantity", errors)
     if errors:
         raise ValidationError(errors)
+    if require_stock:
+        available = usable_on_hand(medicine)
+        if quantity > available:
+            raise StockShortError(f"Only {available} unit(s) of {medicine} can be prescribed now; "
+                                  f"{quantity} are needed.")
     override = (data.get("allergy_override_reason") or "").strip()[:300]
     interaction_override = (data.get("interaction_override_reason") or "").strip()[:300]
     interactions = interaction_conflicts(encounter.patient, medicine)
@@ -189,6 +212,57 @@ def prescribe(actor, encounter, medicine, data):
 
 
 @transaction.atomic
+def prescribe_external(actor, encounter, data):
+    """
+    An external prescription: the patient buys the medicine outside. The hospital never supplies,
+    dispenses, stocks or bills it. The prescriber gives the allergy acknowledgement, and a reason if
+    the name matches a formulary medicine (v1 rule).
+    """
+    require(actor, Cap.PHARMACY_PRESCRIBE)
+    if encounter.status != "OPEN":
+        raise PharmacyError("This visit is closed. Prescriptions cannot be written on it.")
+    errors = {}
+    name = (data.get("external_name") or "").strip()
+    strength = (data.get("external_strength") or "").strip()
+    form = (data.get("external_form") or "").strip()
+    reason = (data.get("external_reason") or "").strip()
+    dose = (data.get("dose") or "").strip()
+    frequency = (data.get("frequency") or "").strip()
+    if not name:
+        errors["external_name"] = "Enter the medicine name."
+    if not dose:
+        errors["dose"] = "Dose is required."
+    if not frequency:
+        errors["frequency"] = "Frequency is required."
+    duration = _int(data.get("duration_days"), "duration_days", errors)
+    if not data.get("allergy_check_acknowledged"):
+        errors["allergy_check_acknowledged"] = ("Confirm the allergy check and accept responsibility "
+                                                "to issue an external prescription.")
+    if errors:
+        raise ValidationError(errors)
+    matches = Medicine.objects.filter(active=True).filter(
+        Q(brand_name__iexact=name) | Q(generic_name__iexact=name)).exists()
+    if matches and not reason:
+        raise ValidationError({"external_reason": f"'{name}' is in the hospital formulary. Give a reason to "
+                                                  "prescribe it as external, or choose it from the formulary."})
+    now = timezone.now()
+    rx = Prescription.objects.create(
+        encounter=encounter, source="EXTERNAL", medicine=None,
+        external_name=name[:200], external_strength=strength[:60], external_form=form[:60],
+        external_reason=reason[:2000],
+        external_acknowledged_by=actor, external_acknowledged_at=now,
+        dose=dose[:80], frequency=frequency[:80], duration_days=min(duration, 365),
+        quantity=1,  # the hospital does not supply external stock; the field only satisfies the model
+        instructions=(data.get("instructions") or "").strip(), prescribed_by=actor,
+    )
+    log_action(actor, AuditAction.EXTERNAL_PRESCRIPTION_ACKNOWLEDGED, encounter.patient,
+               {"description": f"External prescription '{name}' for {encounter.patient.hospital_number}, "
+                               f"acknowledged by {actor}. Matched formulary: {matches}. "
+                               f"Reason: {reason or 'none'}. {EXTERNAL_NOT_SUPPLIED}"})
+    return rx
+
+
+@transaction.atomic
 def cancel_prescription(actor, rx, reason):
     require(actor, Cap.PHARMACY_PRESCRIBE)
     if rx.prescribed_by_id != actor.pk:
@@ -201,7 +275,7 @@ def cancel_prescription(actor, rx, reason):
     rx.status, rx.cancel_reason = "CANCELLED", reason
     rx.save(update_fields=["status", "cancel_reason"])
     log_action(actor, "pharmacy.cancelled", rx.encounter.patient,
-               {"description": f"Cancelled {rx.medicine}: {reason}"})
+               {"description": f"Cancelled {rx.label}: {reason}"})
     return rx
 
 
@@ -305,11 +379,18 @@ def decide_adjustment(actor, adj, approve, note=""):
     return adj
 
 
+def _require_formulary(rx):
+    """External prescriptions are never checked, dispensed or charged by the hospital."""
+    if rx.source != "FORMULARY" or rx.medicine_id is None:
+        raise PharmacyError(EXTERNAL_NOT_SUPPLIED)
+
+
 @transaction.atomic
 def confirm_check(actor, rx):
     """First and second check before dispensing. The same pharmacist must do both."""
     require(actor, Cap.PHARMACY_DISPENSE)
     rx = Prescription.objects.select_for_update().get(pk=rx.pk)
+    _require_formulary(rx)
     if rx.status not in Prescription.OPEN_STATES:
         raise PharmacyError("This prescription is not open for dispensing.")
     if rx.check_count >= 2:
@@ -332,6 +413,7 @@ def confirm_check(actor, rx):
 def dispense(actor, rx, quantity, *, batch=None, patient_instructions="", emergency_reason=""):
     require(actor, Cap.PHARMACY_DISPENSE)
     rx = Prescription.objects.select_for_update(of=("self",)).get(pk=rx.pk)
+    _require_formulary(rx)
     if rx.status not in Prescription.OPEN_STATES:
         raise PharmacyError("This prescription is not open for dispensing.")
     if rx.check_count < 2 or rx.checked_by_id != actor.pk:

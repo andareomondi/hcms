@@ -137,7 +137,13 @@ def order_panel(user, entry, panel, indication=""):
 @transaction.atomic
 def prescribe(user, entry, medicine, data):
     require_in_consultation(entry)
-    return pharmacy.prescribe(user, entry.encounter, medicine, data)
+    return pharmacy.prescribe(user, entry.encounter, medicine, data, require_stock=True)
+
+
+@transaction.atomic
+def prescribe_external(user, entry, data):
+    require_in_consultation(entry)
+    return pharmacy.prescribe_external(user, entry.encounter, data)
 
 
 @transaction.atomic

@@ -5,7 +5,7 @@ from django.urls import reverse
 
 from lab.models import LabOrder, TestCatalogue
 from pharmacy.models import Prescription
-from tests.test_clinical_modules import Base
+from tests.test_clinical_modules import FUTURE, Base
 
 LONG_REASON = "Admitted for observation after a fall with a head injury and rising blood pressure readings overnight."
 
@@ -41,6 +41,7 @@ class LegacyConsultationTests(Base):
 
     def test_prescribe_accepts_the_legacy_fields_and_keeps_the_route(self):
         med = self.medicine()
+        self.stock(med, "B1", FUTURE, 10)
         self.client.post(reverse("doctors_portal:prescribe", args=[self.enc.pk]), {
             "source": "FORMULARY", "medication_id": str(med.pk), "route": "ORAL", "dose_text": "2 tablets",
             "frequency": "BID", "duration_days": "5", "quantity": "10"})
@@ -49,7 +50,7 @@ class LegacyConsultationTests(Base):
         self.assertEqual(rx.frequency, "BID")
         self.assertIn("Route: ORAL", rx.instructions)
 
-    def test_external_purchase_is_refused_until_it_is_built(self):
+    def test_external_prescription_without_a_name_is_refused(self):
         med = self.medicine()
         self.client.post(reverse("doctors_portal:prescribe", args=[self.enc.pk]), {
             "source": "EXTERNAL", "medication_id": str(med.pk), "dose_text": "1", "frequency": "OD",

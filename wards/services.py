@@ -276,7 +276,7 @@ def _open_clinical_items(encounter):
         (lab_services.outstanding(encounter).count(), "lab order(s) not yet released"),
         (radiology_services.outstanding(encounter).count(), "imaging order(s) not yet released"),
         (surgery_services.outstanding(encounter).count(), "surgical case(s) still open"),
-        (Prescription.objects.filter(encounter=encounter, status__in=Prescription.OPEN_STATES).count(),
+        (Prescription.objects.filter(encounter=encounter, source="FORMULARY", status__in=Prescription.OPEN_STATES).count(),
          "prescription(s) not yet dispensed or cancelled"),
     ]
     for count, label in checks:
