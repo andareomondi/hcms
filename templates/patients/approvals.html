@@ -10,7 +10,7 @@
         <button type="button" role="tab" id="tab-deaths" aria-controls="panel-deaths"
                 :aria-selected="(tab === 'deaths').toString()" @click="tab = 'deaths'"
                 :class="tab === 'deaths' ? 'border-teal-600 text-teal-700' : 'border-transparent text-slate-500 hover:text-slate-800'"
-                class="px-4 py-2.5 -mb-px border-b-2 text-sm font-bold inline-flex items-center gap-2">
+                class="px-4 py-2.5 -mb-px border-b-2 rounded-t-lg text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 inline-flex items-center gap-2">
             Death records
             <span class="px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-700">{{ deaths.paginator.count }}</span>
         </button>
@@ -19,11 +19,18 @@
         <button type="button" role="tab" id="tab-duplicates" aria-controls="panel-duplicates"
                 :aria-selected="(tab === 'duplicates').toString()" @click="tab = 'duplicates'"
                 :class="tab === 'duplicates' ? 'border-teal-600 text-teal-700' : 'border-transparent text-slate-500 hover:text-slate-800'"
-                class="px-4 py-2.5 -mb-px border-b-2 text-sm font-bold inline-flex items-center gap-2">
+                class="px-4 py-2.5 -mb-px border-b-2 rounded-t-lg text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 inline-flex items-center gap-2">
             Possible duplicates
             <span class="px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-700">{{ duplicates.paginator.count }}</span>
         </button>
         {% endif %}
+        <button type="button" role="tab" id="tab-history" aria-controls="panel-history"
+                :aria-selected="(tab === 'history').toString()" @click="tab = 'history'"
+                :class="tab === 'history' ? 'border-teal-600 text-teal-700' : 'border-transparent text-slate-500 hover:text-slate-800'"
+                class="px-4 py-2.5 -mb-px border-b-2 rounded-t-lg text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 inline-flex items-center gap-2">
+            History
+            <span class="px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-700">{{ history_count }}</span>
+        </button>
     </div>
 
     {% if can_death %}
@@ -68,7 +75,8 @@
             <div class="flex flex-wrap items-start justify-between gap-3">
                 <div>
                     <a class="font-bold text-teal-700 hover:underline" href="{% url 'patients:detail' d.patient.pk %}">{{ d.patient.hospital_number }}</a>
-                    <p class="text-xs text-slate-500 mt-0.5">Raised {{ d.raised_at|date:"d M Y, H:i" }}</p>
+                    <p class="text-xs text-slate-500 mt-0.5">Raised by {{ d.raised_by.get_full_name|default:d.raised_by.email }} on {{ d.raised_at|date:"d M Y, H:i" }}</p>
+                    {% if d.candidate_numbers %}<p class="text-xs text-slate-600 mt-0.5">Possible match: {{ d.candidate_numbers|join:", " }}</p>{% endif %}
                 </div>
                 <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">Matched on {{ d.matched_fields|join:", " }}</span>
             </div>
@@ -99,5 +107,77 @@
         {% include "includes/_pagination.html" with page_obj=duplicates param="dups_page" keep=keep %}
     </section>
     {% endif %}
+
+    <section id="panel-history" role="tabpanel" aria-labelledby="tab-history" x-show="tab === 'history'" class="space-y-6">
+        {% if can_death %}
+        <div class="space-y-3">
+            <h2 class="text-sm font-bold text-slate-900">Death records decided</h2>
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-x-auto">
+                <table class="min-w-full text-sm">
+                    <thead class="bg-slate-50 text-xs text-slate-600">
+                        <tr>
+                            <th scope="col" class="text-left px-4 py-2 font-semibold">Patient</th>
+                            <th scope="col" class="text-left px-4 py-2 font-semibold">Requested by</th>
+                            <th scope="col" class="text-left px-4 py-2 font-semibold">Requested</th>
+                            <th scope="col" class="text-left px-4 py-2 font-semibold">Decided by</th>
+                            <th scope="col" class="text-left px-4 py-2 font-semibold">Decided</th>
+                            <th scope="col" class="text-left px-4 py-2 font-semibold">Outcome</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                    {% for c in death_history %}
+                        <tr>
+                            <td class="px-4 py-2 font-semibold text-slate-900">{{ c.patient.hospital_number }}</td>
+                            <td class="px-4 py-2">{{ c.requested_by.get_full_name|default:c.requested_by.email }}</td>
+                            <td class="px-4 py-2 text-xs font-mono">{{ c.requested_at|date:"d M Y, H:i" }}</td>
+                            <td class="px-4 py-2">{{ c.decided_by.get_full_name|default:c.decided_by.email|default:"—" }}</td>
+                            <td class="px-4 py-2 text-xs font-mono">{{ c.decided_at|date:"d M Y, H:i"|default:"—" }}</td>
+                            <td class="px-4 py-2">{% if c.status == "APPROVED" %}<span class="font-bold text-emerald-700">Approved</span>{% else %}<span class="font-bold text-red-700">Not accepted</span>{% endif %}{% if c.decision_reason %}<span class="block text-xs text-slate-500">{{ c.decision_reason }}</span>{% endif %}</td>
+                        </tr>
+                    {% empty %}
+                        <tr><td colspan="6" class="px-4 py-6 text-center text-slate-500 italic">No death records have been decided yet.</td></tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% include "includes/_pagination.html" with page_obj=death_history param="deaths_hist_page" keep=keep %}
+        </div>
+        {% endif %}
+
+        {% if can_dup %}
+        <div class="space-y-3">
+            <h2 class="text-sm font-bold text-slate-900">Possible duplicates reviewed</h2>
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-x-auto">
+                <table class="min-w-full text-sm">
+                    <thead class="bg-slate-50 text-xs text-slate-600">
+                        <tr>
+                            <th scope="col" class="text-left px-4 py-2 font-semibold">Patient</th>
+                            <th scope="col" class="text-left px-4 py-2 font-semibold">Raised</th>
+                            <th scope="col" class="text-left px-4 py-2 font-semibold">Raised by</th>
+                            <th scope="col" class="text-left px-4 py-2 font-semibold">Reviewed by</th>
+                            <th scope="col" class="text-left px-4 py-2 font-semibold">Reviewed</th>
+                            <th scope="col" class="text-left px-4 py-2 font-semibold">Outcome</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                    {% for d in dup_history %}
+                        <tr>
+                            <td class="px-4 py-2 font-semibold text-slate-900">{{ d.patient.hospital_number }}</td>
+                            <td class="px-4 py-2 text-xs font-mono">{{ d.raised_at|date:"d M Y, H:i" }}</td>
+                            <td class="px-4 py-2">{{ d.raised_by.get_full_name|default:d.raised_by.email }}</td>
+                            <td class="px-4 py-2">{{ d.reviewed_by.get_full_name|default:d.reviewed_by.email|default:"—" }}</td>
+                            <td class="px-4 py-2 text-xs font-mono">{{ d.reviewed_at|date:"d M Y, H:i"|default:"—" }}</td>
+                            <td class="px-4 py-2">{{ d.status }}{% if d.review_note %}<span class="block text-xs text-slate-500">{{ d.review_note }}</span>{% endif %}</td>
+                        </tr>
+                    {% empty %}
+                        <tr><td colspan="6" class="px-4 py-6 text-center text-slate-500 italic">No duplicate reviews have been completed yet.</td></tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% include "includes/_pagination.html" with page_obj=dup_history param="dups_hist_page" keep=keep %}
+        </div>
+        {% endif %}
+    </section>
 </div>
 {% endblock %}

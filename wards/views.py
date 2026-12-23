@@ -59,10 +59,27 @@ def board(request):
 
 @capability_required(Cap.WARD_CONFIGURE)
 def setup(request):
-    
+    # Patient names show only to people who may view patients. No role holds bed-board rights and
+    # ward setup together, so gating on the board would hide names from every setup user.
+    can_see_names = has_capability(request.user, Cap.PATIENT_VIEW)
+    occupants = {a.bed_id: a for a in Admission.objects.filter(status__in=Admission.ACTIVE)
+                 .select_related("patient")}
+    wards = []
+    for ward in Ward.objects.all().prefetch_related("beds__bed_type"):
+        beds = []
+        for bed in ward.beds.all():
+            adm = occupants.get(bed.pk)
+            beds.append({"bed": bed, "admission": adm,
+                         "name": _name(adm.patient) if adm and can_see_names else ""})
+        occupied = sum(1 for b in beds if b["admission"])
+        wards.append({"ward": ward, "beds": beds, "bed_total": len(beds), "occupied": occupied,
+                      "occupancy_rate": round(occupied / len(beds) * 100) if beds else 0,
+                      "vacant": sum(1 for b in beds if b["bed"].status == "VACANT"),
+                      "cleaning": sum(1 for b in beds if b["bed"].status == "CLEANING"),
+                      "out_of_service": sum(1 for b in beds if b["bed"].status == "OUT_OF_SERVICE")})
     return render(request, "wards/setup.html", {
-        "wards": Ward.objects.all().prefetch_related("beds__bed_type"), "bed_count": Bed.objects.count(),
-        "bed_types": BedType.objects.all()})
+        "wards": wards, "bed_count": Bed.objects.count(), "bed_types": BedType.objects.all(),
+        "can_see_names": can_see_names})
 
 
 @require_POST

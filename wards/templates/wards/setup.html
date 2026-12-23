@@ -3,16 +3,16 @@
     <header>
         <h1 class="text-2xl font-bold text-slate-900">Ward setup</h1>
         <p class="text-sm text-slate-500 mt-1">Set up wards, beds and bed types. A bed that has been used cannot be removed, only taken out of service.</p>
-        <p class="text-xs text-slate-500 mt-1">{{ wards.count }} ward(s) · {{ bed_count }} bed(s) · {{ bed_types.count }} bed type(s)</p>
+        <p class="text-xs text-slate-500 mt-1">{{ wards|length }} ward(s) · {{ bed_count }} bed(s) · {{ bed_types.count }} bed type(s)</p>
     </header>
 
     <div class="flex gap-2 border-b border-slate-200" role="tablist" aria-label="Setup section">
         <button type="button" role="tab" id="tab-wards" aria-controls="panel-wards" :aria-selected="(tab === 'wards').toString()" @click="tab = 'wards'"
                 :class="tab === 'wards' ? 'border-teal-600 text-teal-700' : 'border-transparent text-slate-500 hover:text-slate-800'"
-                class="px-4 py-2.5 -mb-px border-b-2 text-sm font-bold">Wards and beds</button>
+                class="px-4 py-2.5 -mb-px border-b-2 rounded-t-lg text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">Wards and beds</button>
         <button type="button" role="tab" id="tab-types" aria-controls="panel-types" :aria-selected="(tab === 'types').toString()" @click="tab = 'types'"
                 :class="tab === 'types' ? 'border-teal-600 text-teal-700' : 'border-transparent text-slate-500 hover:text-slate-800'"
-                class="px-4 py-2.5 -mb-px border-b-2 text-sm font-bold">Bed types and prices</button>
+                class="px-4 py-2.5 -mb-px border-b-2 rounded-t-lg text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">Bed types and prices</button>
     </div>
 
     <section id="panel-wards" role="tabpanel" aria-labelledby="tab-wards" x-show="tab === 'wards'" class="space-y-6">
@@ -31,21 +31,35 @@
         <article class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
             <div class="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                    <h2 class="font-bold text-slate-900">{{ ward.name }}</h2>
-                    <p class="text-xs text-slate-500">Code {{ ward.code }} · {{ ward.beds.count }} bed(s)</p>
+                    <h2 class="font-bold text-slate-900">{{ ward.ward.name }}</h2>
+                    <p class="text-xs text-slate-500">Code {{ ward.ward.code }}</p>
                 </div>
-                <span class="text-xs font-bold px-2.5 py-1 rounded-full {% if ward.active %}bg-emerald-50 text-emerald-800 border border-emerald-200{% else %}bg-slate-100 text-slate-600{% endif %}">{% if ward.active %}Active{% else %}Inactive{% endif %}</span>
+                <span class="text-xs font-bold px-2.5 py-1 rounded-full {% if ward.ward.active %}bg-emerald-50 text-emerald-800 border border-emerald-200{% else %}bg-slate-100 text-slate-600{% endif %}">{% if ward.ward.active %}Active{% else %}Inactive{% endif %}</span>
             </div>
+
+            <dl class="grid grid-cols-2 md:grid-cols-5 gap-3 text-sm">
+                <div><dt class="text-xs text-slate-500">Capacity</dt><dd class="font-semibold text-slate-900">{{ ward.bed_total }} bed(s)</dd></div>
+                <div><dt class="text-xs text-slate-500">Occupied</dt><dd class="font-semibold text-slate-900">{{ ward.occupied }} ({{ ward.occupancy_rate }}%)</dd></div>
+                <div><dt class="text-xs text-slate-500">Vacant</dt><dd class="font-semibold text-emerald-700">{{ ward.vacant }}</dd></div>
+                <div><dt class="text-xs text-slate-500">Being cleaned / out of service</dt><dd class="font-semibold text-slate-900">{{ ward.cleaning }} / {{ ward.out_of_service }}</dd></div>
+                <div><dt class="text-xs text-slate-500">Observations</dt><dd class="font-semibold text-slate-900">{% if ward.ward.observation_interval_hours %}Every {{ ward.ward.observation_interval_hours }} h{% else %}No schedule{% endif %}</dd></div>
+            </dl>
 
             <div>
                 <h3 class="text-xs font-semibold text-slate-600 mb-2">Beds</h3>
                 <ul class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
-                {% for bed in ward.beds.all %}
+                {% for item in ward.beds %}{% with bed=item.bed %}
                     <li class="border border-slate-200 rounded-xl p-3 space-y-2">
                         <div class="flex items-center justify-between gap-2">
                             <span class="font-bold text-slate-900">{{ bed.label }}</span>
-                            {% if bed.isolation %}<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">Isolation</span>{% endif %}
+                            <span class="flex flex-wrap gap-1 justify-end">
+                                <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">{{ bed.get_status_display }}</span>
+                                {% if bed.isolation %}<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">Isolation</span>{% endif %}
+                            </span>
                         </div>
+                        {% if item.admission %}
+                        <p class="text-xs text-slate-600">Occupied{% if can_see_names and item.name %} by <span class="font-semibold">{{ item.name }}</span>{% endif %} since {{ item.admission.admitted_at|date:"d M Y, H:i" }}</p>
+                        {% endif %}
                         <form method="post" action="{% url 'wards:set_bed_type' bed.pk %}">{% csrf_token %}
                             <label class="block text-xs text-slate-500" for="bt-{{ bed.pk }}">Bed type</label>
                             <select id="bt-{{ bed.pk }}" name="bed_type" onchange="this.form.submit()" class="mt-1 w-full border border-slate-300 rounded-lg px-2 py-1.5 text-sm">
@@ -55,13 +69,13 @@
                             <noscript><button class="mt-1 text-teal-700 font-bold text-xs">Save bed type</button></noscript>
                         </form>
                     </li>
-                {% empty %}
+                {% endwith %}{% empty %}
                     <li class="text-sm text-slate-500 italic col-span-full">No beds on this ward yet.</li>
                 {% endfor %}
                 </ul>
             </div>
 
-            <form method="post" action="{% url 'wards:add_bed' ward.pk %}" class="flex flex-wrap gap-3 items-end border-t border-slate-100 pt-4 text-sm">{% csrf_token %}
+            <form method="post" action="{% url 'wards:add_bed' ward.ward.pk %}" class="flex flex-wrap gap-3 items-end border-t border-slate-100 pt-4 text-sm">{% csrf_token %}
                 <label class="space-y-1"><span class="block text-xs font-semibold text-slate-600">New bed label</span><input name="label" required placeholder="e.g. 3B" class="border border-slate-300 rounded-xl px-3 py-2"></label>
                 <label class="flex items-center gap-2 text-sm text-slate-700 pb-2"><input type="checkbox" name="isolation" class="rounded border-slate-300"> Isolation bed</label>
                 <button class="bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-xl text-sm font-bold">Add bed</button>

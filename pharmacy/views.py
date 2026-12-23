@@ -30,7 +30,7 @@ def _show(request, exc):
 @capability_required(Cap.PHARMACY_DISPENSE)
 def worklist(request):
     rx = paginate(request, Prescription.objects.filter(status__in=Prescription.OPEN_STATES)
-                  .select_related("encounter__patient", "medicine").order_by("prescribed_at"), "page")
+                  .select_related("encounter__patient", "medicine", "prescribed_by").order_by("prescribed_at"), "page")
     from django.utils import timezone
     from rules import queue_priorities
     from triage.models import QueueEntry
@@ -38,9 +38,14 @@ def worklist(request):
     rows = []
     for p in rx:
         priority = QueueEntry.objects.filter(encounter=p.encounter).values_list("priority", flat=True).first() or 1
-        last = p.dispenses.last()
+        dispenses = list(p.dispenses.order_by("dispensed_at"))
+        last = dispenses[-1] if dispenses else None
+        dispensed = sum(d.quantity for d in dispenses)
         rows.append({"rx": p, "name": _name(p.encounter.patient), "on_hand": ph.total_on_hand(p.medicine),
-                     "remaining": p.quantity - sum(d.quantity for d in p.dispenses.all()),
+                     "remaining": p.quantity - dispensed, "dispensed": dispensed,
+                     "dispense_count": len(dispenses),
+                     "allergy_hits": ph.allergy_conflicts(p.encounter.patient, p.medicine),
+                     "prescriber": p.prescribed_by.get_full_name() or p.prescribed_by.email,
                      "priority": queue_priorities().get(priority, "Routine"), "priority_level": priority,
                      "age_hours": int((now - p.prescribed_at).total_seconds() // 3600),
                      "checks": p.check_count, "can_dispense": p.check_count >= 2 and p.checked_by_id == request.user.pk,
