@@ -1,31 +1,76 @@
 {% extends "base.html" %} {% block title %}Surgery catalogue{% endblock %} {% block content %}
-<div class="space-y-6">
-    <div>
+<div class="space-y-6" x-data="{ tab: 'procedures' }">
+    <header>
         <h1 class="text-2xl font-bold text-slate-900">Surgery catalogue</h1>
-        <p class="text-sm text-slate-500">Procedures need a price before they can be booked. Theatres are the rooms cases are booked into.</p>
+        <p class="text-sm text-slate-500 mt-1">A procedure needs a price before a case can be booked for it. Theatres are the rooms that cases are booked into.</p>
+    </header>
+
+    <div class="flex gap-2 border-b border-slate-200" role="tablist" aria-label="Catalogue section">
+        <button type="button" role="tab" id="tab-procedures" aria-controls="panel-procedures" :aria-selected="(tab === 'procedures').toString()" @click="tab = 'procedures'"
+                :class="tab === 'procedures' ? 'border-teal-600 text-teal-700' : 'border-transparent text-slate-500 hover:text-slate-800'"
+                class="px-4 py-2.5 -mb-px border-b-2 text-sm font-bold inline-flex items-center gap-2">
+            Procedures <span class="px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-700">{{ procedures.count }}</span>
+        </button>
+        <button type="button" role="tab" id="tab-theatres" aria-controls="panel-theatres" :aria-selected="(tab === 'theatres').toString()" @click="tab = 'theatres'"
+                :class="tab === 'theatres' ? 'border-teal-600 text-teal-700' : 'border-transparent text-slate-500 hover:text-slate-800'"
+                class="px-4 py-2.5 -mb-px border-b-2 text-sm font-bold inline-flex items-center gap-2">
+            Theatres <span class="px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-700">{{ theatres|length }}</span>
+        </button>
     </div>
-    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-3">
-        <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">Procedures</h2>
-        <form method="post" action="{% url 'surgery:save_procedure' %}" class="grid md:grid-cols-4 gap-2 text-sm" novalidate data-validate>{% csrf_token %}
-            <input name="code" required data-required data-label="Code" placeholder="Code" class="border rounded-lg px-2 py-1">
-            <input name="name" required data-required data-label="Name" placeholder="Procedure name" class="border rounded-lg px-2 py-1 md:col-span-2">
-            <input name="price" inputmode="decimal" value="{{ editing.price|default_if_none:'' }}" placeholder="KES, empty for no price yet" class="w-full border rounded-xl px-3 py-2"><input name="price_reason" maxlength="100" placeholder="Reason (only when changing a price)" class="mt-1 w-full border rounded-xl px-3 py-2">
-            <button class="text-teal-700 font-bold text-xs md:col-span-4 text-left">Add procedure</button>
-        </form>
-        {% include "includes/_validate.html" %}
-        <table class="min-w-full text-sm"><thead class="text-xs uppercase text-slate-500"><tr><th class="text-left py-1">Code</th><th class="text-left py-1">Procedure</th><th class="text-left py-1">Price</th><th class="text-left py-1">State</th></tr></thead>
-            <tbody class="divide-y divide-slate-100">
-            {% for p in procedures %}<tr><td class="py-1 font-mono text-xs">{{ p.code }}</td><td>{{ p.name }}</td><td>{% if p.price is not None %}KES {{ p.price }}{% else %}<span class="text-amber-700 font-bold">No price</span>{% endif %}</td><td>{% if p.active %}Active{% else %}Inactive{% endif %}</td></tr>
-            {% empty %}<tr><td colspan="4" class="py-1 text-slate-500 italic">No procedures yet.</td></tr>{% endfor %}
-            </tbody></table>
+
+    <section id="panel-procedures" role="tabpanel" aria-labelledby="tab-procedures" x-show="tab === 'procedures'" class="space-y-6">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
+            <h2 class="font-bold text-slate-900">Add a procedure</h2>
+            <form method="post" action="{% url 'surgery:save_procedure' %}" class="grid md:grid-cols-2 gap-3 text-sm" novalidate data-validate>{% csrf_token %}
+                <label class="space-y-1"><span class="block text-xs font-semibold text-slate-600">Code</span><input name="code" required data-required data-label="Code" class="w-full border border-slate-300 rounded-xl px-3 py-2"></label>
+                <label class="space-y-1"><span class="block text-xs font-semibold text-slate-600">Procedure name</span><input name="name" required data-required data-label="Name" class="w-full border border-slate-300 rounded-xl px-3 py-2"></label>
+                <label class="space-y-1"><span class="block text-xs font-semibold text-slate-600">Price (KES)</span><input name="price" inputmode="decimal" placeholder="Leave empty for no price yet" class="w-full border border-slate-300 rounded-xl px-3 py-2"></label>
+                <label class="space-y-1"><span class="block text-xs font-semibold text-slate-600">Reason for the price change</span><input name="price_reason" maxlength="100" placeholder="Needed only when changing a price" class="w-full border border-slate-300 rounded-xl px-3 py-2"></label>
+                <div class="md:col-span-2"><button class="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded-xl text-sm font-bold">Add procedure</button></div>
+            </form>
+            {% include "includes/_validate.html" %}
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-x-auto">
+            <table class="min-w-full text-sm">
+                <caption class="sr-only">Surgical procedures and their prices</caption>
+                <thead class="bg-slate-50 text-xs text-slate-600">
+                    <tr><th scope="col" class="text-left px-4 py-2 font-semibold">Code</th><th scope="col" class="text-left px-4 py-2 font-semibold">Procedure</th><th scope="col" class="text-left px-4 py-2 font-semibold">Price</th><th scope="col" class="text-left px-4 py-2 font-semibold">State</th></tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                {% for p in procedures %}
+                    <tr>
+                        <td class="px-4 py-2 font-mono text-xs text-slate-700">{{ p.code }}</td>
+                        <td class="px-4 py-2 font-semibold text-slate-900">{{ p.name }}</td>
+                        <td class="px-4 py-2">{% if p.price is not None %}KES {{ p.price }}{% else %}<span class="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">No price</span>{% endif %}</td>
+                        <td class="px-4 py-2">{% if p.active %}Active{% else %}<span class="text-slate-500">Inactive</span>{% endif %}</td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="4" class="px-4 py-6 text-center text-slate-500 italic">No procedures yet. Add one above.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
     </section>
-    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-3">
-        <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">Theatres</h2>
-        <form method="post" action="{% url 'surgery:save_theatre' %}" class="flex gap-2 text-sm">{% csrf_token %}
-            <input name="name" required placeholder="Theatre name, e.g. Theatre 1" class="border rounded-lg px-2 py-1">
-            <button class="text-teal-700 font-bold text-xs">Add theatre</button>
-        </form>
-        <ul class="text-sm">{% for t in theatres %}<li class="py-1">{{ t.name }}{% if not t.active %} (inactive){% endif %}</li>{% empty %}<li class="py-1 text-slate-500 italic">No theatres yet.</li>{% endfor %}</ul>
+
+    <section id="panel-theatres" role="tabpanel" aria-labelledby="tab-theatres" x-show="tab === 'theatres'" class="space-y-6">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
+            <h2 class="font-bold text-slate-900">Add a theatre</h2>
+            <form method="post" action="{% url 'surgery:save_theatre' %}" class="flex flex-wrap gap-3 items-end text-sm">{% csrf_token %}
+                <label class="space-y-1 flex-1 min-w-[16rem]"><span class="block text-xs font-semibold text-slate-600">Theatre name</span><input name="name" required placeholder="e.g. Theatre 1" class="w-full border border-slate-300 rounded-xl px-3 py-2"></label>
+                <button class="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded-xl text-sm font-bold">Add theatre</button>
+            </form>
+        </div>
+        <ul class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+        {% for t in theatres %}
+            <li class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 flex items-center justify-between">
+                <span class="font-bold text-slate-900">{{ t.name }}</span>
+                {% if t.active %}<span class="text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">Active</span>{% else %}<span class="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">Inactive</span>{% endif %}
+            </li>
+        {% empty %}
+            <li class="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500 col-span-full">No theatres yet. Add one above.</li>
+        {% endfor %}
+        </ul>
     </section>
 </div>
 {% endblock %}
