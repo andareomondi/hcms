@@ -15,11 +15,20 @@ from triage.models import Encounter
 
 
 class TestCatalogue(models.Model):
+    RESULT_TYPES = [
+        ("NUMERIC", "Number with reference range"),
+        ("POSITIVE_NEGATIVE", "Positive / negative"),
+        ("TEXT", "Free text"),
+    ]
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     code = models.CharField(max_length=20, unique=True)
     name = models.CharField(max_length=120)
     specimen = models.CharField(max_length=60, blank=True)
     unit = models.CharField(max_length=20, blank=True)
+    result_type = models.CharField(max_length=20, choices=RESULT_TYPES, default="NUMERIC")
+    reference_text = models.CharField(max_length=120, blank=True,
+                                      help_text="For non-numeric tests, e.g. 'Negative'. A different entry is flagged abnormal.")
     ref_low = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
     ref_high = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
     critical_low = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
@@ -87,6 +96,7 @@ class LabOrder(models.Model):
     status = models.CharField(max_length=15, choices=STATUS, default="ORDERED", db_index=True)
     ordered_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     ordered_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    sample_barcode = models.CharField(max_length=64, unique=True, null=True, blank=True)
     collected_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
                                      related_name="+")
     collected_at = models.DateTimeField(null=True, blank=True)
@@ -96,6 +106,15 @@ class LabOrder(models.Model):
     released_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
                                     related_name="+")
     released_at = models.DateTimeField(null=True, blank=True)
+    report = models.TextField(blank=True, default="",
+                              help_text="Written interpretation. Required before verification.")
+    report_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+                                  related_name="+")
+    report_at = models.DateTimeField(null=True, blank=True)
+    cancel_reason = models.TextField(blank=True, default="")
+    cancelled_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+                                     related_name="+")
+    cancelled_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["ordered_at"]
@@ -103,7 +122,8 @@ class LabOrder(models.Model):
 
 class LabResult(models.Model):
     FLAG = [("NONE", "No flag"), ("NORMAL", "Normal"), ("LOW", "Low"), ("HIGH", "High"),
-            ("CRITICAL_LOW", "Critical low"), ("CRITICAL_HIGH", "Critical high")]
+            ("CRITICAL_LOW", "Critical low"), ("CRITICAL_HIGH", "Critical high"),
+            ("POSITIVE", "Positive"), ("NEGATIVE", "Negative"), ("ABNORMAL", "Abnormal")]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     order = models.ForeignKey(LabOrder, on_delete=models.PROTECT, related_name="results")

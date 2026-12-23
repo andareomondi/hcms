@@ -7,10 +7,12 @@
 <style>
   body { font-family: Arial, Helvetica, sans-serif; color: #0f172a; margin: 24px; font-size: 13px; }
   table { width: 100%; border-collapse: collapse; margin-top: 12px; }
-  th, td { border-bottom: 1px solid #cbd5e1; padding: 6px 4px; text-align: left; }
+  th, td { border-bottom: 1px solid #cbd5e1; padding: 6px 4px; text-align: left; vertical-align: top; }
   th { font-size: 11px; text-transform: uppercase; color: #475569; }
   .flag { font-weight: bold; }
   .abnormal { color: #b91c1c; }
+  .history { color: #92400e; font-size: 11px; }
+  .report { white-space: pre-line; margin: 4px 0 0; }
   .note { color: #475569; font-size: 11px; margin-top: 16px; }
   @media print { .no-print { display: none; } body { margin: 10mm; } }
 </style>
@@ -21,18 +23,29 @@
 <p style="margin:4px 0">Patient {{ patient.hospital_number }} · visit opened {{ encounter.opened_at|date:"d M Y H:i" }}</p>
 {% if rows %}
 <table>
-  <thead><tr><th>Test</th><th>Result</th><th>Unit</th><th>Reference</th><th>Flag</th><th>Released</th></tr></thead>
+  <caption style="text-align:left;font-size:11px;color:#475569">Released results only. Earlier versions of a corrected result are shown under it.</caption>
+  <thead><tr><th scope="col">Test</th><th scope="col">Result</th><th scope="col">Unit</th><th scope="col">Reference</th><th scope="col">Flag</th><th scope="col">Ordered</th><th scope="col">Released</th></tr></thead>
   <tbody>
   {% for row in rows %}
     {% with r=row.result o=row.order %}
     <tr>
-      <td>{{ o.test.name }}</td>
-      <td>{% if r %}{{ r.value_text }}{% else %}-{% endif %}</td>
+      <td>{{ o.test.name }}{% if o.test.specimen %}<br><span class="history">{{ o.test.specimen }}</span>{% endif %}{% if o.sample_barcode %}<br><span class="history">Sample {{ o.sample_barcode }}</span>{% endif %}</td>
+      <td>
+        {% if r %}{{ r.value_text }}{% else %}-{% endif %}
+        {% for v in row.versions %}
+          {% if not forloop.last %}<div class="history">Version {{ v.version }}: {{ v.value_text }}</div>{% endif %}
+          {% if v.amend_reason %}<div class="history">Version {{ v.version }} corrected to {{ v.value_text }}. Reason: {{ v.amend_reason }}</div>{% endif %}
+        {% endfor %}
+      </td>
       <td>{{ o.test.unit|default:"-" }}</td>
-      <td>{% if o.test.ref_low is not None or o.test.ref_high is not None %}{{ o.test.ref_low|default:"" }} – {{ o.test.ref_high|default:"" }}{% else %}see report{% endif %}</td>
-      <td class="flag {% if r and r.flag != 'NORMAL' and r.flag != 'NONE' %}abnormal{% endif %}">{% if r %}{{ r.get_flag_display|default:r.flag }}{% endif %}</td>
-      <td>{{ o.released_at|date:"d M Y H:i" }}</td>
+      <td>{% if o.test.result_type == "NUMERIC" %}{% if o.test.ref_low is not None or o.test.ref_high is not None %}{{ o.test.ref_low|default_if_none:"" }} – {{ o.test.ref_high|default_if_none:"" }}{% else %}see report{% endif %}{% else %}{{ o.test.reference_text|default:"see report" }}{% endif %}</td>
+      <td class="flag {% if r and r.flag != 'NORMAL' and r.flag != 'NONE' and r.flag != 'NEGATIVE' %}abnormal{% endif %}">{% if r and r.flag != "NONE" %}{{ r.get_flag_display }}{% else %}-{% endif %}</td>
+      <td>{{ o.ordered_at|date:"d M Y H:i" }}<br><span class="history">{{ row.ordered_by }}</span></td>
+      <td>{{ o.released_at|date:"d M Y H:i" }}{% if row.released_by %}<br><span class="history">{{ row.released_by }}</span>{% endif %}</td>
     </tr>
+    {% if o.report %}
+    <tr><td colspan="7"><strong>Report:</strong><p class="report">{{ o.report }}</p></td></tr>
+    {% endif %}
     {% endwith %}
   {% endfor %}
   </tbody>
@@ -40,6 +53,6 @@
 {% else %}
 <p>No released results for this visit yet.</p>
 {% endif %}
-<p class="note">Printed copy only. Results are shared with the patient on paper, not sent electronically. Reference ranges shown are the test defaults; the flag uses the sex and age range that applies to this patient.</p>
+<p class="note">Printed copy only. Results are shared with the patient on paper, not sent electronically. Reference ranges shown are the test's own limits; the flag uses the sex and age band that applies to this patient where one is set.</p>
 </body>
 </html>
