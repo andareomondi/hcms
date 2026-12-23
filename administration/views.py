@@ -64,7 +64,7 @@ SECTIONS = [
     {"key": "surgery", "title": "Surgery and theatres", "cap": Cap.SURGERY_CATALOGUE, "url": "surgery:catalogue",
      "help": "Surgical procedures, theatres and their prices.", "count": lambda: SurgicalProcedure.objects.count(),
      "count_label": "procedures"},
-    {"key": "theatre_stock", "title": "Theatre stock", "cap": Cap.SURGERY_RECORD, "url": "surgery:stock",
+    {"key": "theatre_stock", "title": "Theatre stock", "cap": Cap.SURGERY_RECORD, "url": "surgery:stock", "operational": True,
      "help": "Theatre consumables, batches and adjustments.", "count": None, "count_label": ""},
     {"key": "pharmacy", "title": "Medicines and formulary", "cap": Cap.PHARMACY_CATALOGUE, "url": "pharmacy:stock",
      "help": "Medicine catalogue, formulary and stock.", "count": lambda: Medicine.objects.count(),
@@ -87,6 +87,8 @@ def visible_sections(user):
     for section in SECTIONS:
         if section.get("superuser") and not user.is_superuser:
             continue
+        if section.get("operational"):
+            continue  # day-to-day pages live in the menu; the hub is for configuration only
         if not has_capability(user, section["cap"]):
             continue
         if section["key"] == "settings" and not can_open_settings(user):
