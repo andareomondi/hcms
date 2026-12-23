@@ -1,0 +1,13 @@
+# Keep secrets, generated data and local state out of the image.
+.env
+.env.*
+!.env.example
+.git
+.gitignore
+private_media/
+data_backups/
+staticfiles/
+**/__pycache__/
+**/*.pyc
+.pytest_cache/
+docs/
