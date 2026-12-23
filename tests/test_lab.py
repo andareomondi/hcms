@@ -16,6 +16,9 @@ from tests.helpers import settle, staff_member
 from triage import services as t
 from triage.models import QueueEntry
 
+WRITTEN_REPORT = ("Haemoglobin is within the reference range on this sample. No further laboratory "
+                  "action is needed; clinical correlation is advised.")
+
 VITALS = {"temperature_c": "36.8", "pulse_bpm": "80", "systolic_mmhg": "120", "diastolic_mmhg": "80",
           "respiratory_rate": "16", "spo2_percent": "98"}
 
@@ -57,6 +60,7 @@ class LabTests(TestCase):
         lab.collect(self.nurse, order)
         lab.receive(self.tech, order)
         lab.enter_result(self.tech, order, value)
+        lab.submit_report(self.tech, order, WRITTEN_REPORT)
         lab.verify(self.supervisor, order)
         return lab.release(self.supervisor, order)
 
@@ -140,6 +144,7 @@ class LabTests(TestCase):
         lab.collect(self.nurse, order)
         lab.receive(self.tech, order)
         lab.enter_result(self.supervisor, order, "14")
+        lab.submit_report(self.tech, order, WRITTEN_REPORT)
         with self.assertRaises(ValidationError):
             lab.verify(self.supervisor, order)
 
@@ -213,6 +218,7 @@ class LabTests(TestCase):
         lab.enter_result(self.tech, order, "999")
         page = self.client.get(url).content.decode()
         self.assertNotIn(">999 <", page)
+        lab.submit_report(self.tech, order, WRITTEN_REPORT)
         lab.verify(self.supervisor, order)
         lab.release(self.supervisor, order)
         self.assertContains(self.client.get(url), "999")

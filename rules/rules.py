@@ -115,6 +115,8 @@ class NotifKind:
     PATIENT_DEATH_PENDING = "PATIENT_DEATH_PENDING"
     PATIENT_DUPLICATE_REVIEW = "PATIENT_DUPLICATE_REVIEW"
     CRITICAL_RESULT = "CRITICAL_RESULT"
+    RESULT_RELEASED = "RESULT_RELEASED"
+    RESULT_CORRECTED = "RESULT_CORRECTED"
     LONG_WAIT = "LONG_WAIT"
     REFERRAL = "REFERRAL"
     UNREPORTED_SCAN = "UNREPORTED_SCAN"
@@ -293,6 +295,8 @@ NOTIFICATION_KINDS = [
     ("PATIENT_DEATH_PENDING", "Death record waiting for approval"),
     ("PATIENT_DUPLICATE_REVIEW", "Possible duplicate patient to review"),
     ("CRITICAL_RESULT", "Critical result needs acknowledgement"),
+    ("RESULT_RELEASED", "Lab results released"),
+    ("RESULT_CORRECTED", "Lab result corrected after release"),
     ("LONG_WAIT", "Priority patient waiting over 30 minutes"),
     ("REFERRAL", "Patient referred to you"),
     ("UNREPORTED_SCAN", "Scan not reported after 4 hours"),

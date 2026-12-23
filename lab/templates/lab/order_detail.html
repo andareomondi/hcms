@@ -1,0 +1,170 @@
+{% extends "base.html" %} {% block title %}Lab order: {{ test.name }} - {{ patient_name }}{% endblock %} {% block content %}
+<div class="max-w-4xl mx-auto space-y-6">
+    <div>
+        <a href="{% url 'lab:worklist' %}" class="text-xs text-slate-500 hover:underline">← Lab worklist</a>
+        <h1 class="text-2xl font-bold text-slate-900 mt-1">{{ test.name }} <span class="font-mono text-base text-slate-500">{{ test.code }}</span></h1>
+        <p class="text-sm text-slate-500">{{ patient_name }} · {{ order.encounter.patient.hospital_number }} · {{ order.get_status_display }}</p>
+    </div>
+
+    <section class="bg-white rounded-2xl border p-5 grid md:grid-cols-2 gap-3 text-sm">
+        <h2 class="md:col-span-2 font-bold text-xs uppercase tracking-wider text-slate-700">Order</h2>
+        <div><span class="text-xs font-semibold uppercase text-slate-500">Ordered by</span><div>{{ ordered_by }} · {{ order.ordered_at|date:"d M Y H:i" }}</div></div>
+        <div><span class="text-xs font-semibold uppercase text-slate-500">Indication</span><div>{{ order.indication|default:"—" }}</div></div>
+        <div><span class="text-xs font-semibold uppercase text-slate-500">Specimen</span><div>{{ test.specimen|default:"—" }}</div></div>
+        <div><span class="text-xs font-semibold uppercase text-slate-500">Reference</span><div>{{ reference }}{% if test.unit and test.result_type == "NUMERIC" %} ({{ test.unit }}){% endif %}</div></div>
+        <div><span class="text-xs font-semibold uppercase text-slate-500">Panel</span><div>{{ panel_name|default:"—" }}</div></div>
+        <div><span class="text-xs font-semibold uppercase text-slate-500">Charge</span><div>{% if order.charge_id %}KES {{ order.charge.amount }} · {{ order.charge.status|capfirst }}{% else %}Carried by the panel{% endif %}</div></div>
+        <div><span class="text-xs font-semibold uppercase text-slate-500">Sample barcode</span><div class="font-mono">{{ order.sample_barcode|default:"—" }}</div></div>
+        <div><span class="text-xs font-semibold uppercase text-slate-500">Timeline</span>
+            <div class="text-xs text-slate-600">
+                {% if order.collected_at %}Collected {{ order.collected_at|date:"d M Y H:i" }}{% if order.collected_by %} by {{ order.collected_by.get_full_name|default:order.collected_by.get_username }}{% endif %}<br>{% endif %}
+                {% if order.received_at %}Received {{ order.received_at|date:"d M Y H:i" }}{% if order.received_by %} by {{ order.received_by.get_full_name|default:order.received_by.get_username }}{% endif %}<br>{% endif %}
+                {% if order.released_at %}Released {{ order.released_at|date:"d M Y H:i" }}{% if order.released_by %} by {{ order.released_by.get_full_name|default:order.released_by.get_username }}{% endif %}{% endif %}
+            </div>
+        </div>
+        {% if order.status == "CANCELLED" %}
+        <div class="md:col-span-2 text-rose-700"><span class="text-xs font-semibold uppercase">Cancelled {{ order.cancelled_at|date:"d M Y H:i" }}</span><div>{{ order.cancel_reason }}</div></div>
+        {% endif %}
+    </section>
+
+    <section class="bg-white rounded-2xl border overflow-hidden">
+        <h2 class="px-5 pt-5 font-bold text-xs uppercase tracking-wider text-slate-700">Result history</h2>
+        <table class="w-full text-left text-sm mt-3">
+            <caption class="sr-only">Every version of this result. Earlier versions are never overwritten.</caption>
+            <thead class="bg-slate-100/70 text-slate-600 text-xs uppercase tracking-wider">
+                <tr>
+                    <th scope="col" class="p-3">Version</th>
+                    <th scope="col" class="p-3">Result</th>
+                    <th scope="col" class="p-3">Flag</th>
+                    <th scope="col" class="p-3">Entered</th>
+                    <th scope="col" class="p-3">Verified</th>
+                    <th scope="col" class="p-3">Reason for change</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+            {% for v in versions %}
+                <tr class="{% if v.flag == 'CRITICAL_LOW' or v.flag == 'CRITICAL_HIGH' %}bg-red-50{% endif %}">
+                    <td class="p-3 text-xs font-bold">{{ v.version }}{% if v == latest %} (current){% endif %}</td>
+                    <td class="p-3">{{ v.value_text }} <span class="text-xs text-slate-500">{{ test.unit }}</span></td>
+                    <td class="p-3 text-xs font-bold">{{ v.get_flag_display|default:"—" }}</td>
+                    <td class="p-3 text-xs">{{ v.entered_by.get_full_name|default:v.entered_by.get_username }}<br><span class="text-slate-500">{{ v.entered_at|date:"d M Y H:i" }}</span></td>
+                    <td class="p-3 text-xs">{% if v.verified_by %}{{ v.verified_by.get_full_name|default:v.verified_by.get_username }}<br><span class="text-slate-500">{{ v.verified_at|date:"d M Y H:i" }}</span>{% else %}<span class="text-slate-400">Not yet</span>{% endif %}</td>
+                    <td class="p-3 text-xs">{{ v.amend_reason|default:"—" }}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="6" class="p-6 text-center italic text-slate-500">No result entered yet.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </section>
+
+    {% if order.status == "RECEIVED" and caps.LAB_ENTER_RESULT %}
+    <form method="post" action="{% url 'lab:action' order.pk %}" class="bg-white rounded-2xl border p-5 space-y-3">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="result">
+        <input type="hidden" name="from" value="detail">
+        <h2 class="font-bold text-slate-900">Enter result</h2>
+        <label class="block text-sm">
+            <span class="text-xs font-semibold uppercase text-slate-600">{% if test.result_type == "NUMERIC" %}Result (number{% if test.unit %}, {{ test.unit }}{% endif %}){% elif test.result_type == "POSITIVE_NEGATIVE" %}Result{% else %}Result (text){% endif %} *</span>
+            {% if test.result_type == "POSITIVE_NEGATIVE" %}
+                <select name="value" required class="mt-1 border rounded-xl px-3 py-2 text-sm bg-white">
+                    <option value="">Choose</option>
+                    <option value="POSITIVE">Positive</option>
+                    <option value="NEGATIVE">Negative</option>
+                </select>
+            {% elif test.result_type == "NUMERIC" %}
+                <input name="value" required inputmode="decimal" maxlength="255" class="mt-1 border rounded-xl px-3 py-2 text-sm w-40">
+            {% else %}
+                <input name="value" required maxlength="255" class="mt-1 border rounded-xl px-3 py-2 text-sm w-full">
+            {% endif %}
+        </label>
+        <button class="bg-slate-900 text-white px-5 py-2.5 rounded-xl text-sm font-bold">Save result</button>
+    </form>
+    {% endif %}
+
+    {% if order.status == "RESULTED" and caps.LAB_ENTER_RESULT %}
+    <form method="post" action="{% url 'lab:action' order.pk %}" class="bg-white rounded-2xl border p-5 space-y-3">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="report">
+        <input type="hidden" name="from" value="detail">
+        <h2 class="font-bold text-slate-900">Written report</h2>
+        <p class="text-xs text-slate-500">Interpretation of the result. At least {{ report_min }} characters are needed before it goes to verification.{% if order.report %} Last written {{ order.report_at|date:"d M Y H:i" }}.{% endif %}</p>
+        <label class="block text-sm">
+            <span class="text-xs font-semibold uppercase text-slate-600">Report *</span>
+            <textarea name="report" rows="6" required minlength="{{ report_min }}" class="mt-1 w-full border rounded-xl px-3 py-2 text-sm">{{ order.report }}</textarea>
+        </label>
+        <button class="bg-slate-900 text-white px-5 py-2.5 rounded-xl text-sm font-bold">Save report</button>
+    </form>
+    {% elif order.report %}
+    <section class="bg-white rounded-2xl border p-5 space-y-2">
+        <h2 class="font-bold text-slate-900">Written report</h2>
+        <p class="text-sm whitespace-pre-line">{{ order.report }}</p>
+        <p class="text-xs text-slate-500">Written {{ order.report_at|date:"d M Y H:i" }} by {{ order.report_by.get_full_name|default:order.report_by.get_username }}.</p>
+    </section>
+    {% endif %}
+
+    {% if order.status == "RESULTED" and caps.LAB_VERIFY %}
+        {% if is_entrant %}
+        <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-sm text-amber-900">
+            You entered the result or wrote the report on this order. A different person must verify it.
+        </div>
+        {% else %}
+        <form method="post" action="{% url 'lab:action' order.pk %}" onsubmit="return confirm('Verify this result?');" class="flex items-center gap-3">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="verify">
+            <input type="hidden" name="from" value="detail">
+            <button class="bg-emerald-600 text-white px-5 py-2.5 rounded-xl text-sm font-bold">Verify</button>
+        </form>
+        {% endif %}
+    {% endif %}
+
+    {% if order.status == "VERIFIED" and caps.LAB_VERIFY %}
+    <form method="post" action="{% url 'lab:action' order.pk %}" onsubmit="return confirm('Release this result to the doctor?');">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="release">
+        <input type="hidden" name="from" value="detail">
+        <button class="bg-emerald-600 text-white px-5 py-2.5 rounded-xl text-sm font-bold">Release to doctor</button>
+    </form>
+    {% endif %}
+
+    {% if order.status == "ORDERED" and caps.LAB_ENTER_RESULT or order.status == "ORDERED" and is_orderer %}
+    <form method="post" action="{% url 'lab:action' order.pk %}" class="bg-white rounded-2xl border p-5 space-y-3">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="cancel">
+        <input type="hidden" name="from" value="detail">
+        <h2 class="font-bold text-slate-900">Cancel test</h2>
+        <label class="block text-sm">
+            <span class="text-xs font-semibold uppercase text-slate-600">Reason *</span>
+            <input name="reason" required maxlength="500" class="mt-1 w-full border rounded-xl px-3 py-2 text-sm">
+        </label>
+        <button class="bg-rose-600 text-white px-4 py-2 rounded-xl text-sm font-bold">Cancel test</button>
+    </form>
+    {% endif %}
+
+    {% if caps.LAB_AMEND and order.status == "VERIFIED" or caps.LAB_AMEND and order.status == "RELEASED" %}
+        {% if not is_latest_entrant %}
+        <form method="post" action="{% url 'lab:action' order.pk %}" class="bg-amber-50 border border-amber-200 rounded-2xl p-5 space-y-3">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="amend">
+            <input type="hidden" name="from" value="detail">
+            <h2 class="font-bold text-amber-900">Correct this result</h2>
+            <p class="text-xs text-amber-900">The earlier value stays in the history. The corrected value must be verified and released again by a different person.</p>
+            <label class="block text-sm">
+                <span class="text-xs font-semibold uppercase text-amber-900">Corrected result *</span>
+                <input name="value" required maxlength="255" class="mt-1 border rounded-xl px-3 py-2 text-sm w-full">
+            </label>
+            <label class="block text-sm">
+                <span class="text-xs font-semibold uppercase text-amber-900">Reason for correction *</span>
+                <textarea name="reason" required rows="2" class="mt-1 w-full border rounded-xl px-3 py-2 text-sm"></textarea>
+            </label>
+            <button class="bg-amber-600 text-white px-4 py-2 rounded-xl text-sm font-bold">Save correction</button>
+        </form>
+        {% else %}
+        <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-sm text-amber-900">You entered the latest version of this result, so a different supervisor must make the correction.</div>
+        {% endif %}
+    {% endif %}
+
+    <p class="text-xs text-slate-500"><a class="text-teal-700 font-bold" href="{% url 'lab:encounter_print' order.encounter_id %}">Printable visit results</a> · <a class="text-teal-700 font-bold" href="{% url 'lab:order_label' order.pk %}">Specimen label</a></p>
+</div>
+{% include "includes/_validate.html" %}
+{% endblock %}
