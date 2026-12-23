@@ -30,6 +30,7 @@ from patients.services import search_patients
 from pharmacy.models import Medicine, StockAdjustment
 from radiology.models import ImagingProcedure
 import rules
+from core.settings_editor import can_open_settings
 from rules import Cap
 from staff.models import RegistrationRequest, StaffMember
 from staff.permissions import has_capability
@@ -63,7 +64,7 @@ SECTIONS = [
     {"key": "surgery", "title": "Surgery and theatres", "cap": Cap.SURGERY_CATALOGUE, "url": "surgery:catalogue",
      "help": "Surgical procedures, theatres and their prices.", "count": lambda: SurgicalProcedure.objects.count(),
      "count_label": "procedures"},
-    {"key": "theatre_stock", "title": "Theatre stock", "cap": Cap.SURGERY_CATALOGUE, "url": "surgery:stock",
+    {"key": "theatre_stock", "title": "Theatre stock", "cap": Cap.SURGERY_RECORD, "url": "surgery:stock",
      "help": "Theatre consumables, batches and adjustments.", "count": None, "count_label": ""},
     {"key": "pharmacy", "title": "Medicines and formulary", "cap": Cap.PHARMACY_CATALOGUE, "url": "pharmacy:stock",
      "help": "Medicine catalogue, formulary and stock.", "count": lambda: Medicine.objects.count(),
@@ -86,8 +87,11 @@ def visible_sections(user):
     for section in SECTIONS:
         if section.get("superuser") and not user.is_superuser:
             continue
-        if has_capability(user, section["cap"]):
-            out.append(section)
+        if not has_capability(user, section["cap"]):
+            continue
+        if section["key"] == "settings" and not can_open_settings(user):
+            continue  # the settings page would refuse this user, so do not offer it
+        out.append(section)
     return out
 
 

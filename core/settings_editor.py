@@ -56,6 +56,11 @@ def _save(request, section, cleaned):
     log_action(request.user, "rules.changed", None, {"section": section, "before": before, "after": after})
 
 
+def can_open_settings(user):
+    """True when the user can edit at least one rules section, so the settings page will open for them."""
+    return any(_can_edit(user, name) for name in rules.editable_section_names())
+
+
 @login_required(login_url="staff:login")
 def settings_view(request):
     visible = [name for name in rules.editable_section_names() if _can_edit(request.user, name)]

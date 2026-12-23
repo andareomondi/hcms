@@ -37,9 +37,12 @@ class AdminHubTests(TestCase):
         self.client.force_login(superuser)
         self.assertContains(self.client.get(reverse("administration:hub")), "Open the data manager")
 
-    def test_nurse_without_admin_sections_is_refused(self):
+    def test_nurse_sees_only_cards_that_open_for_them(self):
+        """A card is offered only when its page accepts the user, so nothing on the hub leads to a 403."""
         self.client.force_login(self.nurse)
-        self.assertEqual(self.client.get(reverse("administration:hub")).status_code, 403)
+        response = self.client.get(reverse("administration:hub"))
+        for section in response.context["top"] + response.context["cards"]:
+            self.assertEqual(self.client.get(reverse(section["url"])).status_code, 200, section["title"])
 
     def test_hub_shows_pending_decisions_and_health(self):
         self.client.force_login(self.admin)
