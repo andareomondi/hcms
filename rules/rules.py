@@ -270,52 +270,10 @@ CAPABILITIES = {
         Cap.LAB_CATALOGUE,
     ],
     Role.ADMIN: [
-        Cap.SHIFT_CLOCK,
         Cap.DATA_MANAGE,
-        Cap.PATIENT_REGISTER,
-        Cap.PATIENT_VIEW,
         Cap.FULL_RECORD,
         Cap.RECORD_PRINT,
-        Cap.CLINICAL_CONSULT,
-        Cap.CLINICAL_ADMIT,
-        Cap.NURSE_ADMINISTER,
-        Cap.TRIAGE_RECORD,
-        Cap.PHARMACY_DISPENSE,
-        Cap.RADIOLOGY_REPORT,
-        Cap.BILLING_POST,
-        Cap.BILLING_PAY,
-        Cap.BILLING_REFUND,
-        Cap.BILLING_CREDIT,
-        Cap.BILLING_PRICES,
-        Cap.BILLING_LEAD,
-        Cap.ENCOUNTER_OPEN,
-        Cap.TRIAGE_CALL,
-        Cap.LAB_RECEIVE,
-        Cap.LAB_ENTER_RESULT,
-        Cap.LAB_VERIFY,
-        Cap.LAB_AMEND,
-        Cap.LAB_ORDER,
-        Cap.LAB_COLLECT,
-        Cap.LAB_CATALOGUE,
-        Cap.PHARMACY_PRESCRIBE,
-        Cap.PHARMACY_CATALOGUE,
-        Cap.PHARMACY_STOCK,
-        Cap.PHARMACY_RECEIVE,
-        Cap.PHARMACY_APPROVE,
-        Cap.RADIOLOGY_ORDER,
-        Cap.RADIOLOGY_PERFORM,
-        Cap.RADIOLOGY_VERIFY,
         Cap.RADIOLOGY_CATALOGUE,
-        Cap.WARD_CONFIGURE,
-        Cap.BED_MANAGE,
-        Cap.ADMISSION_TRANSFER,
-        Cap.MATERNITY_RECORD,
-        Cap.MATERNITY_CATALOGUE,
-        Cap.SURGERY_BOOK,
-        Cap.SURGERY_RECORD,
-        Cap.SURGERY_CATALOGUE,
-        Cap.CLAIM_MANAGE,
-        Cap.BEDDAY_POST,
         Cap.STAFF_APPROVE,
         Cap.STAFF_ASSIGN_ROLES,
         Cap.STAFF_DEACTIVATE,
@@ -326,11 +284,26 @@ CAPABILITIES = {
         Cap.RULES_VIEW,
         Cap.RULES_EDIT,
         Cap.BROWSERS_MANAGE,
+        Cap.BILLING_POST,
+        Cap.BILLING_PAY,
+        Cap.BILLING_REFUND,
+        Cap.BILLING_PRICES,
+        Cap.BILLING_LEAD,
+        Cap.ENCOUNTER_OPEN,
+        Cap.PATIENT_REGISTER,
+        Cap.PATIENT_VIEW,
         Cap.PATIENT_CORRECT,
         Cap.PATIENT_VOID,
-        Cap.ALLERGY_RECORD,
         Cap.DEATH_REQUEST,
         Cap.DEATH_APPROVE,
+        Cap.LAB_CATALOGUE,
+        Cap.PHARMACY_CATALOGUE,
+        Cap.RADIOLOGY_CATALOGUE,
+        Cap.WARD_CONFIGURE,
+        Cap.SURGERY_CATALOGUE,
+        Cap.CLAIM_MANAGE,
+        Cap.BEDDAY_POST,
+        Cap.MATERNITY_CATALOGUE,
     ],
 }
 
@@ -350,14 +323,7 @@ ROLE_DEPARTMENT_KINDS = {
     Role.BILLING: [DeptKind.BILLING, DeptKind.ADMIN],
     Role.LAB_TECHNICIAN: [DeptKind.DIAGNOSTIC],
     Role.LAB_SUPERVISOR: [DeptKind.DIAGNOSTIC],
-    Role.ADMIN: [
-        DeptKind.CLINICAL,
-        DeptKind.DIAGNOSTIC,
-        DeptKind.PHARMACY,
-        DeptKind.WARD,
-        DeptKind.BILLING,
-        DeptKind.ADMIN,
-    ],
+    Role.ADMIN: [DeptKind.ADMIN],
 }
 
 DEPARTMENT_KINDS = {
@@ -567,7 +533,7 @@ SCHEDULE = {  # SUPERUSER_ONLY
 
 EDITABLE = {
     "PATIENTS": {
-        "editable_by": "admin",
+        "editable_by": "superuser",
         "label": "Patients",
         "fields": {
             "ADULT_AGE": {
@@ -602,7 +568,7 @@ EDITABLE = {
         },
     },
     "PAGINATION": {
-        "editable_by": "admin",
+        "editable_by": "superuser",
         "label": "Tables",
         "fields": {
             "PAGE_SIZE": {
@@ -644,7 +610,7 @@ EDITABLE = {
         },
     },
     "REGISTRATION": {
-        "editable_by": "admin",
+        "editable_by": "superuser",
         "label": "Staff registration",
         "fields": {
             "open": {"label": "Registration open", "type": "bool"},
@@ -657,7 +623,7 @@ EDITABLE = {
         },
     },
     "EMAIL": {
-        "editable_by": "admin",
+        "editable_by": "superuser",
         "label": "Email",
         "fields": {
             "mode": {
@@ -698,7 +664,7 @@ EDITABLE = {
         },
     },
     "PASSWORD": {
-        "editable_by": "admin",
+        "editable_by": "superuser",
         "label": "Passwords",
         "fields": {
             "min_length": {
@@ -710,7 +676,7 @@ EDITABLE = {
         },
     },
     "SCHEDULE": {
-        "editable_by": "admin",
+        "editable_by": "superuser",
         "label": "Scheduled jobs",
         "fields": {
             "job_log_max_age_days": {
@@ -730,7 +696,15 @@ EDITABLE = {
 }
 
 # Sections that only a superuser may change. Shown with a badge on the read-only rules page.
-SUPERUSER_ONLY_SECTIONS = []
+SUPERUSER_ONLY_SECTIONS = [
+    "REGISTRATION",
+    "EMAIL",
+    "ADMIN_CREATION",
+    "PASSWORD",
+    "SCHEDULE",
+    "PATIENTS",
+    "PAGINATION",
+]
 
 # ---------------------------------------------------------------------------
 # Charts. Every feature that has a model declares at least one chart here.
