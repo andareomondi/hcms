@@ -9,11 +9,12 @@ from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Exists, OuterRef
 from django.utils import timezone
 
 from core.audit import log_action
 from patients.services import require
-from pharmacy.models import Prescription
+from pharmacy.models import Dispense, Prescription
 from rules import Cap
 
 from .models import Administration, Observation
@@ -105,3 +106,17 @@ def record_administration(actor, admission, prescription, outcome, dose_given=""
     log_action(actor, "nursing.administration_recorded", admission.patient,
                {"description": f"{prescription.medicine}: {record.get_outcome_display()}."})
     return record
+
+
+def prescriptions_waiting_to_give():
+    """
+    Formulary prescriptions that have been dispensed but for which no nursing administration is recorded as
+    GIVEN. Read-only: it reports the gap and changes nothing. Routes are not classified here.
+    """
+    dispensed = Dispense.objects.filter(prescription=OuterRef("pk"))
+    given = Administration.objects.filter(prescription=OuterRef("pk"), outcome="GIVEN")
+    return (Prescription.objects.filter(source="FORMULARY")
+            .filter(Exists(dispensed)).exclude(Exists(given))
+            .exclude(status="CANCELLED")
+            .select_related("encounter__patient", "medicine")
+            .order_by("prescribed_at"))

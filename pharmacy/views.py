@@ -7,6 +7,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from core.pagination import paginate
+from nursing.services import prescriptions_waiting_to_give as waiting_to_give
 from patients import services as patient_services
 from rules import Cap
 from staff.decorators import capability_required
@@ -139,15 +140,22 @@ def stock(request):
     can_stock = has_capability(request.user, Cap.PHARMACY_STOCK)
     can_receive = has_capability(request.user, Cap.PHARMACY_RECEIVE)
     can_approve = has_capability(request.user, Cap.PHARMACY_APPROVE)
+    waiting_qs = waiting_to_give()
+    waiting_count = waiting_qs.count()
+    waiting_rows = [{"rx": rx, "dispensed": sum(d.quantity for d in rx.dispenses.all()),
+                     "last": rx.dispenses.order_by("-dispensed_at").first()}
+                    for rx in waiting_qs[:200]]
     tabs = [("all", "All medicines", medicines.paginator.count),
             ("low", "Low stock", len(low)),
             ("expiring", "Expiring or expired", len(expiring_rows)),
             ("out", "Out of stock", len(out)),
             ("batches", "Batches", len(batch_rows)),
+            ("waiting", "Waiting to give", waiting_count),
             ("approvals", "Awaiting approval", len(pending)),
             ("receive", "Receive stock", None)]
     return render(request, "pharmacy/stock.html", {
-        "pending_adjustments": pending, "tabs": tabs,
+        "pending_adjustments": pending, "tabs": tabs, "waiting_count": waiting_count,
+        "waiting_rows": waiting_rows,
         "page_obj": medicines, "medicines": medicines, "medicine_rows": medicine_rows,
         "editing": editing, "batch_rows": batch_rows, "expiring_rows": expiring_rows,
         "low": low, "out": out, "expiring_soon": expiring_soon, "expired": expired,
