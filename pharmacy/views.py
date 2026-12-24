@@ -169,7 +169,7 @@ def save_medicine(request, pk=None):
 
 
 @require_POST
-@capability_required(Cap.PHARMACY_STOCK)
+@capability_required(Cap.PHARMACY_RECEIVE)
 def receive(request, pk):
     medicine = get_object_or_404(Medicine, pk=pk)
     try:
