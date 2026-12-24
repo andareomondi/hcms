@@ -59,20 +59,38 @@ def theatre_list(request):
         "cancel_reasons": CANCEL_REASONS, "surgeon": surgeon})
 
 
+def _readiness(case, consent, team):
+    """What is still outstanding before the case can start. Presentation only: the gates are in services.py."""
+    checklist = [{"label": label, "done": bool(getattr(case, field))} for field, label in SurgicalCase.CHECKLIST]
+    outstanding = [item["label"] for item in checklist if not item["done"]]
+    if consent is None:
+        outstanding.append("Signed consent form on file")
+    return {"checklist": checklist, "outstanding": outstanding, "consent_on_file": consent is not None,
+            "team_count": len(team)}
+
+
 def case_detail(request, pk):
     if not (has_capability(request.user, Cap.SURGERY_RECORD) or has_capability(request.user, Cap.SURGERY_BOOK)):
         raise PermissionDenied
     case = get_object_or_404(SurgicalCase.objects.select_related("encounter__patient", "procedure", "theatre"), pk=pk)
     caps = {n: has_capability(request.user, getattr(Cap, n)) for n in ("SURGERY_RECORD", "SURGERY_BOOK")}
     rows = [{"case": case, "name": _name(case.encounter.patient)}]
+    consent = getattr(case, "consent", None)
+    team = list(case.team.all())
+    signoffs = list(case.sign_offs.select_related("signed_by"))
+    signed = {g.role: g for g in signoffs}
     return render(request, "surgery/case.html", {
         "rows": rows, "caps": caps, "checklist": SurgicalCase.CHECKLIST, "recovery": TheatreRecord.RECOVERY,
         "cancel_reasons": CANCEL_REASONS, "complication_kinds": COMPLICATION_KINDS,
         "team_roles": SurgicalTeamMember.ROLES, "signoff_roles": SurgicalSignOff.ROLES,
-        "team": case.team.all(), "events": case.anaesthetic_events.all(),
+        "team": team, "events": case.anaesthetic_events.all(),
         "observations": case.recovery_observations.all(), "complications": case.complication_entries.all(),
-        "signoffs": case.sign_offs.select_related("signed_by"),
-        "consent": getattr(case, "consent", None),
+        "signoffs": signoffs,
+        "signoff_rows": [{"role": v, "label": l, "signoff": signed.get(v)} for v, l in SurgicalSignOff.ROLES],
+        "readiness": _readiness(case, consent, team),
+        "stock_used": TheatreStockMovement.objects.filter(case=case, kind="USE")
+                                                  .select_related("batch__item").order_by("created_at"),
+        "consent": consent,
         "stock_batches": [b for b in TheatreStockBatch.objects.select_related("item").order_by("expiry_date")
                           if b.expiry_date >= timezone.localdate() and s.on_hand(b) > 0],
         "vacant_beds": _vacant_beds(),
