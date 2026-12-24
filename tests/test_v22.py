@@ -121,6 +121,10 @@ class SurgeryTests(Base):
     def test_completing_needs_the_theatre_record_and_clears_the_outstanding_list(self):
         case = self.book()
         self.checklist(case)
+        s.record_pre_op_vitals(self.nurse, case, {"temperature_c": "36.8", "pulse_bpm": "80", "systolic_mmhg": "120",
+        "diastolic_mmhg": "80", "respiratory_rate": "16", "spo2_percent": "98",
+        "weight_kg": "70"})
+        s.add_team_member(self.doctor, case, {"role": "ANAESTHETIST", "name": "Dr Anaes"})
         s.start(self.nurse, case)
         self.assertEqual(s.outstanding(self.enc).count(), 1)
         with self.assertRaises(ValidationError):

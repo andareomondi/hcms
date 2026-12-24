@@ -14,7 +14,7 @@ from staff.permissions import has_capability
 from triage.models import Encounter
 
 from . import services as s
-from .models import TheatreStockBatch, TheatreStockItem, TheatreStockMovement
+from .models import SurgicalConsent, TheatreStockBatch, TheatreStockItem, TheatreStockMovement
 from .models import CANCEL_REASONS, COMPLICATION_KINDS, SurgicalCase, SurgicalProcedure, SurgicalSignOff, SurgicalTeamMember, Theatre, TheatreRecord
 
 LIST_CAPS = (Cap.SURGERY_RECORD, Cap.SURGERY_BOOK)
@@ -59,14 +59,25 @@ def theatre_list(request):
         "cancel_reasons": CANCEL_REASONS, "surgeon": surgeon})
 
 
+PRE_OP_FIELDS = [("temperature_c", "Temperature (°C)"), ("pulse_bpm", "Pulse (bpm)"),
+                 ("systolic_mmhg", "Systolic BP (mmHg)"), ("diastolic_mmhg", "Diastolic BP (mmHg)"),
+                 ("respiratory_rate", "Respiratory rate (per min)"), ("spo2_percent", "SpO2 (%)"),
+                 ("weight_kg", "Weight (kg)")]
+
+
 def _readiness(case, consent, team):
     """What is still outstanding before the case can start. Presentation only: the gates are in services.py."""
     checklist = [{"label": label, "done": bool(getattr(case, field))} for field, label in SurgicalCase.CHECKLIST]
     outstanding = [item["label"] for item in checklist if not item["done"]]
     if consent is None:
         outstanding.append("Signed consent form on file")
+    if case.pre_op_recorded_at is None:
+        outstanding.append("Pre-operative vitals recorded")
+    if not any(m.role == "ANAESTHETIST" for m in team):
+        outstanding.append("Anaesthetist named on the team")
     return {"checklist": checklist, "outstanding": outstanding, "consent_on_file": consent is not None,
-            "team_count": len(team)}
+            "team_count": len(team), "pre_op_recorded": case.pre_op_recorded_at is not None,
+            "anaesthetist_named": any(m.role == "ANAESTHETIST" for m in team)}
 
 
 def case_detail(request, pk):
@@ -91,6 +102,12 @@ def case_detail(request, pk):
         "stock_used": TheatreStockMovement.objects.filter(case=case, kind="USE")
                                                   .select_related("batch__item").order_by("created_at"),
         "consent": consent,
+        "facts": s.case_facts(case),
+        "is_surgeon": request.user.pk == case.surgeon_id,
+        "record": getattr(case, "record", None),
+        "pre_op_fields": PRE_OP_FIELDS,
+        "pre_op_rows": [(label, getattr(case, f"pre_op_{key}")) for key, label in PRE_OP_FIELDS],
+        "relationship_choices": SurgicalConsent.RELATIONSHIP_CHOICES,
         "stock_batches": [b for b in TheatreStockBatch.objects.select_related("item").order_by("expiry_date")
                           if b.expiry_date >= timezone.localdate() and s.on_hand(b) > 0],
         "vacant_beds": _vacant_beds(),
@@ -104,6 +121,11 @@ _RECORDERS = {
     "recovery": lambda u, c, d, f: s.add_recovery_observation(u, c, d),
     "complication": lambda u, c, d, f: s.add_complication(u, c, d),
     "signoff": lambda u, c, d, f: s.sign_off(u, c, d.get("role", "")),
+    "pre_op": lambda u, c, d, f: s.record_pre_op_vitals(u, c, d),
+    "time_out": lambda u, c, d, f: s.time_out(u, c, d),
+    "incision": lambda u, c, d, f: s.incision(u, c, d),
+    "closure": lambda u, c, d, f: s.closure(u, c, d),
+    "sign_out": lambda u, c, d, f: s.sign_out(u, c, d),
 }
 
 

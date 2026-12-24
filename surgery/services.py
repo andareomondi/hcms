@@ -147,6 +147,11 @@ def start(actor, case):
     case = type(case).objects.select_for_update().get(pk=case.pk)
     if case.status != "READY":
         raise ValidationError("Complete the pre-operative checklist before the case starts.")
+    # v1 sign-in gates: pre-operative vitals recorded and an anaesthetist named on the team.
+    if case.pre_op_recorded_at is None:
+        raise ValidationError("Record the pre-operative vitals before the case starts.")
+    if not SurgicalTeamMember.objects.filter(case=case, role="ANAESTHETIST").exists():
+        raise ValidationError("Name the anaesthetist on the team before the case starts.")
     case.status = "IN_THEATRE"
     case.save(update_fields=["status"])
     TheatreRecord.objects.create(case=case, started_at=timezone.now(), recorded_by=actor)
@@ -279,11 +284,14 @@ def record_consent(actor, case, data, upload):
         errors["witnessed_by"] = "Name the witness."
     if relationship not in dict(SurgicalConsent.RELATIONSHIP_CHOICES):
         errors["relationship"] = "Choose who is signing."
-    elif not errors.get("signed_by_name"):
+    else:
         dob = _profile_dob(case.encounter.patient)
-        if dob is not None and is_minor(dob) and relationship == "SELF":
-            errors["relationship"] = "A minor cannot sign their own consent."
-        if dob is not None and not is_minor(dob) and relationship != "SELF":
+        if dob is None:
+            errors["relationship"] = "Record the patient's date of birth before taking consent."
+        elif is_minor(dob):
+            if relationship not in ("PARENT", "LEGAL_GUARDIAN"):
+                errors["relationship"] = "A minor's consent is signed by a parent or legal guardian."
+        elif relationship != "SELF":
             errors["relationship"] = "An adult patient signs their own consent."
     if not typed:
         errors["typed_signature"] = "Type the signer's name as the signature."
@@ -331,11 +339,27 @@ def case_facts(case):
 PRE_OP_REQUIRED = ("pulse_bpm", "systolic_mmhg")
 
 
+def _pre_op_ranges():
+    """Pre-op vital ranges. Each reuses the newborn plausibility range from maternity (copied from v1) for the
+    same measurement. Weight has no newborn range, so it keeps the triage range. Clinicians must review these."""
+    from maternity.services import VITAL_RANGES as BIRTH
+    weight = rules.triage_vitals()["weight_kg"]
+    return {
+        "temperature_c": ("Temperature (°C)", *BIRTH["temperature_c"][1:], 1),
+        "pulse_bpm": ("Pulse (beats per minute)", *BIRTH["heart_rate_bpm"][1:], 0),
+        "systolic_mmhg": ("Systolic blood pressure (mmHg)", *BIRTH["bp_systolic"][1:], 0),
+        "diastolic_mmhg": ("Diastolic blood pressure (mmHg)", *BIRTH["bp_diastolic"][1:], 0),
+        "respiratory_rate": ("Respiratory rate (per minute)", *BIRTH["respiratory_rate"][1:], 0),
+        "spo2_percent": ("Oxygen saturation (%)", *BIRTH["spo2_percent"][1:], 0),
+        "weight_kg": (weight[0], weight[1], weight[2], weight[4]),
+    }
+
+
 def _parse_pre_op_vitals(data):
-    """Range-checks the pre-op vitals against the triage ranges. Blank means not measured, except the
-    required pair. Returns (clean, errors); clean maps the rules key to a Decimal or int, or None."""
+    """Range-checks the pre-op vitals. Blank means not measured, except the required pair.
+    Returns (clean, errors); clean maps the field key to a Decimal or int, or None."""
     clean, errors = {}, {}
-    for key, (label, low, high, _required, places) in rules.triage_vitals().items():
+    for key, (label, low, high, places) in _pre_op_ranges().items():
         raw = str(data.get(key) or "").strip()
         if not raw:
             clean[key] = None

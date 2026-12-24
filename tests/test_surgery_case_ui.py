@@ -32,11 +32,11 @@ class SurgicalCaseUITests(Base):
         self.assertContains(response, "Theatre 9")
         self.assertContains(response, "Status: Booked")
         self.assertContains(response, "Readiness to start")
-        self.assertContains(response, "6 outstanding before this case can start")
+        self.assertContains(response, "8 outstanding before this case can start")
         for _field, label in SurgicalCase.CHECKLIST:
             self.assertContains(response, label)
         self.assertContains(response, "Signed consent form on file")
-        self.assertContains(response, "Team named")
+        self.assertContains(response, "Anaesthetist named on the team")
         # Sign-off shows both signatories as outstanding.
         self.assertContains(response, "Surgeon")
         self.assertContains(response, "Anaesthetist")

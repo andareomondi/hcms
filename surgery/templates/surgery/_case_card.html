@@ -6,6 +6,7 @@
             <p class="text-sm font-semibold text-slate-800">{{ c.procedure.name }}</p>
             <p class="text-sm text-slate-600">{{ c.theatre.name }} · {{ c.scheduled_start|date:"d M Y H:i" }} · {{ c.expected_minutes }} min · {{ c.get_priority_display }}</p>
             <p class="text-xs text-slate-600">{{ c.indication }}</p>
+            {% if facts %}<p class="text-xs text-slate-700 font-semibold">Age {{ facts.age|default:"not recorded" }} · {{ facts.category }} · Owed {{ facts.owed }}</p>{% endif %}
         </div>
         <span class="inline-flex items-center rounded-full px-3 py-1 text-xs font-bold {% if c.status == 'READY' %}bg-emerald-100 text-emerald-800 ring-1 ring-emerald-300{% elif c.status == 'IN_THEATRE' %}bg-sky-100 text-sky-800 ring-1 ring-sky-300{% elif c.status == 'COMPLETED' %}bg-slate-800 text-white{% elif c.status == 'CANCELLED' or c.status == 'POSTPONED' %}bg-rose-100 text-rose-800 ring-1 ring-rose-300{% else %}bg-slate-100 text-slate-800 ring-1 ring-slate-300{% endif %}">Status: {{ c.get_status_display }}{% if c.status_reason %} · {{ c.status_reason }}{% endif %}</span>
     </header>
@@ -28,8 +29,12 @@
                 <span class="text-xs font-bold {% if readiness.consent_on_file %}text-emerald-700{% else %}text-amber-700{% endif %}">{% if readiness.consent_on_file %}✓ Done{% else %}○ Outstanding{% endif %}</span>
             </li>
             <li class="flex items-center justify-between gap-2 rounded-lg bg-white/70 px-3 py-2">
-                <span>Team named <span class="text-xs text-slate-500">(not checked before start)</span></span>
-                <span class="text-xs font-bold {% if readiness.team_count %}text-emerald-700{% else %}text-slate-600{% endif %}">{% if readiness.team_count %}{{ readiness.team_count }} named{% else %}None yet{% endif %}</span>
+                <span>Pre-operative vitals recorded</span>
+                <span class="text-xs font-bold {% if readiness.pre_op_recorded %}text-emerald-700{% else %}text-amber-700{% endif %}">{% if readiness.pre_op_recorded %}✓ Done{% else %}○ Outstanding{% endif %}</span>
+            </li>
+            <li class="flex items-center justify-between gap-2 rounded-lg bg-white/70 px-3 py-2">
+                <span>Anaesthetist named on the team</span>
+                <span class="text-xs font-bold {% if readiness.anaesthetist_named %}text-emerald-700{% else %}text-amber-700{% endif %}">{% if readiness.anaesthetist_named %}✓ Done{% else %}○ Outstanding{% endif %}</span>
             </li>
         </ul>
     </div>

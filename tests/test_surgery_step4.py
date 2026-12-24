@@ -45,6 +45,10 @@ class SurgeryStep4Tests(Base):
         self.consent()
         s.update_checklist(self.doctor, self.case, self.all_on)
         self.case.refresh_from_db()
+        s.record_pre_op_vitals(self.doctor, self.case, {"temperature_c": "36.8", "pulse_bpm": "80", "systolic_mmhg": "120",
+        "diastolic_mmhg": "80", "respiratory_rate": "16", "spo2_percent": "98",
+        "weight_kg": "70"})
+        s.add_team_member(self.doctor, self.case, {"role": "ANAESTHETIST", "name": "Dr Anaes"})
         s.start(self.doctor, self.case)
         self.case.refresh_from_db()
         record = self.case.record

@@ -43,6 +43,10 @@ class TheatreStockTests(Base):
                          SimpleUploadedFile("c.pdf", b"%PDF", content_type="application/pdf"))
         s.update_checklist(self.doctor, self.case, {f: "on" for f, _ in SurgicalCase.CHECKLIST})
         self.case.refresh_from_db()
+        s.record_pre_op_vitals(self.doctor, self.case, {"temperature_c": "36.8", "pulse_bpm": "80", "systolic_mmhg": "120",
+        "diastolic_mmhg": "80", "respiratory_rate": "16", "spo2_percent": "98",
+        "weight_kg": "70"})
+        s.add_team_member(self.doctor, self.case, {"role": "ANAESTHETIST", "name": "Dr Anaes"})
         s.start(self.doctor, self.case)
         self.case.refresh_from_db()
         self.case.record.started_at = timezone.now() - timedelta(hours=2)
@@ -120,6 +124,10 @@ class PostOpBedTests(Base):
                          SimpleUploadedFile("c.pdf", b"%PDF", content_type="application/pdf"))
         s.update_checklist(self.doctor, self.case, {f: "on" for f, _ in SurgicalCase.CHECKLIST})
         self.case.refresh_from_db()
+        s.record_pre_op_vitals(self.doctor, self.case, {"temperature_c": "36.8", "pulse_bpm": "80", "systolic_mmhg": "120",
+        "diastolic_mmhg": "80", "respiratory_rate": "16", "spo2_percent": "98",
+        "weight_kg": "70"})
+        s.add_team_member(self.doctor, self.case, {"role": "ANAESTHETIST", "name": "Dr Anaes"})
         s.start(self.doctor, self.case)
         self.case.refresh_from_db()
         self.case.record.started_at = timezone.now() - timedelta(hours=2)
