@@ -37,11 +37,16 @@ class TheatreStockTests(Base):
             "procedure": str(self.procedure.pk), "theatre": str(self.theatre.pk),
             "scheduled_start": future().isoformat(timespec="minutes"), "expected_minutes": "60",
             "priority": "ROUTINE", "indication": "Gallstones"})
-        s.record_consent(self.doctor, self.case, {"signed_by_name": "A", "witnessed_by": "B",
+        s.record_consent(self.doctor, self.case, {"signed_by_name": "Ann Wanjiru", "witnessed_by": "B",
+                                                  "relationship": "SELF", "typed_signature": "Ann Wanjiru",
                                                   "signed_at": timezone.now().isoformat(timespec="minutes")},
                          SimpleUploadedFile("c.pdf", b"%PDF", content_type="application/pdf"))
         s.update_checklist(self.doctor, self.case, {f: "on" for f, _ in SurgicalCase.CHECKLIST})
         self.case.refresh_from_db()
+        s.record_pre_op_vitals(self.doctor, self.case, {"temperature_c": "36.8", "pulse_bpm": "80", "systolic_mmhg": "120",
+        "diastolic_mmhg": "80", "respiratory_rate": "16", "spo2_percent": "98",
+        "weight_kg": "70"})
+        s.add_team_member(self.doctor, self.case, {"role": "ANAESTHETIST", "name": "Dr Anaes"})
         s.start(self.doctor, self.case)
         self.case.refresh_from_db()
         self.case.record.started_at = timezone.now() - timedelta(hours=2)
@@ -113,11 +118,16 @@ class PostOpBedTests(Base):
             "procedure": str(self.procedure.pk), "theatre": str(self.theatre.pk),
             "scheduled_start": future().isoformat(timespec="minutes"), "expected_minutes": "60",
             "priority": "ROUTINE", "indication": "Appendicitis"})
-        s.record_consent(self.doctor, self.case, {"signed_by_name": "A", "witnessed_by": "B",
+        s.record_consent(self.doctor, self.case, {"signed_by_name": "Ann Wanjiru", "witnessed_by": "B",
+                                                  "relationship": "SELF", "typed_signature": "Ann Wanjiru",
                                                   "signed_at": timezone.now().isoformat(timespec="minutes")},
                          SimpleUploadedFile("c.pdf", b"%PDF", content_type="application/pdf"))
         s.update_checklist(self.doctor, self.case, {f: "on" for f, _ in SurgicalCase.CHECKLIST})
         self.case.refresh_from_db()
+        s.record_pre_op_vitals(self.doctor, self.case, {"temperature_c": "36.8", "pulse_bpm": "80", "systolic_mmhg": "120",
+        "diastolic_mmhg": "80", "respiratory_rate": "16", "spo2_percent": "98",
+        "weight_kg": "70"})
+        s.add_team_member(self.doctor, self.case, {"role": "ANAESTHETIST", "name": "Dr Anaes"})
         s.start(self.doctor, self.case)
         self.case.refresh_from_db()
         self.case.record.started_at = timezone.now() - timedelta(hours=2)

@@ -14,6 +14,8 @@
         <nav aria-label="Case sections" class="lg:sticky lg:top-4 bg-white rounded-2xl shadow-sm border border-slate-200 p-3">
             <ul class="space-y-1 text-sm">
                 <li><a href="#consent" class="flex justify-between items-center rounded-lg px-3 py-2 font-semibold text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">Consent <span class="text-xs {% if consent %}text-emerald-700{% else %}text-amber-700{% endif %}">{% if consent %}On file{% else %}Not on file{% endif %}</span></a></li>
+                <li><a href="#pre-op" class="flex justify-between items-center rounded-lg px-3 py-2 font-semibold text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">Pre-operative vitals <span class="text-xs {% if c.pre_op_recorded_at %}text-emerald-700{% else %}text-amber-700{% endif %}">{% if c.pre_op_recorded_at %}Recorded{% else %}Not recorded{% endif %}</span></a></li>
+                <li><a href="#checkpoints" class="flex justify-between items-center rounded-lg px-3 py-2 font-semibold text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">Theatre checkpoints <span class="text-xs font-bold text-slate-500">{% if record %}{% if record.sign_out_at %}Signed out{% elif record.closure_at %}Closed{% elif record.incision_at %}Incised{% elif record.time_out_at %}Timed out{% else %}Started{% endif %}{% else %}Not started{% endif %}</span></a></li>
                 <li><a href="#team" class="flex justify-between items-center rounded-lg px-3 py-2 font-semibold text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">Team <span class="text-xs font-bold text-slate-500">{{ team|length }}</span></a></li>
                 <li><a href="#anaesthesia" class="flex justify-between items-center rounded-lg px-3 py-2 font-semibold text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">Anaesthesia events <span class="text-xs font-bold text-slate-500">{{ events|length }}</span></a></li>
                 <li><a href="#recovery" class="flex justify-between items-center rounded-lg px-3 py-2 font-semibold text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">Recovery observations <span class="text-xs font-bold text-slate-500">{{ observations|length }}</span></a></li>
@@ -30,12 +32,16 @@
                     <span class="text-xs font-bold {% if consent %}text-emerald-700{% else %}text-amber-700{% endif %}">{% if consent %}On file{% else %}Not on file{% endif %}</span>
                 </div>
                 {% if consent %}
-                <p class="text-sm">{{ consent.signed_by_name }} signed {{ consent.signed_at|date:"d M Y H:i" }}, witnessed by {{ consent.witnessed_by }}.</p>
+                <p class="text-sm">{{ consent.signed_by_name }} signed {{ consent.signed_at|date:"d M Y H:i" }}, witnessed by {{ consent.witnessed_by }}. Relationship: {{ consent.get_relationship_display|default:"not recorded" }}. Typed signature: {{ consent.typed_signature|default:"not recorded" }}.</p>
                 <a class="inline-block text-teal-700 font-bold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 rounded" href="{{ consent.form.url }}">Open form</a>
                 {% elif c.status == "BOOKED" or c.status == "READY" %}
                 <form method="post" action="{% url 'surgery:record' c.pk 'consent' %}" enctype="multipart/form-data" class="grid grid-cols-1 md:grid-cols-2 gap-3">{% csrf_token %}
                     <label class="block text-xs font-semibold text-slate-600">Signed by
                         <input name="signed_by_name" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"></label>
+                    <label class="block text-xs font-semibold text-slate-600">Who is signing
+                        <select name="relationship" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"><option value="">Choose</option>{% for v, l in relationship_choices %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></label>
+                    <label class="block text-xs font-semibold text-slate-600">Typed signature (type the signer's full name)
+                        <input name="typed_signature" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"></label>
                     <label class="block text-xs font-semibold text-slate-600">Witness
                         <input name="witnessed_by" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"></label>
                     <label class="block text-xs font-semibold text-slate-600">Signed at
@@ -45,6 +51,57 @@
                     <button class="bg-teal-700 text-white rounded-lg px-4 py-2 text-sm font-semibold hover:bg-teal-800 w-fit md:col-span-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:ring-offset-2">Save consent</button>
                 </form>
                 {% else %}<p class="text-sm text-slate-600">No consent form on file.</p>{% endif %}
+            </section>
+
+            <section id="pre-op" aria-labelledby="pre-op-title" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4 text-sm scroll-mt-4">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h2 id="pre-op-title" class="font-bold text-slate-900">Pre-operative vitals</h2>
+                    <span class="text-xs font-bold {% if c.pre_op_recorded_at %}text-emerald-700{% else %}text-amber-700{% endif %}">{% if c.pre_op_recorded_at %}Recorded{% else %}Not recorded{% endif %}</span>
+                </div>
+                {% if c.pre_op_recorded_at %}
+                <dl class="grid grid-cols-2 md:grid-cols-4 gap-3">
+                    {% for label, value in pre_op_rows %}<div><dt class="text-xs font-semibold text-slate-500">{{ label }}</dt><dd class="font-semibold">{{ value|default:"-" }}</dd></div>{% endfor %}
+                </dl>
+                <p class="text-xs text-slate-600">Recorded {{ c.pre_op_recorded_at|date:"d M Y H:i" }} by {{ c.pre_op_recorded_by.get_full_name|default:c.pre_op_recorded_by.email }}. Values cannot be changed after recording.</p>
+                {% elif c.status == "BOOKED" or c.status == "READY" %}
+                <form method="post" action="{% url 'surgery:record' c.pk 'pre_op' %}" class="grid grid-cols-2 md:grid-cols-4 gap-3">{% csrf_token %}
+                    {% for key, label in pre_op_fields %}<label class="block text-xs font-semibold text-slate-600">{{ label }}{% if key == "pulse_bpm" or key == "systolic_mmhg" %} <span class="text-rose-700">*</span>{% endif %}
+                        <input name="{{ key }}" inputmode="decimal" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"></label>{% endfor %}
+                    <p class="col-span-2 md:col-span-4 text-xs text-slate-600">Pulse and systolic pressure are required. Ranges are the newborn plausibility limits reused from maternity; clinicians must review them.</p>
+                    <button class="bg-teal-700 text-white rounded-lg px-4 py-2 text-sm font-semibold hover:bg-teal-800 w-fit col-span-2 md:col-span-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:ring-offset-2">Save pre-operative vitals</button>
+                </form>
+                {% else %}<p class="text-sm text-slate-600">Not recorded.</p>{% endif %}
+            </section>
+
+            <section id="checkpoints" aria-labelledby="checkpoints-title" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4 text-sm scroll-mt-4">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h2 id="checkpoints-title" class="font-bold text-slate-900">Theatre checkpoints</h2>
+                    <span class="text-xs text-slate-600">Recorded in order: time-out, incision, closure, sign-out</span>
+                </div>
+                <ol class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <li class="rounded-lg border border-slate-200 p-3 space-y-2"><p class="font-semibold">Time-out {% if record.time_out_at %}<span class="text-xs text-emerald-700">· {{ record.time_out_at|date:"d M H:i" }}</span>{% endif %}</p>
+                        {% if record.time_out_note %}<p class="text-xs">{{ record.time_out_note }}</p>{% endif %}
+                        {% if record and not record.time_out_at and c.status == "IN_THEATRE" %}
+                        <form method="post" action="{% url 'surgery:record' c.pk 'time_out' %}" class="space-y-2">{% csrf_token %}
+                            <textarea name="time_out_note" rows="2" minlength="10" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" placeholder="Identity, site and procedure confirmed (at least 10 characters)"></textarea>
+                            <button class="bg-teal-700 text-white rounded-lg px-4 py-2 text-sm font-semibold hover:bg-teal-800">Record time-out</button></form>
+                        {% endif %}</li>
+                    <li class="rounded-lg border border-slate-200 p-3 space-y-2"><p class="font-semibold">Incision {% if record.incision_at %}<span class="text-xs text-emerald-700">· {{ record.incision_at|date:"d M H:i" }}</span>{% endif %}</p>
+                        {% if record and not record.incision_at and record.time_out_at and c.status == "IN_THEATRE" and is_surgeon %}
+                        <form method="post" action="{% url 'surgery:record' c.pk 'incision' %}">{% csrf_token %}<button class="bg-teal-700 text-white rounded-lg px-4 py-2 text-sm font-semibold hover:bg-teal-800">Record incision now</button></form>
+                        {% endif %}</li>
+                    <li class="rounded-lg border border-slate-200 p-3 space-y-2"><p class="font-semibold">Closure {% if record.closure_at %}<span class="text-xs text-emerald-700">· {{ record.closure_at|date:"d M H:i" }}</span>{% endif %}</p>
+                        {% if record and not record.closure_at and record.incision_at and c.status == "IN_THEATRE" and is_surgeon %}
+                        <form method="post" action="{% url 'surgery:record' c.pk 'closure' %}">{% csrf_token %}<button class="bg-teal-700 text-white rounded-lg px-4 py-2 text-sm font-semibold hover:bg-teal-800">Record closure now</button></form>
+                        {% endif %}</li>
+                    <li class="rounded-lg border border-slate-200 p-3 space-y-2"><p class="font-semibold">Sign-out {% if record.sign_out_at %}<span class="text-xs text-emerald-700">· {{ record.sign_out_at|date:"d M H:i" }}</span>{% endif %}</p>
+                        {% if record.sign_out_note %}<p class="text-xs">{{ record.sign_out_note }}</p>{% endif %}
+                        {% if record and not record.sign_out_at and record.closure_at and c.status == "IN_THEATRE" %}
+                        <form method="post" action="{% url 'surgery:record' c.pk 'sign_out' %}" class="space-y-2">{% csrf_token %}
+                            <textarea name="sign_out_note" rows="2" minlength="10" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" placeholder="Instrument, swab and sharps counts and specimens (at least 10 characters)"></textarea>
+                            <button class="bg-teal-700 text-white rounded-lg px-4 py-2 text-sm font-semibold hover:bg-teal-800">Record sign-out</button></form>
+                        {% endif %}</li>
+                </ol>
             </section>
 
             <section id="team" aria-labelledby="team-title" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4 text-sm scroll-mt-4">
