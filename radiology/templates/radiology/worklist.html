@@ -1,105 +1,273 @@
 {% extends "base.html" %} {% block title %}Imaging worklist{% endblock %} {% block content %}
+{% comment %}
+Imaging worklist. Presentation only: every form action, method and field name is the same as before, and the
+server still refuses what the template hides (capabilities are checked in views and services).
+{% endcomment %}
 <div class="space-y-6">
-    <div>
-        <h1 class="text-2xl font-bold text-slate-900">Imaging worklist</h1>
-        <p class="text-sm text-slate-500">Ordered, arrived, performed, reported, verified, released. A report must be verified by a different radiologist before the doctor sees it.</p>
-    </div>
-    <div class="flex flex-wrap gap-2 text-xs font-bold">
-        <a href="?status=open" class="px-3 py-1.5 rounded-full border {% if status == 'open' %}bg-teal-600 text-white border-teal-600{% else %}bg-white text-slate-700 border-slate-300{% endif %}">Open</a>
-        {% for code, label in statuses %}
-        <a href="?status={{ code }}" class="px-3 py-1.5 rounded-full border {% if status == code %}bg-teal-600 text-white border-teal-600{% else %}bg-white text-slate-700 border-slate-300{% endif %}">{{ label }}</a>
-        {% endfor %}
-    </div>
-    <div class="flex flex-wrap items-center gap-2 text-xs">
-        <a href="?status={{ status }}&modality=" class="px-3 py-1.5 rounded-full border border-slate-300 bg-white font-bold">All</a>
-        <a href="?status={{ status }}&modality=ULTRASOUND" class="px-3 py-1.5 rounded-full border border-slate-300 bg-white font-bold">Ultrasound</a>
-        <a href="?status={{ status }}&modality=XRAY" class="px-3 py-1.5 rounded-full border border-slate-300 bg-white font-bold">X-ray</a>
-        <form method="get" class="flex gap-1 ml-auto">
-            <input type="hidden" name="status" value="{{ status }}"><input type="hidden" name="modality" value="{{ modality }}">
-            <input name="q" value="{{ query }}" placeholder="Patient number" class="border rounded-lg px-2 py-1">
-            <button class="font-bold text-teal-700">Search</button>
-        </form>
-        <span class="w-full text-slate-600">On duty: {% for u in on_duty %}{{ u.get_full_name|default:u.email }}{% if not forloop.last %}, {% endif %}{% empty %}nobody clocked in{% endfor %}</span>
-    </div>
-    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-x-auto">
-        <table class="min-w-full text-sm">
-            <thead class="bg-slate-50 text-xs uppercase text-slate-600">
-                <tr><th class="text-left px-4 py-2">Patient</th><th class="text-left px-4 py-2">Study</th><th class="text-left px-4 py-2">Status</th><th class="text-left px-4 py-2">Report</th><th class="text-left px-4 py-2">Action</th></tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100">
-            {% for row in rows %}
-                {% with o=row.order r=row.report %}
-                <tr>
-                    <td class="px-4 py-2"><div class="font-semibold">{{ row.name }}</div><div class="text-xs text-slate-500">{{ o.encounter.patient.hospital_number }} · {{ o.get_priority_display }}</div></td>
-                    <td class="px-4 py-2">{{ o.procedure.name }}{% if row.contrast %} <span class="rounded bg-amber-100 px-1 text-xs text-amber-800">contrast</span>{% endif %} <span class="text-xs text-slate-500">{{ o.procedure.get_modality_display }}{% if o.body_side %} · {{ o.body_side }}{% endif %}</span><div class="text-xs text-slate-600">{{ o.indication }}</div>
-                        {% for s in row.studies %}
-                        <div class="mt-2 rounded border border-slate-200 p-2 text-xs">
-                            {% if s.file %}
-                            <div class="font-semibold">{{ s.original_name }} · {{ s.file_size|filesizeformat }}</div>
-                            <div class="break-all text-slate-500">SHA-256 {{ s.file_sha256 }}</div>
-                            <div class="text-slate-500">{{ s.recorded_by.get_full_name|default:s.recorded_by.email }} · {{ s.recorded_at|date:"Y-m-d H:i" }}</div>
-                            <a href="{% url 'radiology:study_file' s.pk %}" target="_blank" rel="noopener" class="font-bold text-teal-700">View</a>
-                            · <a href="{% url 'radiology:study_file' s.pk %}?download=1" class="font-bold text-teal-700">Download</a>
-                            {% else %}
-                            <div class="text-slate-600">Study recorded{% if s.dicom_reference %}: {{ s.dicom_reference }}{% endif %}</div>
-                            {% endif %}
-                        </div>
-                        {% endfor %}
-                    </td>
-                    <td class="px-4 py-2">{{ o.get_status_display }}
-                        {% if row.needs_credit %}<div class="text-xs text-rose-700 font-bold">Unpaid: scan blocked</div>{% endif %}
-                        {% if row.needs_credit and row.can_credit %}
-                        <form method="post" action="{% url 'radiology:approve_credit' o.pk %}" class="flex gap-1 mt-1">{% csrf_token %}
-                            <input name="reason" required placeholder="Credit reason" class="border rounded-lg px-2 py-1 text-xs w-32">
-                            <button class="text-xs font-bold text-teal-700">Approve credit</button>
-                        </form>{% endif %}
-                        {% if o.status == "ORDERED" or o.status == "ARRIVED" %}
-                            {% if can_cancel %}
-                            <form method="post" action="{% url 'radiology:cancel' o.pk %}" class="flex gap-1 mt-1">{% csrf_token %}
-                                <input name="reason" required placeholder="Cancel reason" class="border rounded-lg px-2 py-1 text-xs w-32">
-                                <button class="text-xs font-bold text-rose-700">Cancel scan</button>
-                            </form>{% endif %}
-                        {% endif %}
-                        {% if caps.RADIOLOGY_PERFORM and o.status != "ORDERED" and o.status != "CANCELLED" %}
-                        <form method="post" action="{% url 'radiology:add_study' o.pk %}" class="flex gap-1 mt-1">{% csrf_token %}
-                            <input name="dicom_reference" placeholder="DICOM link or UID" class="border rounded-lg px-2 py-1 text-xs w-32">
-                            <button class="text-xs font-bold text-teal-700">Record study</button>
-                        </form>{% endif %}
-                    </td>
-                    <td class="px-4 py-2 text-xs">{% if r %}<div><span class="font-bold">Impression:</span> {{ r.impression }}</div>{% if r.critical %}<div class="text-rose-600 font-bold">Critical finding</div>{% endif %}{% if r.verified_by %}<div class="text-emerald-700">Verified</div>{% else %}<div class="text-slate-500">Not yet verified</div>{% endif %}{% else %}—{% endif %}</td>
-                    <td class="px-4 py-2">
-                        {% if o.status == "ORDERED" and caps.RADIOLOGY_PERFORM %}
-                        <form method="post" action="{% url 'radiology:action' o.pk %}">{% csrf_token %}<input type="hidden" name="action" value="arrive"><button class="text-teal-700 font-bold text-xs">Patient arrived</button></form>
-                        {% elif o.status == "ARRIVED" and caps.RADIOLOGY_PERFORM %}
-                        <form method="post" action="{% url 'radiology:action' o.pk %}">{% csrf_token %}<input type="hidden" name="action" value="perform"><button class="text-teal-700 font-bold text-xs">Study performed</button></form>
-                        {% elif o.status == "PERFORMED" and caps.RADIOLOGY_REPORT %}
-                        <form method="post" action="{% url 'radiology:action' o.pk %}" enctype="multipart/form-data" class="flex flex-col gap-1" novalidate>{% csrf_token %}<input type="hidden" name="action" value="report">
-                            <textarea name="findings" required rows="2" placeholder="Findings" class="border rounded-lg px-2 py-1 text-xs"></textarea>
-                            <textarea name="impression" required rows="2" placeholder="Impression" class="border rounded-lg px-2 py-1 text-xs"></textarea>
-                            <label class="text-[10px] font-bold uppercase tracking-wider text-slate-600">Attach Scan File (DICOM / PDF / Image)</label>
-                            <input type="file" name="file" accept=".dcm,.dicom,.pdf,.png,.jpg,.jpeg" class="text-xs">
-                            <label class="text-xs flex items-center gap-1"><input type="checkbox" name="critical"> Critical finding</label>
-                            <button class="text-teal-700 font-bold text-xs text-left">Save report</button></form>
-                        {% elif o.status == "REPORTED" and caps.RADIOLOGY_VERIFY %}
-                        <form method="post" action="{% url 'radiology:action' o.pk %}" class="flex flex-col gap-1">{% csrf_token %}<input type="hidden" name="action" value="verify"><input name="reason" placeholder="Reason, only if you wrote this report" class="border rounded-lg px-2 py-1 text-xs"><button class="text-teal-700 font-bold text-xs text-left">Verify</button></form>
-                        {% elif o.status == "VERIFIED" and caps.RADIOLOGY_VERIFY %}
-                        <form method="post" action="{% url 'radiology:action' o.pk %}">{% csrf_token %}<input type="hidden" name="action" value="release"><button class="text-teal-700 font-bold text-xs">Release to doctor</button></form>
-                        {% elif o.status == "RELEASED" and caps.RADIOLOGY_REPORT %}
-                        <form method="post" action="{% url 'radiology:action' o.pk %}" class="flex flex-col gap-1" novalidate>{% csrf_token %}<input type="hidden" name="action" value="amend">
-                            <textarea name="findings" required rows="2" placeholder="Corrected findings" class="border rounded-lg px-2 py-1 text-xs">{{ r.findings }}</textarea>
-                            <textarea name="impression" required rows="2" placeholder="Corrected impression" class="border rounded-lg px-2 py-1 text-xs">{{ r.impression }}</textarea>
-                            <input name="reason" required placeholder="Reason for amendment" class="border rounded-lg px-2 py-1 text-xs">
-                            <button class="text-amber-700 font-bold text-xs text-left">Amend (new version)</button></form>
-                        {% else %}<span class="text-xs text-slate-400">—</span>{% endif %}
-                    </td>
-                </tr>
-                {% endwith %}
-            {% empty %}
-                <tr><td colspan="5" class="px-4 py-6 text-center text-slate-500 italic">No orders here.</td></tr>
+    <header>
+        <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Imaging worklist</h1>
+        <p class="text-sm text-slate-500 mt-0.5">Ordered, arrived, performed, reported, verified, released. A report must be verified by a different radiologist before the doctor sees it.</p>
+    </header>
+
+    <!-- Orders by state -->
+    <section aria-labelledby="rwl-state-heading">
+        <h2 id="rwl-state-heading" class="text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">Orders by state</h2>
+        <dl class="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-3">
+            {% for tab in tabs %}
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-3">
+                <dt class="text-[11px] font-bold uppercase tracking-wider text-slate-500">{{ tab.label }}</dt>
+                <dd class="text-2xl font-extrabold text-slate-900 tabular-nums">{{ tab.count }}</dd>
+            </div>
             {% endfor %}
-            </tbody>
-        </table>
+        </dl>
+    </section>
+
+    <!-- State tabs -->
+    <nav aria-label="Filter orders by state" class="overflow-x-auto -mx-1 px-1">
+        <ul class="flex gap-2 min-w-max">
+            {% for tab in tabs %}
+            <li>
+                <a href="?status={{ tab.code }}{% if modality %}&amp;modality={{ modality|urlencode }}{% endif %}{% if query %}&amp;q={{ query|urlencode }}{% endif %}"
+                   {% if status == tab.code %}aria-current="page"{% endif %}
+                   class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-sm font-bold whitespace-nowrap transition focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:ring-offset-2 {% if status == tab.code %}bg-teal-600 text-white border-teal-600{% else %}bg-white text-slate-700 border-slate-300 hover:bg-slate-50{% endif %}">
+                    {{ tab.label }}
+                    <span class="rounded-full px-2 py-0.5 text-xs tabular-nums {% if status == tab.code %}bg-white/20 text-white{% else %}bg-slate-100 text-slate-700{% endif %}">{{ tab.count }}</span>
+                </a>
+            </li>
+            {% endfor %}
+        </ul>
+    </nav>
+
+    <!-- Filters and search -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex flex-col lg:flex-row lg:items-center gap-4">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-600" id="rwl-modality-label">Modality</span>
+            <div class="flex flex-wrap gap-2 text-xs" role="group" aria-labelledby="rwl-modality-label">
+                <a href="?status={{ status }}&amp;modality={% if query %}&amp;q={{ query|urlencode }}{% endif %}" {% if not modality %}aria-current="page"{% endif %} class="px-3 py-1.5 rounded-full border font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 {% if not modality %}bg-teal-600 text-white border-teal-600{% else %}bg-white text-slate-700 border-slate-300 hover:bg-slate-50{% endif %}">All</a>
+                <a href="?status={{ status }}&amp;modality=ULTRASOUND{% if query %}&amp;q={{ query|urlencode }}{% endif %}" {% if modality == "ULTRASOUND" %}aria-current="page"{% endif %} class="px-3 py-1.5 rounded-full border font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 {% if modality == 'ULTRASOUND' %}bg-teal-600 text-white border-teal-600{% else %}bg-white text-slate-700 border-slate-300 hover:bg-slate-50{% endif %}">Ultrasound</a>
+                <a href="?status={{ status }}&amp;modality=XRAY{% if query %}&amp;q={{ query|urlencode }}{% endif %}" {% if modality == "XRAY" %}aria-current="page"{% endif %} class="px-3 py-1.5 rounded-full border font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 {% if modality == 'XRAY' %}bg-teal-600 text-white border-teal-600{% else %}bg-white text-slate-700 border-slate-300 hover:bg-slate-50{% endif %}">X-ray</a>
+            </div>
+        </div>
+        <form method="get" role="search" class="flex flex-col sm:flex-row sm:items-end gap-2 lg:ml-auto">
+            <input type="hidden" name="status" value="{{ status }}"><input type="hidden" name="modality" value="{{ modality }}">
+            <div>
+                <label for="rwl-search" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Patient number</label>
+                <input id="rwl-search" name="q" value="{{ query }}" placeholder="Patient number"
+                       class="w-full sm:w-56 border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">
+            </div>
+            <button class="min-h-10 px-4 rounded-xl bg-teal-600 text-white text-sm font-bold hover:bg-teal-700 shadow-sm transition focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:ring-offset-2">Search</button>
+        </form>
+        <p class="text-xs text-slate-600 lg:w-full">On duty: {% for u in on_duty %}{{ u.get_full_name|default:u.email }}{% if not forloop.last %}, {% endif %}{% empty %}nobody clocked in{% endfor %}</p>
     </div>
-    {% include "includes/_pagination.html" with page_obj=page_obj param="page" %}
+
+    <!-- Orders table -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden" aria-labelledby="rwl-table-heading">
+        <div class="px-4 py-3 bg-slate-50/50 border-b border-slate-200 flex flex-wrap justify-between items-center gap-2">
+            <h2 id="rwl-table-heading" class="font-bold text-slate-800 text-xs uppercase tracking-wider">Orders</h2>
+            <span class="text-xs font-semibold text-slate-500">{{ page_obj.paginator.count }} in this view</span>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full min-w-[1000px] text-sm text-left">
+                <caption class="sr-only">Radiology orders for the selected state, with actions for each order</caption>
+                <thead class="bg-slate-100/70 text-slate-600 text-xs uppercase tracking-wider border-b border-slate-200">
+                    <tr>
+                        <th scope="col" class="px-4 py-3">Patient</th>
+                        <th scope="col" class="px-4 py-3">Procedure</th>
+                        <th scope="col" class="px-4 py-3">Modality</th>
+                        <th scope="col" class="px-4 py-3">Priority</th>
+                        <th scope="col" class="px-4 py-3">Ordered</th>
+                        <th scope="col" class="px-4 py-3">Waiting</th>
+                        <th scope="col" class="px-4 py-3">Status</th>
+                        <th scope="col" class="px-4 py-3">Report</th>
+                        <th scope="col" class="px-4 py-3">Action</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                {% for row in rows %}
+                    {% with o=row.order r=row.report %}
+                    <tr class="align-top hover:bg-slate-50/60">
+                        <td class="px-4 py-3">
+                            <div class="font-semibold text-slate-900">{{ row.name }}</div>
+                            <div class="text-xs text-slate-500">{{ o.encounter.patient.hospital_number }}</div>
+                        </td>
+                        <td class="px-4 py-3">
+                            <div class="font-semibold text-slate-900">{{ o.procedure.name }}</div>
+                            {% if row.contrast %}<span class="inline-block mt-1 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-bold text-amber-800">Contrast</span>{% endif %}
+                            {% if o.body_side %}<div class="text-xs text-slate-600 mt-1">Side: {{ o.body_side }}</div>{% endif %}
+                            <div class="text-xs text-slate-600 mt-1 max-w-xs">Indication: {{ o.indication }}</div>
+                        </td>
+                        <td class="px-4 py-3 text-xs text-slate-700 whitespace-nowrap">{{ o.procedure.get_modality_display }}</td>
+                        <td class="px-4 py-3">
+                            {% if o.priority == "URGENT" %}
+                            <span class="inline-flex rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-xs font-bold text-rose-800">{{ o.get_priority_display }}</span>
+                            {% else %}
+                            <span class="inline-flex rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-bold text-slate-700">{{ o.get_priority_display }}</span>
+                            {% endif %}
+                        </td>
+                        <td class="px-4 py-3 text-xs font-mono text-slate-600 whitespace-nowrap">{{ o.ordered_at|date:"Y-m-d H:i" }}</td>
+                        <td class="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">
+                            {% if o.status != "RELEASED" and o.status != "CANCELLED" %}{{ o.ordered_at|timesince }}{% else %}&mdash;{% endif %}
+                        </td>
+                        <td class="px-4 py-3">
+                            {% if o.status == "ORDERED" %}
+                            <span class="inline-flex rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-800">{{ o.get_status_display }}</span>
+                            {% elif o.status == "ARRIVED" %}
+                            <span class="inline-flex rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-xs font-bold text-sky-800">{{ o.get_status_display }}</span>
+                            {% elif o.status == "PERFORMED" %}
+                            <span class="inline-flex rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-xs font-bold text-indigo-800">{{ o.get_status_display }}</span>
+                            {% elif o.status == "REPORTED" %}
+                            <span class="inline-flex rounded-full border border-violet-200 bg-violet-50 px-2.5 py-0.5 text-xs font-bold text-violet-800">{{ o.get_status_display }}</span>
+                            {% elif o.status == "VERIFIED" %}
+                            <span class="inline-flex rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 text-xs font-bold text-teal-800">{{ o.get_status_display }}</span>
+                            {% elif o.status == "RELEASED" %}
+                            <span class="inline-flex rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-800">{{ o.get_status_display }}</span>
+                            {% else %}
+                            <span class="inline-flex rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-xs font-bold text-rose-800">{{ o.get_status_display }}</span>
+                            {% endif %}
+                            {% if row.needs_credit %}<p class="mt-1.5 text-xs font-bold text-rose-700">Unpaid: scan blocked</p>{% endif %}
+                            {% if row.needs_credit and row.can_credit %}
+                            <form method="post" action="{% url 'radiology:approve_credit' o.pk %}" class="mt-2 space-y-1">{% csrf_token %}
+                                <label for="credit-reason-{{ o.pk }}" class="block text-[11px] font-bold text-slate-600">Credit reason</label>
+                                <div class="flex flex-wrap gap-1">
+                                    <input id="credit-reason-{{ o.pk }}" name="reason" required placeholder="Credit reason" class="border border-slate-300 rounded-lg px-2 py-1.5 text-xs w-36 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">
+                                    <button class="min-h-8 px-2 text-xs font-bold text-teal-700 underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 rounded">Approve credit</button>
+                                </div>
+                            </form>
+                            {% endif %}
+                        </td>
+                        <td class="px-4 py-3 text-xs">
+                            {% if r %}
+                            <div><span class="font-bold text-slate-800">Findings:</span> {{ r.findings }}</div>
+                            <div class="mt-1"><span class="font-bold text-slate-800">Impression:</span> {{ r.impression }}</div>
+                            {% if r.critical %}<div class="mt-1 text-rose-700 font-bold">Critical finding</div>{% endif %}
+                            {% if r.verified_by %}<div class="mt-1 text-emerald-700 font-bold">Verified</div>{% else %}<div class="mt-1 text-slate-600">Not yet verified</div>{% endif %}
+                            {% else %}
+                            <span class="text-slate-400">&mdash;</span>
+                            {% endif %}
+                        </td>
+                        <td class="px-4 py-3">
+                            <div class="flex flex-col items-start gap-2">
+                            {% if o.status == "ORDERED" and caps.RADIOLOGY_PERFORM %}
+                                <form method="post" action="{% url 'radiology:action' o.pk %}">{% csrf_token %}<input type="hidden" name="action" value="arrive"><button class="text-teal-700 font-bold text-xs underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 rounded px-1 py-1">Patient arrived</button></form>
+                            {% elif o.status == "ARRIVED" and caps.RADIOLOGY_PERFORM %}
+                                <form method="post" action="{% url 'radiology:action' o.pk %}">{% csrf_token %}<input type="hidden" name="action" value="perform"><button class="text-teal-700 font-bold text-xs underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 rounded px-1 py-1">Study performed</button></form>
+                            {% elif o.status == "REPORTED" and caps.RADIOLOGY_VERIFY %}
+                                <form method="post" action="{% url 'radiology:action' o.pk %}" class="space-y-1">{% csrf_token %}<input type="hidden" name="action" value="verify">
+                                    <label for="verify-reason-{{ o.pk }}" class="block text-[11px] font-bold text-slate-600">Reason (only if you wrote this report)</label>
+                                    <input id="verify-reason-{{ o.pk }}" name="reason" placeholder="Reason, only if you wrote this report" class="w-48 border border-slate-300 rounded-lg px-2 py-1.5 text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">
+                                    <button class="text-teal-700 font-bold text-xs underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 rounded px-1 py-1">Verify</button></form>
+                            {% elif o.status == "VERIFIED" and caps.RADIOLOGY_VERIFY %}
+                                <form method="post" action="{% url 'radiology:action' o.pk %}">{% csrf_token %}<input type="hidden" name="action" value="release"><button class="text-teal-700 font-bold text-xs underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 rounded px-1 py-1">Release to doctor</button></form>
+                            {% elif o.status == "PERFORMED" and caps.RADIOLOGY_REPORT %}
+                                <span class="text-xs text-slate-600">Report form below</span>
+                            {% elif o.status == "RELEASED" and caps.RADIOLOGY_REPORT %}
+                                <span class="text-xs text-slate-600">Amend form below</span>
+                            {% else %}<span class="text-xs text-slate-400">&mdash;</span>{% endif %}
+
+                            {% if o.status == "ORDERED" or o.status == "ARRIVED" %}
+                                {% if can_cancel %}
+                                <form method="post" action="{% url 'radiology:cancel' o.pk %}" class="space-y-1">{% csrf_token %}
+                                    <label for="cancel-reason-{{ o.pk }}" class="block text-[11px] font-bold text-slate-600">Cancel reason</label>
+                                    <div class="flex flex-wrap gap-1">
+                                        <input id="cancel-reason-{{ o.pk }}" name="reason" required placeholder="Cancel reason" class="border border-slate-300 rounded-lg px-2 py-1.5 text-xs w-36 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">
+                                        <button class="text-rose-700 font-bold text-xs underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 rounded px-1">Cancel scan</button>
+                                    </div>
+                                </form>
+                                {% endif %}
+                            {% endif %}
+                            {% if caps.RADIOLOGY_PERFORM and o.status != "ORDERED" and o.status != "CANCELLED" %}
+                                <form method="post" action="{% url 'radiology:add_study' o.pk %}" class="space-y-1">{% csrf_token %}
+                                    <label for="dicom-{{ o.pk }}" class="block text-[11px] font-bold text-slate-600">DICOM link or UID</label>
+                                    <div class="flex flex-wrap gap-1">
+                                        <input id="dicom-{{ o.pk }}" name="dicom_reference" placeholder="DICOM link or UID" class="border border-slate-300 rounded-lg px-2 py-1.5 text-xs w-36 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">
+                                        <button class="text-teal-700 font-bold text-xs underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 rounded px-1">Record study</button>
+                                    </div>
+                                </form>
+                            {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    <!-- Detail panels for this order: study files and the report form -->
+                    <tr class="bg-slate-50/60 border-b border-slate-200">
+                        <td colspan="9" class="px-4 pb-4 pt-1">
+                            <div class="grid gap-3 lg:grid-cols-2">
+                                <section aria-labelledby="studies-{{ o.pk }}" class="bg-white rounded-xl border border-slate-200 p-3 space-y-2">
+                                    <h3 id="studies-{{ o.pk }}" class="text-xs font-bold uppercase tracking-wider text-slate-600">Study files</h3>
+                                    {% for s in row.studies %}
+                                    <div class="rounded-lg border border-slate-200 p-2.5 text-xs space-y-1">
+                                        {% if s.file %}
+                                        <div class="font-semibold text-slate-900 break-all">{{ s.original_name }} · {{ s.file_size|filesizeformat }}</div>
+                                        <div class="break-all text-slate-600">SHA-256 <span class="font-mono">{{ s.file_sha256 }}</span></div>
+                                        <div class="text-slate-600">{{ s.recorded_by.get_full_name|default:s.recorded_by.email }} · {{ s.recorded_at|date:"Y-m-d H:i" }}</div>
+                                        <div class="flex gap-3 pt-1">
+                                            <a href="{% url 'radiology:study_file' s.pk %}" target="_blank" rel="noopener" class="font-bold text-teal-700 underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 rounded">View</a>
+                                            <a href="{% url 'radiology:study_file' s.pk %}?download=1" class="font-bold text-teal-700 underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 rounded">Download</a>
+                                        </div>
+                                        {% else %}
+                                        <div class="text-slate-600">Study recorded{% if s.dicom_reference %}: {{ s.dicom_reference }}{% endif %}</div>
+                                        {% endif %}
+                                    </div>
+                                    {% empty %}
+                                    <p class="text-xs text-slate-500 italic">No study recorded for this order yet.</p>
+                                    {% endfor %}
+                                </section>
+
+                                <section aria-labelledby="report-{{ o.pk }}" class="bg-white rounded-xl border border-slate-200 p-3">
+                                    <h3 id="report-{{ o.pk }}" class="text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">Report</h3>
+                                    {% if o.status == "PERFORMED" and caps.RADIOLOGY_REPORT %}
+                                    <form method="post" action="{% url 'radiology:action' o.pk %}" enctype="multipart/form-data" class="flex flex-col gap-3" novalidate>{% csrf_token %}<input type="hidden" name="action" value="report">
+                                        <div>
+                                            <label for="report-findings-{{ o.pk }}" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Findings</label>
+                                            <textarea id="report-findings-{{ o.pk }}" name="findings" required rows="3" placeholder="Findings" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"></textarea>
+                                        </div>
+                                        <div>
+                                            <label for="report-impression-{{ o.pk }}" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Impression</label>
+                                            <textarea id="report-impression-{{ o.pk }}" name="impression" required rows="2" placeholder="Impression" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"></textarea>
+                                        </div>
+                                        <div>
+                                            <label for="report-file-{{ o.pk }}" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Attach Scan File (DICOM / PDF / Image)</label>
+                                            <input id="report-file-{{ o.pk }}" type="file" name="file" accept=".dcm,.dicom,.pdf,.png,.jpg,.jpeg" class="text-xs w-full file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:font-bold file:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 rounded">
+                                        </div>
+                                        <label class="flex items-center gap-2 text-xs font-semibold text-slate-700"><input type="checkbox" name="critical" class="rounded border-slate-300 focus:ring-teal-500"> Critical finding</label>
+                                        <div>
+                                            <button class="min-h-10 px-4 rounded-xl bg-teal-600 text-white text-sm font-bold hover:bg-teal-700 shadow-sm transition focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:ring-offset-2">Save report</button>
+                                        </div>
+                                    </form>
+                                    {% elif o.status == "RELEASED" and caps.RADIOLOGY_REPORT %}
+                                    <form method="post" action="{% url 'radiology:action' o.pk %}" class="flex flex-col gap-3" novalidate>{% csrf_token %}<input type="hidden" name="action" value="amend">
+                                        <div>
+                                            <label for="amend-findings-{{ o.pk }}" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Corrected findings</label>
+                                            <textarea id="amend-findings-{{ o.pk }}" name="findings" required rows="3" placeholder="Corrected findings" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">{{ r.findings }}</textarea>
+                                        </div>
+                                        <div>
+                                            <label for="amend-impression-{{ o.pk }}" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Corrected impression</label>
+                                            <textarea id="amend-impression-{{ o.pk }}" name="impression" required rows="2" placeholder="Corrected impression" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">{{ r.impression }}</textarea>
+                                        </div>
+                                        <div>
+                                            <label for="amend-reason-{{ o.pk }}" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">Reason for amendment</label>
+                                            <input id="amend-reason-{{ o.pk }}" name="reason" required placeholder="Reason for amendment" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">
+                                        </div>
+                                        <div>
+                                            <button class="min-h-10 px-4 rounded-xl bg-amber-600 text-white text-sm font-bold hover:bg-amber-700 shadow-sm transition focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2">Amend (new version)</button>
+                                        </div>
+                                    </form>
+                                    {% else %}
+                                    <p class="text-xs text-slate-500">{% if r %}Current report is shown in the table. No report action at this stage.{% else %}No report action at this stage.{% endif %}</p>
+                                    {% endif %}
+                                </section>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endwith %}
+                {% empty %}
+                    <tr>
+                        <td colspan="9" class="px-4 py-8 text-center text-slate-500 italic">No orders here.</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% include "includes/_pagination.html" with page_obj=page_obj param="page" keep=keep %}
+    </section>
 </div>
 {% endblock %}

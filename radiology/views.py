@@ -4,12 +4,13 @@ import os
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db.models import Count
 from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from core.pagination import paginate
+from core.pagination import keep_query, paginate
 from patients import services as patient_services
 from rules import Cap
 from staff.decorators import capability_required
@@ -31,14 +32,28 @@ def _name(patient):
     return f"{profile.first_name} {profile.last_name}" if profile else ""
 
 
+def _apply_scope(qs, modality, query):
+    """The modality and patient-number filters shared by the state tabs and the table."""
+    if modality == "ULTRASOUND":
+        qs = qs.filter(procedure__modality="US")
+    elif modality == "XRAY":
+        qs = qs.filter(procedure__modality="XR")
+    if query:
+        qs = qs.filter(encounter__patient__hospital_number__icontains=query)
+    return qs
+
 
 def worklist(request):
     user = request.user
     if not user.is_authenticated or not any(has_capability(user, c) for c in WORK_CAPS):
         raise PermissionDenied
     status = request.GET.get("status", "open")
-    qs = ImagingOrder.objects.select_related("encounter__patient", "procedure").prefetch_related(
-        "studies__recorded_by")
+    modality = request.GET.get("modality", "")
+    query = (request.GET.get("q") or "").strip()
+    # Tab counts follow the modality and search filters, but not the state tab.
+    scoped = _apply_scope(ImagingOrder.objects.all(), modality, query)
+    counts = dict(scoped.order_by().values_list("status").annotate(n=Count("pk")))
+    qs = scoped.select_related("encounter__patient", "procedure").prefetch_related("studies__recorded_by")
     if status == "open":
         qs = qs.filter(status__in=ImagingOrder.OPEN_STATES)
     elif status in dict(ImagingOrder.STATUS):
@@ -46,14 +61,9 @@ def worklist(request):
     else:
         status = "open"
         qs = qs.filter(status__in=ImagingOrder.OPEN_STATES)
-    modality = request.GET.get("modality", "")
-    if modality == "ULTRASOUND":
-        qs = qs.filter(procedure__modality="US")
-    elif modality == "XRAY":
-        qs = qs.filter(procedure__modality="XR")
-    query = (request.GET.get("q") or "").strip()
-    if query:
-        qs = qs.filter(encounter__patient__hospital_number__icontains=query)
+    tabs = [{"code": "open", "label": "Open",
+             "count": sum(counts.get(code, 0) for code in ImagingOrder.OPEN_STATES)}]
+    tabs += [{"code": code, "label": label, "count": counts.get(code, 0)} for code, label in ImagingOrder.STATUS]
     from django.utils import timezone
     from billing import services as billing
     page = paginate(request, qs.order_by("-priority", "ordered_at"), "page")
@@ -73,6 +83,7 @@ def worklist(request):
     from radiology.services import radiologists_on_duty
     return render(request, "radiology/worklist.html", {
         "page_obj": page, "rows": rows, "status": status, "statuses": ImagingOrder.STATUS, "caps": caps,
+        "tabs": tabs, "keep": keep_query(request),
         "modality": modality, "query": query, "on_duty": radiologists_on_duty(),
         "can_cancel": has_capability(user, Cap.RADIOLOGY_ORDER)})
 
