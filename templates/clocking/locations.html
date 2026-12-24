@@ -5,12 +5,14 @@
             <h1 class="text-2xl font-bold text-slate-900">Locations</h1>
             <p class="text-sm text-slate-500">Rooms, desks and benches with their capacity. Every change is audited.</p>
         </div>
-        <a href="{% url 'clocking:location_new' %}" class="bg-teal-600 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-teal-700">Add location</a>
+        <a href="{% url 'clocking:location_new' %}" class="bg-teal-600 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-teal-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 focus-visible:ring-offset-2">Add location</a>
     </div>
     <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-        <table class="w-full text-left border-collapse">
+        <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse min-w-[40rem]">
+            <caption class="sr-only">Locations with code, kind, department, capacity and status</caption>
             <thead class="bg-slate-100/70 text-slate-600 text-xs uppercase tracking-wider">
-                <tr><th class="p-3.5">Code</th><th class="p-3.5">Name</th><th class="p-3.5">Kind</th><th class="p-3.5">Department</th><th class="p-3.5">Capacity</th><th class="p-3.5">Status</th><th class="p-3.5"></th></tr>
+                <tr><th scope="col" class="p-3.5">Code</th><th scope="col" class="p-3.5">Name</th><th scope="col" class="p-3.5">Kind</th><th scope="col" class="p-3.5">Department</th><th scope="col" class="p-3.5">Capacity</th><th scope="col" class="p-3.5">Status</th><th scope="col" class="p-3.5"><span class="sr-only">Actions</span></th></tr>
             </thead>
             <tbody class="divide-y divide-slate-100 text-sm">
                 {% for loc in locations %}
@@ -21,16 +23,18 @@
                     <td class="p-3.5 text-xs">{{ loc.department.name }}</td>
                     <td class="p-3.5 text-xs">{{ loc.capacity }}</td>
                     <td class="p-3.5 text-xs">{% if loc.is_active %}<span class="text-emerald-700 font-bold">Active</span>{% else %}<span class="text-slate-500">Inactive</span>{% endif %}</td>
-                    <td class="p-3.5 text-right"><a href="{% url 'clocking:location_edit' loc.pk %}" class="text-xs font-bold text-teal-700 hover:underline">Edit</a></td>
+                    <td class="p-3.5 text-right"><a href="{% url 'clocking:location_edit' loc.pk %}" class="text-xs font-bold text-teal-800 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 rounded px-1">Edit<span class="sr-only"> {{ loc.name }}</span></a></td>
                 </tr>
                 {% empty %}
                 <tr><td colspan="7" class="p-8 text-center text-slate-500 italic">No locations yet.</td></tr>
                 {% endfor %}
             </tbody>
         </table>
+        </div>
+        <div class="p-3 sm:p-4 border-t border-slate-100">
 {% include "includes/_pagination.html" with page_obj=locations param="locations_page" keep=keep %}
     </div>
-    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
         <h2 class="font-bold text-slate-900 mb-3">Recent full-location flags</h2>
         <ul class="text-sm space-y-2">
             {% for f in flags %}
@@ -40,6 +44,6 @@
             {% endfor %}
         </ul>
 {% include "includes/_pagination.html" with page_obj=flags param="flags_page" keep=keep %}
-    </div>
+    </section>
 </div>
 {% endblock %}

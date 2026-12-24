@@ -1,58 +1,70 @@
 {% extends "base.html" %} {% block title %}Clock in / out - HCMS{% endblock %} {% block content %}
-<div class="space-y-6 max-w-4xl">
-    <div>
+<div class="space-y-6 max-w-4xl mx-auto lg:mx-0">
+    <header class="space-y-2">
         <h1 class="text-2xl font-bold text-slate-900">Clock in / out</h1>
-        <p class="text-sm text-slate-500">{% if open_session %}You are on shift{% if current_stay %} at <span class="font-semibold">{{ current_stay.location.name }}</span>{% endif %}. Move between locations as needed.{% else %}Clock in when you start. Shifts are not rostered.{% endif %}</p>
-    </div>
+        <p class="text-sm text-slate-500">{% if open_session %}You are on shift{% if current_stay %} at <span class="font-semibold text-slate-800">{{ current_stay.location.name }}</span>{% endif %}. Move between locations as needed.{% else %}Clock in when you start. Shifts are not rostered.{% endif %}</p>
+    </header>
 
     {% if full_result %}
-    <div class="bg-amber-100 text-amber-800 p-4 rounded-2xl text-sm font-semibold">That location is full. An admin has been notified. Pick a location with free places below.</div>
+    <div role="alert" class="bg-amber-100 border border-amber-300 text-amber-900 p-4 rounded-2xl text-sm font-semibold">That location is full. An admin has been notified. Pick a location with free places below.</div>
     {% endif %}
 
-    {% if open_session %}
-    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-4">
-        <div class="flex flex-wrap gap-4 items-center justify-between">
-            <div>
-                <p class="text-xs font-semibold uppercase text-slate-500">Shift started</p>
-                <p class="font-bold text-slate-900">{{ open_session.started_at|date:"D d M, H:i" }}</p>
-                <p class="text-xs text-slate-500">Role: {{ open_session.role }}</p>
+    <section aria-labelledby="status-heading" class="bg-white rounded-2xl shadow-sm border-l-4 {% if open_session %}border-l-emerald-500 border border-slate-200{% else %}border-l-slate-400 border border-slate-200{% endif %} p-5 sm:p-6">
+        <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div class="space-y-1">
+                <p id="status-heading" class="text-xs font-semibold uppercase tracking-wider text-slate-500">Current status</p>
+                {% if open_session %}
+                <p class="inline-flex items-center gap-2 text-lg font-bold text-emerald-800"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500" aria-hidden="true"></span>On shift</p>
+                <p class="text-sm text-slate-700">Shift started <span class="font-semibold">{{ open_session.started_at|date:"D d M, H:i" }}</span></p>
+                <p class="text-xs text-slate-500">Role: {{ open_session.role }}{% if current_stay %} · Location: {{ current_stay.location.name }}{% endif %}</p>
+                {% else %}
+                <p class="inline-flex items-center gap-2 text-lg font-bold text-slate-700"><span class="w-2.5 h-2.5 rounded-full bg-slate-400" aria-hidden="true"></span>Off shift</p>
+                <p class="text-sm text-slate-600">Choose a role and a location below to start your shift.</p>
+                {% endif %}
             </div>
-            <form method="post">
+            {% if open_session %}
+            <form method="post" class="shrink-0">
                 {% csrf_token %}
-                <button type="submit" name="action" value="clock_out" class="bg-red-600 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-red-700">Clock out</button>
+                <button type="submit" name="action" value="clock_out" class="w-full sm:w-auto bg-red-600 text-white px-5 py-2.5 rounded-xl text-sm font-bold hover:bg-red-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2">Clock out</button>
             </form>
+            {% endif %}
         </div>
-    </div>
-    {% endif %}
+    </section>
 
-    <form method="post" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-4">
+    <form method="post" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6 space-y-5">
         {% csrf_token %}
-        <h2 class="font-bold text-slate-900 text-lg">{% if open_session %}Move to another location{% else %}Start a shift{% endif %}</h2>
+        <div class="space-y-1">
+            <h2 class="font-bold text-slate-900 text-lg">{% if open_session %}Move to another location{% else %}Start a shift{% endif %}</h2>
+            <p class="text-xs text-slate-500">Locations with no free places cannot be chosen.</p>
+        </div>
         {% if not open_session %}
-        <div>
-            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Role for this shift</label>
-            <select name="role" class="border border-slate-300 rounded-lg px-3 py-2 text-sm w-full md:w-80">
+        <div class="space-y-1">
+            <label for="id_role" class="block text-xs font-semibold uppercase tracking-wide text-slate-600">Role for this shift</label>
+            <select id="id_role" name="role" class="border border-slate-300 rounded-lg px-3 py-2 text-sm w-full md:w-80 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500">
                 {% for r in roles %}<option value="{{ r.code }}">{{ r.label }}</option>{% endfor %}
             </select>
         </div>
         {% endif %}
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {% for row in rows %}
-            <label class="flex items-center justify-between gap-3 border border-slate-200 rounded-xl p-3 text-sm {% if row.free <= 0 %}opacity-60{% endif %}">
-                <span class="flex items-center gap-2">
-                    <input type="radio" name="location" value="{{ row.location.pk }}" required class="text-teal-600" {% if row.free <= 0 %}disabled{% endif %}>
-                    <span><span class="font-semibold">{{ row.location.name }}</span><br><span class="text-xs text-slate-500">{{ row.location.site.name }}{% if row.location.level %} · {{ row.location.level.name }}{% endif %} · {{ row.location.get_kind_display }}</span></span>
-                </span>
-                <span class="text-xs font-bold {% if row.free <= 0 %}text-red-700{% else %}text-emerald-700{% endif %}">{{ row.present }}/{{ row.location.capacity }}{% if row.free <= 0 %} full{% endif %}</span>
-            </label>
-            {% empty %}
-            <p class="text-sm text-slate-500 italic">No active locations in your departments yet.</p>
-            {% endfor %}
-        </div>
+        <fieldset class="space-y-2">
+            <legend class="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-2">Location</legend>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {% for row in rows %}
+                <label class="flex items-center justify-between gap-3 border border-slate-200 rounded-xl p-3 text-sm cursor-pointer has-[:checked]:border-teal-500 has-[:checked]:bg-teal-50 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-teal-500 {% if row.free <= 0 %}opacity-60 cursor-not-allowed{% else %}hover:bg-slate-50{% endif %}">
+                    <span class="flex items-start gap-3 min-w-0">
+                        <input type="radio" name="location" value="{{ row.location.pk }}" required class="mt-1 text-teal-600 focus:ring-teal-500" {% if row.free <= 0 %}disabled{% endif %}>
+                        <span class="min-w-0"><span class="font-semibold text-slate-900 break-words">{{ row.location.name }}</span><br><span class="text-xs text-slate-500">{{ row.location.site.name }}{% if row.location.level %} · {{ row.location.level.name }}{% endif %} · {{ row.location.get_kind_display }}</span></span>
+                    </span>
+                    <span class="shrink-0 text-xs font-bold whitespace-nowrap {% if row.free <= 0 %}text-red-700{% else %}text-emerald-800{% endif %}">{{ row.present }}/{{ row.location.capacity }}{% if row.free <= 0 %} full{% else %} places used{% endif %}</span>
+                </label>
+                {% empty %}
+                <p class="text-sm text-slate-500 italic sm:col-span-2">No active locations in your departments yet.</p>
+                {% endfor %}
+            </div>
+        </fieldset>
         {% if open_session %}
-        <button type="submit" name="action" value="move" class="bg-teal-600 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-teal-700">Move</button>
+        <button type="submit" name="action" value="move" class="w-full sm:w-auto bg-teal-600 text-white px-5 py-2.5 rounded-xl text-sm font-bold hover:bg-teal-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 focus-visible:ring-offset-2">Move</button>
         {% else %}
-        <button type="submit" name="action" value="clock_in" class="bg-teal-600 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-teal-700">Clock in</button>
+        <button type="submit" name="action" value="clock_in" class="w-full sm:w-auto bg-teal-600 text-white px-5 py-2.5 rounded-xl text-sm font-bold hover:bg-teal-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 focus-visible:ring-offset-2">Clock in</button>
         {% endif %}
     </form>
 </div>
