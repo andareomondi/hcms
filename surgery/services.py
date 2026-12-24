@@ -5,16 +5,19 @@ A theatre cannot hold two overlapping cases. The checklist must be complete befo
 case requires the procedure performed, the end time, the anaesthesia and the recovery disposition.
 """
 from datetime import timedelta
+from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
 
+import rules
+from access.audit_actions import AuditAction
 from billing import services as billing
 from billing.services import BillingError
 from core.audit import log_action
-from patients.services import require
+from patients.services import age_on, current_profile, is_minor, require
 from rules import Cap
 
 from .models import (CANCEL_REASONS, COMPLICATION_KINDS, AnaestheticEvent, RecoveryObservation, SurgicalCase,
@@ -252,9 +255,14 @@ def _when(value, label):
     return timezone.make_aware(moment) if timezone.is_naive(moment) else moment
 
 
+def _same_name(a, b):
+    return " ".join((a or "").split()).casefold() == " ".join((b or "").split()).casefold()
+
+
 @transaction.atomic
 def record_consent(actor, case, data, upload):
-    """Stores the signed consent form. Only one per case; a correction is a new case note, not a replacement."""
+    """Stores the signed consent form. Only one per case; a correction is a new case note, not a replacement.
+    Who signed follows v1: a minor cannot sign for themselves, and an adult patient signs for themselves."""
     require(actor, Cap.SURGERY_RECORD)
     if case.status not in ("BOOKED", "READY"):
         raise ValidationError("Consent is recorded before the case starts.")
@@ -263,10 +271,24 @@ def record_consent(actor, case, data, upload):
     errors = {}
     signed_by = (data.get("signed_by_name") or "").strip()
     witness = (data.get("witnessed_by") or "").strip()
+    relationship = data.get("relationship") or ""
+    typed = (data.get("typed_signature") or "").strip()
     if not signed_by:
         errors["signed_by_name"] = "Name the person who signed."
     if not witness:
         errors["witnessed_by"] = "Name the witness."
+    if relationship not in dict(SurgicalConsent.RELATIONSHIP_CHOICES):
+        errors["relationship"] = "Choose who is signing."
+    elif not errors.get("signed_by_name"):
+        dob = _profile_dob(case.encounter.patient)
+        if dob is not None and is_minor(dob) and relationship == "SELF":
+            errors["relationship"] = "A minor cannot sign their own consent."
+        if dob is not None and not is_minor(dob) and relationship != "SELF":
+            errors["relationship"] = "An adult patient signs their own consent."
+    if not typed:
+        errors["typed_signature"] = "Type the signer's name as the signature."
+    elif signed_by and not _same_name(typed, signed_by):
+        errors["typed_signature"] = "The typed signature must match the name of the person who signed."
     if upload is None:
         errors["form"] = "Attach the signed consent form."
     elif upload.size > 10 * 1024 * 1024:
@@ -283,11 +305,133 @@ def record_consent(actor, case, data, upload):
     if errors:
         raise ValidationError(errors)
     consent = SurgicalConsent(case=case, form=upload, signed_by_name=signed_by[:120], witnessed_by=witness[:120],
+                              relationship=relationship, typed_signature=typed[:160],
                               signed_at=signed_at, recorded_by=actor)
     consent.save()
     log_action(actor, "surgery.consent", case.encounter.patient,
                {"description": f"Signed consent recorded for {case.procedure.name}."})
     return consent
+
+
+def _profile_dob(patient):
+    profile = current_profile(patient)
+    return profile.date_of_birth if profile else None
+
+
+def case_facts(case):
+    """Read-only figures for the case screen. Money comes from the billing balance, never computed here."""
+    dob = _profile_dob(case.encounter.patient)
+    return {
+        "owed": billing.balance(case.encounter),
+        "age": age_on(dob) if dob else None,
+        "category": "Emergency" if case.priority == "EMERGENCY" else "Elective",
+    }
+
+
+PRE_OP_REQUIRED = ("pulse_bpm", "systolic_mmhg")
+
+
+def _parse_pre_op_vitals(data):
+    """Range-checks the pre-op vitals against the triage ranges. Blank means not measured, except the
+    required pair. Returns (clean, errors); clean maps the rules key to a Decimal or int, or None."""
+    clean, errors = {}, {}
+    for key, (label, low, high, _required, places) in rules.triage_vitals().items():
+        raw = str(data.get(key) or "").strip()
+        if not raw:
+            clean[key] = None
+            if key in PRE_OP_REQUIRED:
+                errors[key] = f"{label} is required before surgery."
+            continue
+        try:
+            number = Decimal(raw)
+        except InvalidOperation:
+            errors[key] = f"{label} must be a number."
+            continue
+        if not number.is_finite():
+            errors[key] = f"{label} must be a number."
+        elif number < Decimal(str(low)) or number > Decimal(str(high)):
+            errors[key] = f"{label} must be between {low} and {high}."
+        elif places:
+            clean[key] = number.quantize(Decimal(10) ** -places)
+        elif number != number.to_integral_value():
+            errors[key] = f"{label} must be a whole number."
+        else:
+            clean[key] = int(number)
+    systolic, diastolic = clean.get("systolic_mmhg"), clean.get("diastolic_mmhg")
+    if systolic is not None and diastolic is not None and diastolic >= systolic:
+        errors["diastolic_mmhg"] = "Diastolic pressure must be lower than systolic."
+    return clean, errors
+
+
+@transaction.atomic
+def record_pre_op_vitals(actor, case, data):
+    """Recorded once, before the case starts (v1 refuses a second pre-op check)."""
+    require(actor, Cap.SURGERY_RECORD)
+    case = type(case).objects.select_for_update().get(pk=case.pk)
+    if case.status not in ("BOOKED", "READY"):
+        raise ValidationError("Pre-operative vitals are recorded before the case starts.")
+    if case.pre_op_recorded_at is not None:
+        raise ValidationError("The pre-operative vitals are already recorded and cannot be changed.")
+    clean, errors = _parse_pre_op_vitals(data)
+    if errors:
+        raise ValidationError(errors)
+    for key, value in clean.items():
+        setattr(case, f"pre_op_{key}", value)
+    case.pre_op_recorded_by, case.pre_op_recorded_at = actor, timezone.now()
+    case.save()
+    log_action(actor, AuditAction.SURGERY_PRE_OP_VITALS, case.encounter.patient,
+               {"description": f"Pre-operative vitals recorded for {case.procedure.name}."})
+    return case
+
+
+CHECKPOINT_NOTE_MIN = 10
+
+
+def _checkpoint(actor, case, field, action, label, *, previous=None, previous_label="",
+                note_field=None, note=None, surgeon_only=False):
+    """One theatre checkpoint. Each is stamped when recorded, and only after the one before it."""
+    require(actor, Cap.SURGERY_RECORD)
+    case = type(case).objects.select_for_update().get(pk=case.pk)
+    if case.status != "IN_THEATRE":
+        raise ValidationError("Checkpoints are recorded while the case is in theatre.")
+    record = TheatreRecord.objects.select_for_update().get(case=case)
+    if surgeon_only and actor.pk != case.surgeon_id:
+        raise ValidationError(f"Only the operating surgeon records the {label}.")
+    if getattr(record, field) is not None:
+        raise ValidationError(f"The {label} is already recorded.")
+    if previous and getattr(record, previous) is None:
+        raise ValidationError(f"Record the {previous_label} first.")
+    if note_field is not None:
+        text = (note or "").strip()
+        if len(text) < CHECKPOINT_NOTE_MIN:
+            raise ValidationError({note_field: f"Write at least {CHECKPOINT_NOTE_MIN} characters for the {label}."})
+        setattr(record, note_field, text[:2000])
+    setattr(record, field, timezone.now())
+    record.save()
+    log_action(actor, action, case.encounter.patient,
+               {"description": f"{label.capitalize()} recorded for {case.procedure.name}."})
+    return record
+
+
+def time_out(actor, case, data):
+    return _checkpoint(actor, case, "time_out_at", AuditAction.SURGERY_TIME_OUT, "time-out",
+                       note_field="time_out_note", note=data.get("time_out_note"))
+
+
+def incision(actor, case, data=None):
+    return _checkpoint(actor, case, "incision_at", AuditAction.SURGERY_INCISION, "incision",
+                       previous="time_out_at", previous_label="time-out", surgeon_only=True)
+
+
+def closure(actor, case, data=None):
+    return _checkpoint(actor, case, "closure_at", AuditAction.SURGERY_CLOSURE, "closure",
+                       previous="incision_at", previous_label="incision", surgeon_only=True)
+
+
+def sign_out(actor, case, data):
+    return _checkpoint(actor, case, "sign_out_at", AuditAction.SURGERY_SIGN_OUT, "sign-out",
+                       previous="closure_at", previous_label="closure",
+                       note_field="sign_out_note", note=data.get("sign_out_note"))
 
 
 @transaction.atomic
@@ -369,6 +513,10 @@ def sign_off(actor, case, role):
     case = type(case).objects.select_for_update().get(pk=case.pk)
     if case.status != "COMPLETED":
         raise ValidationError("Sign-off happens after the case is completed.")
+    # v1: sign-off happens after sign-out. Sign-out is the finish condition for sign-off.
+    record = TheatreRecord.objects.filter(case=case).first()
+    if record is None or record.sign_out_at is None:
+        raise ValidationError("Sign-off happens after sign-out. Record the sign-out checklist first.")
     if role not in dict(SurgicalSignOff.ROLES):
         raise ValidationError("Choose surgeon or anaesthetist sign-off.")
     if SurgicalSignOff.objects.filter(case=case, role=role).exists():

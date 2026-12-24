@@ -37,7 +37,8 @@ class TheatreStockTests(Base):
             "procedure": str(self.procedure.pk), "theatre": str(self.theatre.pk),
             "scheduled_start": future().isoformat(timespec="minutes"), "expected_minutes": "60",
             "priority": "ROUTINE", "indication": "Gallstones"})
-        s.record_consent(self.doctor, self.case, {"signed_by_name": "A", "witnessed_by": "B",
+        s.record_consent(self.doctor, self.case, {"signed_by_name": "Ann Wanjiru", "witnessed_by": "B",
+                                                  "relationship": "SELF", "typed_signature": "Ann Wanjiru",
                                                   "signed_at": timezone.now().isoformat(timespec="minutes")},
                          SimpleUploadedFile("c.pdf", b"%PDF", content_type="application/pdf"))
         s.update_checklist(self.doctor, self.case, {f: "on" for f, _ in SurgicalCase.CHECKLIST})
@@ -113,7 +114,8 @@ class PostOpBedTests(Base):
             "procedure": str(self.procedure.pk), "theatre": str(self.theatre.pk),
             "scheduled_start": future().isoformat(timespec="minutes"), "expected_minutes": "60",
             "priority": "ROUTINE", "indication": "Appendicitis"})
-        s.record_consent(self.doctor, self.case, {"signed_by_name": "A", "witnessed_by": "B",
+        s.record_consent(self.doctor, self.case, {"signed_by_name": "Ann Wanjiru", "witnessed_by": "B",
+                                                  "relationship": "SELF", "typed_signature": "Ann Wanjiru",
                                                   "signed_at": timezone.now().isoformat(timespec="minutes")},
                          SimpleUploadedFile("c.pdf", b"%PDF", content_type="application/pdf"))
         s.update_checklist(self.doctor, self.case, {f: "on" for f, _ in SurgicalCase.CHECKLIST})

@@ -92,6 +92,7 @@ class SurgeryTests(Base):
 
     def checklist(self, case):
         s.record_consent(self.doctor, case, {"signed_by_name": "Ann Wanjiru", "witnessed_by": "Nurse Joy",
+                                             "relationship": "SELF", "typed_signature": "Ann Wanjiru",
                                              "signed_at": timezone.now().isoformat(timespec="minutes")},
                          SimpleUploadedFile("consent.pdf", b"%PDF-1.4 test", content_type="application/pdf"))
         return s.update_checklist(self.doctor, case, {f: "on" for f, _ in SurgicalCase.CHECKLIST})

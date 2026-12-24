@@ -37,7 +37,8 @@ class SurgeryStep4Tests(Base):
 
     def consent(self, case=None):
         return s.record_consent(self.doctor, case or self.case, {
-            "signed_by_name": "Ann Wanjiru", "witnessed_by": "Nurse Joy",
+            "signed_by_name": "Ann Wanjiru", "witnessed_by": "Nurse Joy", "relationship": "SELF",
+            "typed_signature": "Ann Wanjiru",
             "signed_at": timezone.now().isoformat(timespec="minutes")}, pdf())
 
     def ready(self):
@@ -121,6 +122,10 @@ class SurgeryStep4Tests(Base):
     def test_sign_off_needs_two_different_people(self):
         self.ready()
         s.add_team_member(self.doctor, self.case, {"role": "ANAESTHETIST", "name": "Dr Anaes"})
+        s.time_out(self.doctor, self.case, {"time_out_note": "Identity, site and consent confirmed."})
+        s.incision(self.doctor, self.case)
+        s.closure(self.doctor, self.case)
+        s.sign_out(self.doctor, self.case, {"sign_out_note": "Swabs and instruments counted correct."})
         s.complete(self.doctor, self.case, {
             "procedure_performed": "Mesh repair", "anaesthesia_type": "General",
             "recovery_disposition": "WARD",
