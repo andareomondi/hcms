@@ -3,6 +3,7 @@ from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from core.pagination import paginate
@@ -97,23 +98,60 @@ def dispense(request, pk):
     return redirect("pharmacy:worklist")
 
 
+def _expiry_text(days):
+    """Days until expiry as plain text. Negative means already expired."""
+    if days < 0:
+        return f"Expired {-days} day{'s' if days != -1 else ''} ago"
+    if days == 0:
+        return "Expires today"
+    return f"{days} day{'s' if days != 1 else ''} left"
+
+
 def stock(request):
     if not request.user.is_authenticated or not any(
             has_capability(request.user, c) for c in (Cap.PHARMACY_STOCK, Cap.PHARMACY_CATALOGUE)):
         raise PermissionDenied
+    today = timezone.localdate()
     medicines = paginate(request, Medicine.objects.all().order_by("generic_name", "strength"), "page")
     editing = Medicine.objects.filter(pk=request.GET.get("edit")).first() if request.GET.get("edit") else None
     batches = StockBatch.objects.select_related("medicine").order_by("expiry_date")
-    batch_rows = [{"batch": b, "on_hand": ph.on_hand(b), "state": ph.expiry_state(b)} for b in batches]
-    low = [{"medicine": m, "on_hand": ph.total_on_hand(m)} for m in Medicine.objects.filter(active=True)
-           if m.reorder_level and ph.total_on_hand(m) <= m.reorder_level]
+    batch_rows = []
+    for b in batches:
+        days = (b.expiry_date - today).days
+        batch_rows.append({"batch": b, "on_hand": ph.on_hand(b), "state": ph.expiry_state(b, today=today),
+                           "days": days, "days_text": _expiry_text(days)})
+    totals = {m.pk: ph.total_on_hand(m) for m in Medicine.objects.all()}
+    active = [m for m in Medicine.objects.filter(active=True)]
+    low = [{"medicine": m, "on_hand": totals[m.pk]} for m in active
+           if m.reorder_level and totals[m.pk] <= m.reorder_level]
+    out = [{"medicine": m, "on_hand": 0} for m in active if totals[m.pk] == 0]
+    medicine_rows = []
+    for m in medicines:
+        total = totals[m.pk]
+        state = "OUT" if total == 0 else "LOW" if m.reorder_level and total <= m.reorder_level else "OK"
+        medicine_rows.append({"m": m, "on_hand": total, "state": state})
+    expiring_rows = [r for r in batch_rows if r["state"] in ("EXPIRING", "EXPIRED")]
+    expiring_soon = sum(1 for r in batch_rows if r["state"] == "EXPIRING")
+    expired = sum(1 for r in batch_rows if r["state"] == "EXPIRED")
+    pending = list(StockAdjustment.objects.filter(status="PENDING").select_related("batch__medicine", "requested_by")[:50])
     can_catalogue = has_capability(request.user, Cap.PHARMACY_CATALOGUE)
     can_stock = has_capability(request.user, Cap.PHARMACY_STOCK)
+    can_receive = has_capability(request.user, Cap.PHARMACY_RECEIVE)
+    can_approve = has_capability(request.user, Cap.PHARMACY_APPROVE)
+    tabs = [("all", "All medicines", medicines.paginator.count),
+            ("low", "Low stock", len(low)),
+            ("expiring", "Expiring or expired", len(expiring_rows)),
+            ("out", "Out of stock", len(out)),
+            ("batches", "Batches", len(batch_rows)),
+            ("approvals", "Awaiting approval", len(pending)),
+            ("receive", "Receive stock", None)]
     return render(request, "pharmacy/stock.html", {
-        "pending_adjustments": StockAdjustment.objects.filter(status="PENDING").select_related("batch__medicine", "requested_by")[:50],
-        "page_obj": medicines, "medicines": medicines, "editing": editing, "batch_rows": batch_rows,
-        "low": low,
-        "can_catalogue": can_catalogue, "can_stock": can_stock})
+        "pending_adjustments": pending, "tabs": tabs,
+        "page_obj": medicines, "medicines": medicines, "medicine_rows": medicine_rows,
+        "editing": editing, "batch_rows": batch_rows, "expiring_rows": expiring_rows,
+        "low": low, "out": out, "expiring_soon": expiring_soon, "expired": expired,
+        "can_catalogue": can_catalogue, "can_stock": can_stock,
+        "can_receive": can_receive, "can_approve": can_approve})
 
 
 @require_POST
