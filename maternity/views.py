@@ -71,6 +71,7 @@ def detail(request, pk):
     return render(request, "maternity/detail.html", {
         "p": pregnancy, "name": _name(pregnancy.patient), "visits": visits,
         "delivery": delivery, "babies": babies,
+        "vaccine_total": sum(len(b["vaccines"]) for b in babies),
         "delivery_types": Delivery.TYPE, "outcomes": Delivery.OUTCOME,
         "open_encounters": Encounter.objects.filter(patient=pregnancy.patient, status="OPEN"),
         "can_catalogue": has_capability(request.user, Cap.MATERNITY_CATALOGUE),
