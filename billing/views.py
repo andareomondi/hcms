@@ -86,6 +86,7 @@ def encounter_billing(request, pk):
         "can_refund": has_capability(request.user, Cap.BILLING_REFUND),
         "methods": Payment.METHOD, "refund_methods": Refund.METHOD,
         "refund_requests": encounter.refund_requests.order_by("-requested_at")[:10],
+        "refund_request_count": encounter.refund_requests.count(),
         "can_lead": has_capability(request.user, Cap.BILLING_LEAD),
         "discountable": [c for c in encounter.charges.filter(status="APPROVED", amount__gt=0).order_by("created_at")
                          if c.amount - b.discounts_on(c) > 0]})

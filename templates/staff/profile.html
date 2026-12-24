@@ -1,56 +1,78 @@
 {% extends "base.html" %}
 {% block title %}My profile - HCMS{% endblock %}
 {% block content %}
-<div class="space-y-6 max-w-3xl">
-    <div>
+<div class="space-y-6 max-w-4xl">
+    <header>
         <h1 class="text-2xl font-bold text-slate-900">My profile</h1>
-        <p class="text-sm text-slate-500">Your details, roles and password.</p>
-    </div>
-    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-3">
-        <p><span class="text-xs font-bold uppercase text-slate-500">Name</span><br>{{ request.user.get_full_name }}</p>
-        <p><span class="text-xs font-bold uppercase text-slate-500">Email</span><br>{{ request.user.email }}</p>
-        {% if staff %}
-        <p><span class="text-xs font-bold uppercase text-slate-500">Employee ID</span><br><span class="font-mono">{{ staff.employee_id }}</span></p>
-        <p><span class="text-xs font-bold uppercase text-slate-500">Current roles</span><br>{% for r in roles %}<span class="inline-block bg-teal-50 text-teal-800 px-2.5 py-1 rounded-full text-xs font-bold mr-1">{{ r }}</span>{% empty %}<span class="text-slate-500">None right now</span>{% endfor %}</p>
-        <p><span class="text-xs font-bold uppercase text-slate-500">Departments</span><br>{% for d in departments %}{{ d.name }}{% if not forloop.last %}, {% endif %}{% empty %}None{% endfor %}</p>
-        {% endif %}
-    </div>
-    <form method="post" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-4">
+        <p class="text-sm text-slate-600 mt-1">Your details, roles, clocking history and approved browsers.</p>
+        <nav aria-label="Profile sections" class="mt-4 flex flex-wrap gap-2 text-sm font-semibold">
+            <a href="#details" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">Details</a>
+            {% if shifts %}<a href="#clocking" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">Recent clocking <span class="ml-1 rounded-full bg-slate-100 px-2 py-0.5 text-xs tabular-nums">{{ shifts|length }}</span></a>{% endif %}
+            <a href="#browsers" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">Approved browsers <span class="ml-1 rounded-full bg-slate-100 px-2 py-0.5 text-xs tabular-nums">{{ browsers|length }}</span></a>
+            <a href="#password" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">Change password</a>
+        </nav>
+    </header>
+
+    <section id="details" class="scroll-mt-20 bg-white rounded-2xl shadow-sm border border-slate-200 p-5 md:p-6">
+        <h2 class="font-bold text-sm uppercase tracking-wider text-slate-700 mb-4">Details</h2>
+        <dl class="grid gap-x-6 gap-y-5 sm:grid-cols-2">
+            <div><dt class="text-xs font-bold uppercase tracking-wide text-slate-500">Name</dt><dd class="mt-1 text-sm text-slate-900">{{ request.user.get_full_name }}</dd></div>
+            <div><dt class="text-xs font-bold uppercase tracking-wide text-slate-500">Email</dt><dd class="mt-1 text-sm text-slate-900 break-all">{{ request.user.email }}</dd></div>
+            {% if staff %}
+            <div><dt class="text-xs font-bold uppercase tracking-wide text-slate-500">Employee ID</dt><dd class="mt-1 text-sm"><span class="font-mono rounded bg-slate-100 px-1.5 py-0.5 text-slate-800">{{ staff.employee_id }}</span></dd></div>
+            <div><dt class="text-xs font-bold uppercase tracking-wide text-slate-500">Departments</dt><dd class="mt-1 text-sm text-slate-900">{% for d in departments %}{{ d.name }}{% if not forloop.last %}, {% endif %}{% empty %}None{% endfor %}</dd></div>
+            <div class="sm:col-span-2"><dt class="text-xs font-bold uppercase tracking-wide text-slate-500">Current roles</dt><dd class="mt-2 flex flex-wrap gap-1.5">{% for r in roles %}<span class="inline-block bg-teal-50 text-teal-800 px-2.5 py-1 rounded-full text-xs font-bold ring-1 ring-teal-200">{{ r }}</span>{% empty %}<span class="text-sm text-slate-500">None right now</span>{% endfor %}</dd></div>
+            {% endif %}
+        </dl>
+    </section>
+
+    {% if shifts %}
+    <section id="clocking" class="scroll-mt-20 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-200"><h2 class="font-bold text-sm uppercase tracking-wider text-slate-700">My recent clocking</h2></div>
+        <div class="overflow-x-auto">
+        <table class="w-full text-sm text-left min-w-[520px]">
+            <caption class="sr-only">Your recent clocking sessions</caption>
+            <thead class="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider"><tr><th scope="col" class="px-4 py-3 font-bold">Started</th><th scope="col" class="px-4 py-3 font-bold">Ended</th><th scope="col" class="px-4 py-3 font-bold">Role</th><th scope="col" class="px-4 py-3 font-bold">Status</th></tr></thead>
+            <tbody class="divide-y divide-slate-100">
+            {% for shift in shifts %}
+                <tr class="hover:bg-slate-50/70"><td class="px-4 py-3 tabular-nums whitespace-nowrap">{{ shift.started_at|date:"Y-m-d H:i" }}</td>
+                    <td class="px-4 py-3 tabular-nums whitespace-nowrap">{% if shift.ended_at %}{{ shift.ended_at|date:"Y-m-d H:i" }}{% else %}—{% endif %}</td>
+                    <td class="px-4 py-3">{{ shift.get_role_display|default:shift.role }}</td>
+                    <td class="px-4 py-3">{{ shift.get_status_display }}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        </div>
+    </section>
+    {% endif %}
+
+    <section id="browsers" class="scroll-mt-20 bg-white rounded-2xl shadow-sm border border-slate-200 p-5 md:p-6">
+        <div class="flex items-center justify-between gap-3 mb-1">
+            <h2 class="font-bold text-sm uppercase tracking-wider text-slate-700">My approved browsers</h2>
+        </div>
+        <p class="text-xs text-slate-500 mb-3">Remove any browser you no longer use. Its IP address is shown hidden.</p>
+        <ul class="divide-y divide-slate-100">
+        {% for b in browsers %}
+            <li class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 py-3 text-sm">
+                <span class="min-w-0 break-words">{{ b.user_agent|default:"Browser"|truncatechars:60 }} <span class="block sm:inline text-xs text-slate-500 sm:ml-1">· IP {{ b.enrolled_ip_masked|default:"not recorded" }}</span></span>
+                <form method="post" action="{% url 'access:my_browser_revoke' b.pk %}" class="shrink-0">
+                    {% csrf_token %}
+                    <button class="rounded-lg px-2.5 py-1 text-xs font-bold text-red-700 hover:bg-red-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500">Remove</button>
+                </form>
+            </li>
+        {% empty %}
+            <li class="py-3 text-sm text-slate-500 italic">No approved browsers.</li>
+        {% endfor %}
+        </ul>
+    </section>
+
+    <form id="password" method="post" class="scroll-mt-20 bg-white rounded-2xl shadow-sm border border-slate-200 p-5 md:p-6 space-y-4">
         {% csrf_token %}
-        <h2 class="font-bold text-slate-900 text-lg">Change password</h2>
+        <div>
+            <h2 class="font-bold text-sm uppercase tracking-wider text-slate-700">Change password</h2>
+        </div>
         {% include "includes/_form_fields.html" with form=password_form %}
-        <button type="submit" class="bg-teal-600 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-teal-700">Save password</button>
+        <button type="submit" class="bg-teal-600 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-teal-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">Save password</button>
     </form>
 </div>
-{% if shifts %}
-<section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 mt-6">
-    <h2 class="font-bold text-slate-900 mb-3">My recent clocking</h2>
-    <table class="w-full text-sm text-left">
-        <thead class="text-xs uppercase text-slate-500"><tr><th class="py-2">Started</th><th>Ended</th><th>Role</th><th>Status</th></tr></thead>
-        <tbody class="divide-y divide-slate-100">
-        {% for shift in shifts %}
-            <tr><td class="py-2">{{ shift.started_at|date:"Y-m-d H:i" }}</td>
-                <td>{% if shift.ended_at %}{{ shift.ended_at|date:"Y-m-d H:i" }}{% else %}—{% endif %}</td>
-                <td>{{ shift.get_role_display|default:shift.role }}</td>
-                <td>{{ shift.get_status_display }}</td></tr>
-        {% endfor %}
-        </tbody>
-    </table>
-</section>
-{% endif %}
-<section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 mt-6">
-    <h2 class="font-bold text-slate-900 mb-1">My approved browsers</h2>
-    <p class="text-xs text-slate-500 mb-3">Remove any browser you no longer use. Its IP address is shown hidden.</p>
-    {% for b in browsers %}
-        <div class="flex items-center justify-between py-2 border-t border-slate-100 text-sm">
-            <span>{{ b.user_agent|default:"Browser"|truncatechars:60 }} <span class="text-xs text-slate-500">· IP {{ b.enrolled_ip_masked|default:"not recorded" }}</span></span>
-            <form method="post" action="{% url 'access:my_browser_revoke' b.pk %}">
-                {% csrf_token %}
-                <button class="text-xs font-bold text-red-700 hover:underline">Remove</button>
-            </form>
-        </div>
-    {% empty %}
-        <p class="text-sm text-slate-500">No approved browsers.</p>
-    {% endfor %}
-</section>
 {% endblock %}

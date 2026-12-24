@@ -1,52 +1,59 @@
 {% extends "base.html" %} {% block title %}Service prices - HCMS{% endblock %} {% block content %}
 <div class="space-y-6">
-    <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-        <div>
-            <a href="{% url 'billing:desk' %}" class="text-xs text-slate-500 hover:underline">← Billing</a>
-            <h1 class="text-2xl font-bold text-slate-900">Service prices</h1>
-            <p class="text-sm text-slate-500">Each service keeps its own price, set in its catalogue. A change applies to new charges only. Bills already raised keep the price they were billed at.</p>
+    <header class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 md:p-6">
+        <a href="{% url 'billing:desk' %}" class="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-teal-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 rounded">← Billing</a>
+        <h1 class="text-2xl font-bold text-slate-900 mt-1">Service prices</h1>
+        <p class="text-sm text-slate-600 mt-2 max-w-3xl">Each service keeps its own price, set in its catalogue. A change applies to new charges only. Bills already raised keep the price they were billed at.</p>
+    </header>
+
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+            <h2 class="font-bold text-sm uppercase tracking-wider text-slate-700">Current prices</h2>
+            <span class="text-xs text-slate-500 tabular-nums">{{ rows|length }} service{{ rows|length|pluralize }}</span>
         </div>
-    </div>
-    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-        <div class="p-4 bg-slate-50/50 border-b"><h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">Current prices</h2></div>
         <div class="overflow-x-auto">
         <table class="w-full text-left border-collapse min-w-[720px]">
-            <thead class="bg-slate-100/70 text-slate-600 text-xs uppercase tracking-wider">
-                <tr><th class="p-3.5">Kind</th><th class="p-3.5">Service</th><th class="p-3.5">Price (KES)</th><th class="p-3.5">Change price</th></tr>
+            <caption class="sr-only">Current price of each service</caption>
+            <thead class="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider">
+                <tr><th scope="col" class="px-4 py-3 font-bold">Kind</th><th scope="col" class="px-4 py-3 font-bold">Service</th><th scope="col" class="px-4 py-3 font-bold text-right">Price (KES)</th><th scope="col" class="px-4 py-3 font-bold">Change price</th></tr>
             </thead>
             <tbody class="divide-y divide-slate-100 text-sm">
                 {% for item in rows %}
-                <tr>
-                    <td class="p-3.5 text-xs text-slate-600">{{ item.label }}</td>
-                    <td class="p-3.5 font-semibold">{{ item.name }}</td>
-                    <td class="p-3.5 font-bold">{% if item.price is not None %}{{ item.price|floatformat:2 }}{% else %}<span class="text-amber-700">No price</span>{% endif %}</td>
-                    <td class="p-3.5">
-                        <form method="post" action="{% url 'billing:set_price' item.key item.pk %}" class="flex flex-wrap gap-2">{% csrf_token %}
-                            <input name="amount" required placeholder="New price" class="border rounded-lg px-2 py-1 w-28 text-xs">
-                            <input name="reason" required placeholder="Reason" class="border rounded-lg px-2 py-1 w-48 text-xs">
-                            <button class="text-teal-700 font-bold text-xs">Save</button>
+                <tr class="hover:bg-slate-50/70 align-top">
+                    <td class="px-4 py-3 text-xs text-slate-600">{{ item.label }}</td>
+                    <td class="px-4 py-3 font-semibold text-slate-900">{{ item.name }}</td>
+                    <td class="px-4 py-3 text-right font-bold tabular-nums">{% if item.price is not None %}{{ item.price|floatformat:2 }}{% else %}<span class="inline-flex rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-800 ring-1 ring-amber-200">No price</span>{% endif %}</td>
+                    <td class="px-4 py-3">
+                        <form method="post" action="{% url 'billing:set_price' item.key item.pk %}" class="flex flex-wrap gap-2 items-center">{% csrf_token %}
+                            <input name="amount" required placeholder="New price" aria-label="New price for {{ item.name }}, in KES" class="border border-slate-300 rounded-lg px-2.5 py-1.5 w-28 text-xs tabular-nums focus:outline-none focus:ring-2 focus:ring-teal-500">
+                            <input name="reason" required placeholder="Reason" aria-label="Reason for changing the price of {{ item.name }}" class="border border-slate-300 rounded-lg px-2.5 py-1.5 w-48 text-xs focus:outline-none focus:ring-2 focus:ring-teal-500">
+                            <button class="rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-teal-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">Save</button>
                         </form>
                     </td>
                 </tr>
-                {% empty %}<tr><td colspan="4" class="p-8 text-center text-slate-500 italic">No services.</td></tr>{% endfor %}
+                {% empty %}<tr><td colspan="4" class="px-4 py-10 text-center text-slate-500 italic">No services.</td></tr>{% endfor %}
             </tbody>
         </table>
         </div>
-    </div>
-    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-        <div class="p-4 bg-slate-50/50 border-b"><h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">Recent price changes</h2></div>
+    </section>
+
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-200">
+            <h2 class="font-bold text-sm uppercase tracking-wider text-slate-700">Recent price changes</h2>
+        </div>
         <div class="overflow-x-auto">
         <table class="w-full text-left border-collapse min-w-[640px]">
-            <thead class="bg-slate-100/70 text-slate-600 text-xs uppercase tracking-wider">
-                <tr><th class="p-3.5">When</th><th class="p-3.5">Service</th><th class="p-3.5">Price (KES)</th><th class="p-3.5">Reason</th><th class="p-3.5">By</th></tr>
+            <caption class="sr-only">Recent price changes, newest first</caption>
+            <thead class="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider">
+                <tr><th scope="col" class="px-4 py-3 font-bold">When</th><th scope="col" class="px-4 py-3 font-bold">Service</th><th scope="col" class="px-4 py-3 font-bold text-right">Price (KES)</th><th scope="col" class="px-4 py-3 font-bold">Reason</th><th scope="col" class="px-4 py-3 font-bold">By</th></tr>
             </thead>
             <tbody class="divide-y divide-slate-100 text-sm">
                 {% for h in changes %}
-                <tr><td class="p-3.5 text-xs">{{ h.history_date|date:"d M Y H:i" }}</td><td class="p-3.5">{{ h.instance }}</td><td class="p-3.5">{{ h.price|floatformat:2 }}</td><td class="p-3.5 text-xs">{{ h.history_change_reason|default:"—" }}</td><td class="p-3.5 text-xs">{% if h.history_user %}{{ h.history_user.email }}{% else %}—{% endif %}</td></tr>
-                {% empty %}<tr><td colspan="5" class="p-8 text-center text-slate-500 italic">No changes yet.</td></tr>{% endfor %}
+                <tr class="hover:bg-slate-50/70"><td class="px-4 py-3 text-xs whitespace-nowrap">{{ h.history_date|date:"d M Y H:i" }}</td><td class="px-4 py-3">{{ h.instance }}</td><td class="px-4 py-3 text-right tabular-nums">{{ h.price|floatformat:2 }}</td><td class="px-4 py-3 text-xs">{{ h.history_change_reason|default:"—" }}</td><td class="px-4 py-3 text-xs">{% if h.history_user %}{{ h.history_user.email }}{% else %}—{% endif %}</td></tr>
+                {% empty %}<tr><td colspan="5" class="px-4 py-10 text-center text-slate-500 italic">No changes yet.</td></tr>{% endfor %}
             </tbody>
         </table>
         </div>
-    </div>
+    </section>
 </div>
 {% endblock %}

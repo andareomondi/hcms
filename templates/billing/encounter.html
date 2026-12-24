@@ -1,120 +1,231 @@
 {% extends "base.html" %} {% block title %}Bill - {{ name }}{% endblock %} {% block content %}
 <div class="space-y-6" x-data="{ showPay: false, showRefund: false, payerType: 'SELF', method: 'CASH' }">
-    <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-        <div>
-            <a href="{% url 'billing:desk' %}" class="text-xs text-slate-500 hover:underline">← Bills</a>
-            <h1 class="text-2xl font-bold text-slate-900">{{ name }}</h1>
-            <p class="text-sm text-slate-500">{{ encounter.get_encounter_type_display|default:encounter.encounter_type }} · {{ encounter.get_status_display }}{% if encounter.closed_at %} · closed {{ encounter.closed_at|date:"Y-m-d H:i" }}{% endif %}</p>
-            <p class="text-xs mt-1 {% if cleared %}text-emerald-700{% else %}text-amber-700{% endif %}">{% if cleared %}Payment is cleared for this visit.{% else %}Payment has not cleared. Routine and pregnancy checkups wait in the queue until it does.{% endif %}</p>
-        </div>
-        <div class="flex flex-wrap gap-2">
-            {% if can_post and provisional_count %}
-            <form method="post" action="{% url 'billing:action' encounter.pk %}">{% csrf_token %}
-                <input type="hidden" name="action" value="approve">
-                <button class="bg-teal-600 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-teal-700">Approve all provisional</button>
-            </form>
-            {% endif %}
-            {% if can_pay and balance > 0 %}
-            <button @click="showPay = true" class="bg-emerald-600 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-emerald-700">Take payment</button>
-            {% endif %}
-            {% if can_refund and owed_back > 0 %}
-            <button @click="showRefund = true" class="bg-slate-800 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-slate-900">Pay back to patient</button>
-            {% endif %}
-        </div>
-    </div>
 
-    <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div class="bg-white p-5 rounded-2xl border border-slate-200"><p class="text-xs uppercase font-bold text-slate-500">Provisional</p><p class="text-xl font-extrabold text-amber-600">KES {{ provisional|floatformat:2 }}</p></div>
-        <div class="bg-white p-5 rounded-2xl border border-slate-200"><p class="text-xs uppercase font-bold text-slate-500">Billed</p><p class="text-xl font-extrabold text-slate-900">KES {{ billed|floatformat:2 }}</p></div>
-        <div class="bg-white p-5 rounded-2xl border border-slate-200"><p class="text-xs uppercase font-bold text-slate-500">Paid</p><p class="text-xl font-extrabold text-emerald-600">KES {{ paid|floatformat:2 }}</p></div>
-        <div class="bg-white p-5 rounded-2xl border border-slate-200"><p class="text-xs uppercase font-bold text-slate-500">Outstanding</p><p class="text-xl font-extrabold text-red-600">KES {{ balance|floatformat:2 }}</p>{% if owed_back > 0 %}<p class="text-xs text-slate-500 mt-1">Owed back: KES {{ owed_back|floatformat:2 }}</p>{% endif %}</div>
-    </div>
+    {# ---- Header: patient identity, the key figure, and the visit's actions ---- #}
+    <header class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 md:p-6">
+        <div class="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-6">
+            <div class="min-w-0">
+                <a href="{% url 'billing:desk' %}" class="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-teal-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 rounded">← Bills</a>
+                <h1 class="text-2xl font-bold text-slate-900 mt-1 break-words">{{ name }}</h1>
+                <p class="text-sm text-slate-500 mt-1">
+                    {{ encounter.get_encounter_type_display|default:encounter.encounter_type }} · {{ encounter.get_status_display }}{% if encounter.closed_at %} · closed {{ encounter.closed_at|date:"Y-m-d H:i" }}{% endif %}
+                </p>
+                <div class="mt-3 flex flex-wrap items-center gap-2 text-xs">
+                    <span class="inline-flex items-center rounded-full px-2.5 py-1 font-bold {% if cleared %}bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200{% else %}bg-amber-50 text-amber-800 ring-1 ring-amber-200{% endif %}">
+                        {% if cleared %}Payment cleared{% else %}Payment not cleared{% endif %}
+                    </span>
+                    <p class="{% if cleared %}text-emerald-700{% else %}text-amber-700{% endif %}">{% if cleared %}Payment is cleared for this visit.{% else %}Payment has not cleared. Routine and pregnancy checkups wait in the queue until it does.{% endif %}</p>
+                </div>
+            </div>
 
-    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-        <div class="p-4 bg-slate-50/50 border-b"><h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">Charges</h2></div>
+            <div class="flex flex-col sm:flex-row lg:flex-col items-stretch sm:items-center lg:items-end gap-4">
+                <div class="rounded-2xl bg-red-50 ring-1 ring-red-100 px-5 py-3 text-right">
+                    <p class="text-xs uppercase font-bold tracking-wider text-red-700">Outstanding</p>
+                    <p class="text-3xl font-extrabold tabular-nums text-red-600">KES {{ balance|floatformat:2 }}</p>
+                    {% if owed_back > 0 %}<p class="text-xs text-slate-600 mt-1">Owed back: KES {{ owed_back|floatformat:2 }}</p>{% endif %}
+                </div>
+                <div class="flex flex-wrap gap-2 sm:justify-end">
+                    {% if can_post and provisional_count %}
+                    <form method="post" action="{% url 'billing:action' encounter.pk %}">{% csrf_token %}
+                        <input type="hidden" name="action" value="approve">
+                        <button class="bg-teal-600 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-teal-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:ring-offset-2">Approve all provisional</button>
+                    </form>
+                    {% endif %}
+                    {% if can_pay and balance > 0 %}
+                    <button type="button" @click="showPay = true" class="bg-emerald-600 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-emerald-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2">Take payment</button>
+                    {% endif %}
+                    {% if can_refund and owed_back > 0 %}
+                    <button type="button" @click="showRefund = true" class="bg-slate-800 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-500 focus-visible:ring-offset-2">Pay back to patient</button>
+                    {% endif %}
+                    <a href="{% url 'billing:bill_pdf' encounter.pk %}" target="_blank" rel="noopener" class="border border-slate-300 bg-white text-teal-700 px-4 py-2 rounded-xl text-sm font-bold hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">Print bill (PDF)</a>
+                </div>
+            </div>
+        </div>
+
+        {# ---- Money summary: same four figures, same labels ---- #}
+        <dl class="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-6">
+            <div class="rounded-xl border border-slate-200 bg-slate-50/60 p-4"><dt class="text-xs uppercase font-bold tracking-wider text-slate-500">Provisional</dt><dd class="mt-1 text-lg font-extrabold tabular-nums text-amber-600">KES {{ provisional|floatformat:2 }}</dd></div>
+            <div class="rounded-xl border border-slate-200 bg-slate-50/60 p-4"><dt class="text-xs uppercase font-bold tracking-wider text-slate-500">Billed</dt><dd class="mt-1 text-lg font-extrabold tabular-nums text-slate-900">KES {{ billed|floatformat:2 }}</dd></div>
+            <div class="rounded-xl border border-slate-200 bg-slate-50/60 p-4"><dt class="text-xs uppercase font-bold tracking-wider text-slate-500">Paid</dt><dd class="mt-1 text-lg font-extrabold tabular-nums text-emerald-600">KES {{ paid|floatformat:2 }}</dd></div>
+            <div class="rounded-xl border border-slate-200 bg-slate-50/60 p-4"><dt class="text-xs uppercase font-bold tracking-wider text-slate-500">Outstanding</dt><dd class="mt-1 text-lg font-extrabold tabular-nums text-red-600">KES {{ balance|floatformat:2 }}</dd></div>
+        </dl>
+    </header>
+
+    {# ---- Section nav with counts ---- #}
+    <nav aria-label="Visit sections" class="sticky top-0 z-10 bg-slate-100/90 backdrop-blur rounded-xl border border-slate-200 px-2 py-1.5 overflow-x-auto">
+        <ul class="flex gap-1 text-sm font-semibold whitespace-nowrap">
+            <li><a href="#charges" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-slate-700 hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">Charges <span class="rounded-full bg-white px-2 py-0.5 text-xs font-bold text-slate-700 tabular-nums">{{ charges.paginator.count }}</span></a></li>
+            <li><a href="#payments" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-slate-700 hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">Payments &amp; receipts <span class="rounded-full bg-white px-2 py-0.5 text-xs font-bold text-slate-700 tabular-nums">{{ payments.paginator.count }}</span></a></li>
+            <li><a href="#refunds" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-slate-700 hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">Refunds <span class="rounded-full bg-white px-2 py-0.5 text-xs font-bold text-slate-700 tabular-nums">{{ refunds.paginator.count }}</span></a></li>
+            <li><a href="#refund-requests" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-slate-700 hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">Refund requests <span class="rounded-full bg-white px-2 py-0.5 text-xs font-bold text-slate-700 tabular-nums">{{ refund_request_count }}</span></a></li>
+            {% if can_lead and discountable %}<li><a href="#discount" class="inline-flex items-center px-3 py-1.5 rounded-lg text-slate-700 hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">Discount</a></li>{% endif %}
+        </ul>
+    </nav>
+
+    {# ---- Charges ---- #}
+    <section id="charges" class="scroll-mt-20 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+            <h2 class="font-bold text-sm uppercase tracking-wider text-slate-700">Charges</h2>
+            <p class="text-xs text-slate-500">Provisional charges stay unsettled until billing approves them.</p>
+        </div>
         <div class="overflow-x-auto">
         <table class="w-full text-left border-collapse min-w-[720px]">
-            <thead class="bg-slate-100/70 text-slate-600 text-xs uppercase tracking-wider">
-                <tr><th class="p-3.5">Date</th><th class="p-3.5">Type</th><th class="p-3.5">Description</th><th class="p-3.5">Amount</th><th class="p-3.5">Status</th><th class="p-3.5">Action</th></tr>
+            <caption class="sr-only">Charges on this visit</caption>
+            <thead class="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider">
+                <tr>
+                    <th scope="col" class="px-4 py-3 font-bold">Date</th>
+                    <th scope="col" class="px-4 py-3 font-bold">Type</th>
+                    <th scope="col" class="px-4 py-3 font-bold">Description</th>
+                    <th scope="col" class="px-4 py-3 font-bold text-right">Amount (KES)</th>
+                    <th scope="col" class="px-4 py-3 font-bold">Status</th>
+                    <th scope="col" class="px-4 py-3 font-bold">Action</th>
+                </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 text-sm">
                 {% for c in charges %}
-                <tr class="{% if c.status == 'VOIDED' %}opacity-50 line-through{% endif %}">
-                    <td class="p-3.5 text-xs font-mono">{{ c.created_at|date:"Y-m-d H:i" }}</td>
-                    <td class="p-3.5 text-xs font-semibold">{{ c.get_kind_display }}</td>
-                    <td class="p-3.5 text-xs">{{ c.description }}</td>
-                    <td class="p-3.5 font-bold">{{ c.amount|floatformat:2 }}</td>
-                    <td class="p-3.5 text-xs font-bold">{{ c.get_status_display }}</td>
-                    <td class="p-3.5 text-xs">
+                <tr class="hover:bg-slate-50/70 {% if c.status == 'VOIDED' %}text-slate-400{% endif %}">
+                    <td class="px-4 py-3 text-xs font-mono text-slate-600 whitespace-nowrap">{{ c.created_at|date:"Y-m-d H:i" }}</td>
+                    <td class="px-4 py-3 text-xs font-semibold text-slate-700">{{ c.get_kind_display }}</td>
+                    <td class="px-4 py-3 text-xs text-slate-800 {% if c.status == 'VOIDED' %}line-through{% endif %}">{{ c.description }}</td>
+                    <td class="px-4 py-3 text-right font-bold tabular-nums {% if c.status == 'VOIDED' %}line-through{% endif %}">{{ c.amount|floatformat:2 }}</td>
+                    <td class="px-4 py-3">
+                        {% if c.status == "PROVISIONAL" %}<span class="inline-flex rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-800 ring-1 ring-amber-200">{{ c.get_status_display }}</span>
+                        {% elif c.status == "APPROVED" %}<span class="inline-flex rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-800 ring-1 ring-emerald-200">{{ c.get_status_display }}</span>
+                        {% elif c.status == "VOIDED" %}<span class="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-600 ring-1 ring-slate-200">{{ c.get_status_display }}</span>
+                        {% else %}<span class="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-600">{{ c.get_status_display }}</span>{% endif %}
+                    </td>
+                    <td class="px-4 py-3 text-xs">
                         {% if can_post and c.status == "PROVISIONAL" %}
                         <div class="flex flex-wrap gap-2 items-center">
                             <form method="post" action="{% url 'billing:action' encounter.pk %}">{% csrf_token %}
                                 <input type="hidden" name="action" value="approve_one"><input type="hidden" name="charge_id" value="{{ c.pk }}">
-                                <button class="bg-teal-600 text-white px-3 py-1 rounded text-xs hover:bg-teal-700 font-semibold">Approve</button>
+                                <button class="bg-teal-600 text-white px-3 py-1.5 rounded-lg text-xs hover:bg-teal-700 font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">Approve</button>
                             </form>
                             <details class="text-xs">
-                                <summary class="cursor-pointer text-rose-700 font-bold">Void</summary>
-                                <form method="post" action="{% url 'billing:action' encounter.pk %}" class="flex gap-1 mt-1">{% csrf_token %}
+                                <summary class="cursor-pointer text-rose-700 font-bold rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500">Void</summary>
+                                <form method="post" action="{% url 'billing:action' encounter.pk %}" class="flex flex-wrap gap-1.5 mt-2">{% csrf_token %}
                                     <input type="hidden" name="action" value="void"><input type="hidden" name="charge_id" value="{{ c.pk }}">
-                                    <input name="reason" required placeholder="Reason" class="border rounded-lg px-2 py-1 w-28">
-                                    <button class="text-rose-700 font-bold">Confirm</button>
+                                    <input name="reason" required placeholder="Reason" aria-label="Reason for voiding this charge" class="border border-slate-300 rounded-lg px-2 py-1 w-36 focus:outline-none focus:ring-2 focus:ring-rose-500">
+                                    <button class="text-rose-700 font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 rounded px-1">Confirm</button>
                                 </form>
                             </details>
                         </div>
                         {% elif can_refund and c.reversible %}
                         <details class="text-xs">
-                            <summary class="cursor-pointer text-teal-700 font-bold">Reverse</summary>
-                            <form method="post" action="{% url 'billing:action' encounter.pk %}" class="flex flex-wrap gap-1 mt-1">{% csrf_token %}
+                            <summary class="cursor-pointer text-teal-700 font-bold rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">Reverse</summary>
+                            <form method="post" action="{% url 'billing:action' encounter.pk %}" class="flex flex-wrap gap-1.5 mt-2">{% csrf_token %}
                                 <input type="hidden" name="action" value="reverse"><input type="hidden" name="charge_id" value="{{ c.pk }}">
-                                <input name="amount" required placeholder="KES" class="border rounded-lg px-2 py-1 w-20">
-                                <input name="reason" required placeholder="Reason" class="border rounded-lg px-2 py-1 w-28">
-                                <button class="text-teal-700 font-bold">Confirm</button>
+                                <input name="amount" required placeholder="KES" aria-label="Amount to reverse, in KES" class="border border-slate-300 rounded-lg px-2 py-1 w-24 tabular-nums focus:outline-none focus:ring-2 focus:ring-teal-500">
+                                <input name="reason" required placeholder="Reason" aria-label="Reason for reversing this charge" class="border border-slate-300 rounded-lg px-2 py-1 w-36 focus:outline-none focus:ring-2 focus:ring-teal-500">
+                                <button class="text-teal-700 font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 rounded px-1">Confirm</button>
                             </form>
                         </details>
-                        {% endif %}
+                        {% else %}<span class="text-slate-400">—</span>{% endif %}
                     </td>
                 </tr>
-                {% empty %}<tr><td colspan="6" class="p-8 text-center text-slate-500 italic">No charges on this visit.</td></tr>{% endfor %}
+                {% empty %}<tr><td colspan="6" class="px-4 py-10 text-center text-slate-500 italic">No charges on this visit.</td></tr>{% endfor %}
             </tbody>
         </table>
         </div>
         {% include "includes/_pagination.html" with page_obj=charges param="charges_page" keep=keep %}
     </section>
 
-    <div class="grid md:grid-cols-2 gap-6">
-        <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-            <div class="p-4 bg-slate-50/50 border-b"><h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">Payments</h2></div>
+    <div class="grid lg:grid-cols-2 gap-6">
+        {# ---- Payments and receipts ---- #}
+        <section id="payments" class="scroll-mt-20 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-200">
+                <h2 class="font-bold text-sm uppercase tracking-wider text-slate-700">Payments &amp; receipts</h2>
+                <p class="text-xs text-slate-500 mt-0.5">Payments are recorded permanently. Print a receipt from its row.</p>
+            </div>
             <div class="overflow-x-auto">
-            <table class="w-full text-left text-sm min-w-[560px]">
-                <thead class="bg-slate-100/70 text-slate-600 text-xs uppercase"><tr><th class="p-3">Receipt</th><th class="p-3">When</th><th class="p-3">Paid by</th><th class="p-3">Method</th><th class="p-3">Reference</th><th class="p-3">Amount</th><th class="p-3"></th></tr></thead>
+            <table class="w-full text-left text-sm min-w-[600px]">
+                <caption class="sr-only">Payments on this visit</caption>
+                <thead class="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider"><tr><th scope="col" class="px-4 py-3 font-bold">Receipt</th><th scope="col" class="px-4 py-3 font-bold">When</th><th scope="col" class="px-4 py-3 font-bold">Paid by</th><th scope="col" class="px-4 py-3 font-bold">Method</th><th scope="col" class="px-4 py-3 font-bold">Reference</th><th scope="col" class="px-4 py-3 font-bold text-right">Amount</th><th scope="col" class="px-4 py-3"><span class="sr-only">Receipt</span></th></tr></thead>
                 <tbody class="divide-y divide-slate-100">
-                    {% for p in payments %}<tr><td class="p-3 font-mono text-xs">{{ p.receipt_number }}</td><td class="p-3 text-xs">{{ p.recorded_at|date:"Y-m-d H:i" }}</td><td class="p-3 text-xs">{{ p.payer_display }}</td><td class="p-3 text-xs font-semibold">{{ p.get_method_display }}</td><td class="p-3 font-mono text-xs">{{ p.reference|default:"—" }}</td><td class="p-3 font-bold">KES {{ p.amount|floatformat:2 }}</td><td class="p-3 text-right"><a href="{% url 'billing:receipt' p.pk %}" class="text-teal-600 text-xs font-bold">Print</a></td></tr>
-                    {% empty %}<tr><td colspan="7" class="p-6 text-center text-slate-500 italic">No payments yet.</td></tr>{% endfor %}
+                    {% for p in payments %}<tr class="hover:bg-slate-50/70"><td class="px-4 py-3 font-mono text-xs">{{ p.receipt_number }}</td><td class="px-4 py-3 text-xs whitespace-nowrap">{{ p.recorded_at|date:"Y-m-d H:i" }}</td><td class="px-4 py-3 text-xs">{{ p.payer_display }}</td><td class="px-4 py-3 text-xs font-semibold">{{ p.get_method_display }}</td><td class="px-4 py-3 font-mono text-xs">{{ p.reference|default:"—" }}</td><td class="px-4 py-3 text-right font-bold tabular-nums">KES {{ p.amount|floatformat:2 }}</td><td class="px-4 py-3 text-right"><a href="{% url 'billing:receipt' p.pk %}" class="text-teal-700 text-xs font-bold hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 rounded">Print receipt</a></td></tr>
+                    {% empty %}<tr><td colspan="7" class="px-4 py-8 text-center text-slate-500 italic">No payments yet.</td></tr>{% endfor %}
                 </tbody>
             </table>
             </div>
             {% include "includes/_pagination.html" with page_obj=payments param="payments_page" keep=keep %}
         </section>
-        <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-            <div class="p-4 bg-slate-50/50 border-b"><h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">Refunds</h2></div>
-            <table class="w-full text-left text-sm">
-                <thead class="bg-slate-100/70 text-slate-600 text-xs uppercase"><tr><th class="p-3">When</th><th class="p-3">Reason</th><th class="p-3">Method</th><th class="p-3">Amount</th></tr></thead>
+
+        {# ---- Refunds paid out ---- #}
+        <section id="refunds" class="scroll-mt-20 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-200">
+                <h2 class="font-bold text-sm uppercase tracking-wider text-slate-700">Refunds</h2>
+            </div>
+            <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm min-w-[480px]">
+                <caption class="sr-only">Refunds paid out on this visit</caption>
+                <thead class="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider"><tr><th scope="col" class="px-4 py-3 font-bold">When</th><th scope="col" class="px-4 py-3 font-bold">Reason</th><th scope="col" class="px-4 py-3 font-bold">Method</th><th scope="col" class="px-4 py-3 font-bold text-right">Amount</th></tr></thead>
                 <tbody class="divide-y divide-slate-100">
-                    {% for r in refunds %}<tr><td class="p-3 text-xs">{{ r.paid_at|date:"Y-m-d H:i" }}</td><td class="p-3 text-xs">{{ r.reason }}</td><td class="p-3 text-xs font-semibold">{{ r.get_method_display }}</td><td class="p-3 font-bold">KES {{ r.amount|floatformat:2 }}</td></tr>
-                    {% empty %}<tr><td colspan="4" class="p-6 text-center text-slate-500 italic">No refunds.</td></tr>{% endfor %}
+                    {% for r in refunds %}<tr class="hover:bg-slate-50/70"><td class="px-4 py-3 text-xs whitespace-nowrap">{{ r.paid_at|date:"Y-m-d H:i" }}</td><td class="px-4 py-3 text-xs">{{ r.reason }}</td><td class="px-4 py-3 text-xs font-semibold">{{ r.get_method_display }}</td><td class="px-4 py-3 text-right font-bold tabular-nums">KES {{ r.amount|floatformat:2 }}</td></tr>
+                    {% empty %}<tr><td colspan="4" class="px-4 py-8 text-center text-slate-500 italic">No refunds.</td></tr>{% endfor %}
                 </tbody>
             </table>
+            </div>
             {% include "includes/_pagination.html" with page_obj=refunds param="refunds_page" keep=keep %}
         </section>
     </div>
 
+    {# ---- Refund requests and their approval steps ---- #}
+    <section id="refund-requests" class="scroll-mt-20 bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="font-bold text-sm uppercase tracking-wider text-slate-700">Refund requests</h2>
+            <span class="text-xs text-slate-500">A billing lead approves a request. A different person then confirms the payout.</span>
+        </div>
+        {% for r in refund_requests %}
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-slate-200 p-3.5">
+            <div class="text-sm space-y-1">
+                <p class="font-bold tabular-nums text-slate-900">KES {{ r.amount|floatformat:2 }} <span class="font-normal text-slate-600">by {{ r.get_method_display }}</span></p>
+                <p class="text-xs text-slate-600">{{ r.reason }}</p>
+                <span class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-bold ring-1 {% if r.status == 'PENDING' %}bg-amber-50 text-amber-800 ring-amber-200{% elif r.status == 'APPROVED' %}bg-teal-50 text-teal-800 ring-teal-200{% elif r.status == 'PAID' %}bg-emerald-50 text-emerald-800 ring-emerald-200{% elif r.status == 'REJECTED' %}bg-rose-50 text-rose-800 ring-rose-200{% else %}bg-slate-100 text-slate-700 ring-slate-200{% endif %}">{{ r.get_status_display }}</span>
+            </div>
+            <div class="flex flex-wrap gap-2 items-center">
+                {% if r.status == "PENDING" and can_lead %}
+                <form method="post" action="{% url 'billing:action' encounter.pk %}" class="flex flex-wrap gap-2">{% csrf_token %}<input type="hidden" name="refund_id" value="{{ r.pk }}">
+                    <button name="action" value="refund_approve" class="rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-teal-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">Approve</button>
+                    <button name="action" value="refund_reject" class="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500">Reject</button>
+                </form>{% endif %}
+                {% if r.status == "APPROVED" and can_refund %}
+                <form method="post" action="{% url 'billing:action' encounter.pk %}">{% csrf_token %}<input type="hidden" name="refund_id" value="{{ r.pk }}">
+                    <button name="action" value="refund_confirm" class="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-500">Confirm payout (third person)</button>
+                </form>{% endif %}
+            </div>
+        </div>
+        {% empty %}<p class="text-slate-500 text-sm italic">No refund requests on this visit.</p>{% endfor %}
+    </section>
+
+    {% if can_lead and discountable %}
+    <section id="discount" class="scroll-mt-20 bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-3">
+        <h2 class="font-bold text-sm uppercase tracking-wider text-slate-700">Discount (billing lead)</h2>
+        <form method="post" action="{% url 'billing:action' encounter.pk %}" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,2fr)_auto] items-end">{% csrf_token %}<input type="hidden" name="action" value="discount">
+            <div>
+                <label for="discount-charge" class="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1">Charge</label>
+                <select id="discount-charge" name="charge_id" required class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-500">{% for c in discountable %}<option value="{{ c.pk }}">{{ c.description }} (KES {{ c.amount|floatformat:2 }})</option>{% endfor %}</select>
+            </div>
+            <div>
+                <label for="discount-amount" class="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1">Amount (KES)</label>
+                <input id="discount-amount" name="amount" required placeholder="0.00" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-teal-500">
+            </div>
+            <div>
+                <label for="discount-reason" class="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1">Reason</label>
+                <input id="discount-reason" name="reason" required placeholder="Reason" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
+            </div>
+            <button class="rounded-lg bg-teal-600 px-4 py-2 text-sm font-bold text-white hover:bg-teal-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">Grant discount</button>
+        </form>
+    </section>
+    {% endif %}
+
+    {# ---- Take payment dialog ---- #}
     {% if can_pay %}
     <div x-show="showPay" x-cloak style="display:none" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
-        <form method="post" action="{% url 'billing:action' encounter.pk %}" novalidate @click.away="showPay = false" class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+        <form method="post" action="{% url 'billing:action' encounter.pk %}" novalidate @click.away="showPay = false" @keydown.escape.window="showPay = false" role="dialog" aria-modal="true" aria-labelledby="pay-title" class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
             {% csrf_token %}<input type="hidden" name="action" value="payment">
-            <div class="flex justify-between items-center border-b pb-3"><h3 class="font-bold text-slate-900 text-lg">Take payment</h3><button type="button" @click="showPay = false" class="text-slate-400 hover:text-slate-600 font-bold">×</button></div>
-            <div>
-                <p class="text-xs font-semibold uppercase text-slate-600 mb-2">Who is paying?</p>
+            <div class="flex justify-between items-center border-b border-slate-200 pb-3"><h3 id="pay-title" class="font-bold text-slate-900 text-lg">Take payment</h3><button type="button" @click="showPay = false" aria-label="Close" class="text-slate-400 hover:text-slate-600 font-bold text-xl leading-none px-1 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">×</button></div>
+            <fieldset class="space-y-2">
+                <legend class="text-xs font-semibold uppercase text-slate-600 mb-2">Who is paying?</legend>
                 <div class="grid grid-cols-1 gap-2 text-sm">
                     <label class="border rounded-xl p-3 cursor-pointer" :class="payerType === 'SELF' ? 'border-teal-600 bg-teal-50' : 'border-slate-300'">
                         <input type="radio" name="payer_type" value="SELF" x-model="payerType" class="mr-2">The patient ({{ encounter.patient.hospital_number }})
@@ -123,25 +234,25 @@
                         <input type="radio" name="payer_type" value="OTHER" x-model="payerType" class="mr-2">Another adult
                     </label>
                 </div>
-            </div>
-            <div x-show="payerType === 'OTHER'" class="space-y-3">
+            </fieldset>
+            <div x-show="payerType === 'OTHER'" class="space-y-3 rounded-xl bg-slate-50 p-3">
                 <div>
-                    <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Full name *</label>
-                    <input type="text" name="payer_name" :required="payerType === 'OTHER'" class="w-full border rounded-xl px-3 py-2 text-sm">
+                    <label for="payer-name" class="block text-xs font-semibold uppercase text-slate-600 mb-1">Full name *</label>
+                    <input id="payer-name" type="text" name="payer_name" :required="payerType === 'OTHER'" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
-                        <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Relationship *</label>
-                        <input type="text" name="payer_relationship" :required="payerType === 'OTHER'" placeholder="e.g. Uncle, Friend" class="w-full border rounded-xl px-3 py-2 text-sm">
+                        <label for="payer-relationship" class="block text-xs font-semibold uppercase text-slate-600 mb-1">Relationship *</label>
+                        <input id="payer-relationship" type="text" name="payer_relationship" :required="payerType === 'OTHER'" placeholder="e.g. Uncle, Friend" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
                     </div>
                     <div>
-                        <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">ID number *</label>
-                        <input type="text" name="payer_id_number" :required="payerType === 'OTHER'" class="w-full border rounded-xl px-3 py-2 text-sm">
+                        <label for="payer-id-number" class="block text-xs font-semibold uppercase text-slate-600 mb-1">ID number *</label>
+                        <input id="payer-id-number" type="text" name="payer_id_number" :required="payerType === 'OTHER'" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
                     </div>
                 </div>
             </div>
-            <div>
-                <p class="text-xs font-semibold uppercase text-slate-600 mb-2">How is it paid?</p>
+            <fieldset class="space-y-2">
+                <legend class="text-xs font-semibold uppercase text-slate-600 mb-2">How is it paid?</legend>
                 <div class="grid grid-cols-2 gap-3 text-sm">
                     <label class="border rounded-xl p-3 cursor-pointer" :class="method === 'CASH' ? 'border-teal-600 bg-teal-50' : 'border-slate-300'">
                         <input type="radio" name="method" value="CASH" x-model="method" class="mr-2">Cash / other
@@ -150,74 +261,49 @@
                         <input type="radio" name="method" value="MPESA" x-model="method" class="mr-2">M-Pesa
                     </label>
                 </div>
-            </div>
+            </fieldset>
             <div>
-                <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Amount (KES) *</label>
-                <input type="number" step="0.01" min="0.01" max="{{ balance }}" name="amount" value="{{ balance }}" required class="w-full border rounded-xl px-3 py-2 text-sm">
+                <label for="pay-amount" class="block text-xs font-semibold uppercase text-slate-600 mb-1">Amount (KES) *</label>
+                <input id="pay-amount" type="number" step="0.01" min="0.01" max="{{ balance }}" name="amount" value="{{ balance }}" required class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-teal-500">
                 <p class="text-xs text-slate-500 mt-1">Outstanding: KES {{ balance|floatformat:2 }}</p>
             </div>
             <div>
-                <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">
+                <label for="pay-reference" class="block text-xs font-semibold uppercase text-slate-600 mb-1">
                     <span x-show="method === 'MPESA'">M-Pesa transaction code *</span>
                     <span x-show="method === 'CASH'">Note (optional)</span>
                 </label>
-                <input type="text" name="reference" :required="method === 'MPESA'" :placeholder="method === 'MPESA' ? 'e.g. QKL7H3P2X9' : 'e.g. receipt book no.'" class="w-full border rounded-xl px-3 py-2 text-sm uppercase">
+                <input id="pay-reference" type="text" name="reference" :required="method === 'MPESA'" :placeholder="method === 'MPESA' ? 'e.g. QKL7H3P2X9' : 'e.g. receipt book no.'" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm uppercase focus:outline-none focus:ring-2 focus:ring-teal-500">
             </div>
             <div x-show="method === 'MPESA'">
-                <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Payer phone (optional)</label>
-                <input type="tel" name="payer_phone" class="w-full border rounded-xl px-3 py-2 text-sm">
+                <label for="pay-phone" class="block text-xs font-semibold uppercase text-slate-600 mb-1">Payer phone (optional)</label>
+                <input id="pay-phone" type="tel" name="payer_phone" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
             </div>
-            <label class="flex items-start gap-2 text-xs text-slate-700">
+            <label class="flex items-start gap-2 text-xs text-slate-700 rounded-xl bg-amber-50 p-3">
                 <input type="checkbox" name="confirm" required class="mt-0.5">
                 <span>I have received this payment and it matches the amount above.</span>
             </label>
             <div class="flex gap-3 pt-1">
-                <button type="button" @click="showPay = false" class="flex-1 bg-slate-100 text-slate-700 py-2.5 rounded-xl text-sm font-semibold">Cancel</button>
-                <button type="submit" class="flex-1 bg-emerald-600 text-white py-2.5 rounded-xl text-sm font-semibold hover:bg-emerald-700">Record payment</button>
+                <button type="button" @click="showPay = false" class="flex-1 bg-slate-100 text-slate-700 py-2.5 rounded-xl text-sm font-semibold hover:bg-slate-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">Cancel</button>
+                <button type="submit" class="flex-1 bg-emerald-600 text-white py-2.5 rounded-xl text-sm font-semibold hover:bg-emerald-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">Record payment</button>
             </div>
         </form>
     </div>
     {% endif %}
+
+    {# ---- Request refund dialog ---- #}
     {% if can_refund %}
     <div x-show="showRefund" x-cloak style="display:none" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
-        <form method="post" action="{% url 'billing:action' encounter.pk %}" @click.away="showRefund = false" class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-4">
+        <form method="post" action="{% url 'billing:action' encounter.pk %}" @click.away="showRefund = false" @keydown.escape.window="showRefund = false" role="dialog" aria-modal="true" aria-labelledby="refund-title" class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-4">
             {% csrf_token %}<input type="hidden" name="action" value="refund_request">
-            <div class="flex justify-between items-center border-b pb-3"><h3 class="font-bold text-slate-900 text-lg">Request refund</h3><button type="button" @click="showRefund = false" class="text-slate-400 font-bold">×</button></div>
-            <p class="text-sm text-slate-600">Owed back: <strong>KES {{ owed_back|floatformat:2 }}</strong></p>
-            <div><label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Amount (KES) *</label><input name="amount" required class="w-full border rounded-xl px-3 py-2 text-sm"></div>
-            <div><label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Method *</label>
-                <select name="method" required class="w-full border rounded-xl px-3 py-2 text-sm bg-white">{% for code, label in refund_methods %}<option value="{{ code }}">{{ label }}</option>{% endfor %}</select></div>
-            <div><label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Reason *</label><input name="reason" required class="w-full border rounded-xl px-3 py-2 text-sm"></div>
-            <div><label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Reference</label><input name="reference" class="w-full border rounded-xl px-3 py-2 text-sm"></div>
-            <button class="w-full bg-slate-800 text-white py-2.5 rounded-xl font-bold hover:bg-slate-900">Send for approval</button>
+            <div class="flex justify-between items-center border-b border-slate-200 pb-3"><h3 id="refund-title" class="font-bold text-slate-900 text-lg">Request refund</h3><button type="button" @click="showRefund = false" aria-label="Close" class="text-slate-400 hover:text-slate-600 font-bold text-xl leading-none px-1 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">×</button></div>
+            <p class="text-sm text-slate-600 rounded-xl bg-slate-50 p-3">Owed back: <strong class="tabular-nums">KES {{ owed_back|floatformat:2 }}</strong></p>
+            <div><label for="refund-amount" class="block text-xs font-semibold uppercase text-slate-600 mb-1">Amount (KES) *</label><input id="refund-amount" name="amount" required class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-teal-500"></div>
+            <div><label for="refund-method" class="block text-xs font-semibold uppercase text-slate-600 mb-1">Method *</label>
+                <select id="refund-method" name="method" required class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-500">{% for code, label in refund_methods %}<option value="{{ code }}">{{ label }}</option>{% endfor %}</select></div>
+            <div><label for="refund-reason" class="block text-xs font-semibold uppercase text-slate-600 mb-1">Reason *</label><input id="refund-reason" name="reason" required class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"></div>
+            <div><label for="refund-reference" class="block text-xs font-semibold uppercase text-slate-600 mb-1">Reference</label><input id="refund-reference" name="reference" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"></div>
+            <button class="w-full bg-slate-800 text-white py-2.5 rounded-xl font-bold hover:bg-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-500">Send for approval</button>
             <p class="text-xs text-slate-500">A billing lead approves it. A different person then confirms the payout.</p>
-        </form>
-    </div>
-    {% endif %}
-    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-3 text-sm">
-        <div class="flex justify-between items-center"><h2 class="font-bold text-slate-900">Refunds</h2>
-            <a href="{% url 'billing:bill_pdf' encounter.pk %}" target="_blank" class="text-teal-700 font-bold text-xs">Print bill (PDF)</a></div>
-        {% for r in refund_requests %}
-        <div class="flex flex-wrap gap-2 items-center border-b pb-2">
-            <span>KES {{ r.amount|floatformat:2 }} by {{ r.get_method_display }} · {{ r.reason }} · <strong>{{ r.get_status_display }}</strong></span>
-            {% if r.status == "PENDING" and can_lead %}
-            <form method="post" action="{% url 'billing:action' encounter.pk %}" class="flex gap-1">{% csrf_token %}<input type="hidden" name="refund_id" value="{{ r.pk }}">
-                <button name="action" value="refund_approve" class="text-teal-700 font-bold text-xs">Approve</button>
-                <button name="action" value="refund_reject" class="text-rose-700 font-bold text-xs">Reject</button></form>{% endif %}
-            {% if r.status == "APPROVED" and can_refund %}
-            <form method="post" action="{% url 'billing:action' encounter.pk %}">{% csrf_token %}<input type="hidden" name="refund_id" value="{{ r.pk }}">
-                <button name="action" value="refund_confirm" class="text-teal-700 font-bold text-xs">Confirm payout (third person)</button></form>{% endif %}
-        </div>
-        {% empty %}<p class="text-slate-500 text-xs">No refund requests on this visit.</p>{% endfor %}
-    </div>
-    {% if can_lead and discountable %}
-    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-3 text-sm">
-        <h2 class="font-bold text-slate-900">Discount (billing lead)</h2>
-        <form method="post" action="{% url 'billing:action' encounter.pk %}" class="flex flex-wrap gap-2">{% csrf_token %}<input type="hidden" name="action" value="discount">
-            <select name="charge_id" required class="border rounded-lg px-2 py-1">{% for c in discountable %}<option value="{{ c.pk }}">{{ c.description }} (KES {{ c.amount|floatformat:2 }})</option>{% endfor %}</select>
-            <input name="amount" required placeholder="Amount (KES)" class="border rounded-lg px-2 py-1 w-32">
-            <input name="reason" required placeholder="Reason" class="border rounded-lg px-2 py-1 w-64">
-            <button class="text-teal-700 font-bold">Grant discount</button>
         </form>
     </div>
     {% endif %}
