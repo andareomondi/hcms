@@ -12,6 +12,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from access.audit_actions import AuditAction
 from core.audit import log_action
 from patients import services as patient_services
 from patients.services import require
@@ -184,6 +185,63 @@ def record_delivery(actor, pregnancy, data):
     return delivery
 
 
+# Plausibility limits for vitals at birth, copied from v1 (main: maternity/services.py VITAL_RANGES).
+# They only reject impossible numbers. Clinical thresholds belong to the approved protocols and
+# still need clinician review before go-live.
+VITAL_RANGES = {
+    "heart_rate_bpm": ("Heart rate (bpm)", 40, 250),
+    "respiratory_rate": ("Respiratory rate (breaths/min)", 10, 120),
+    "temperature_c": ("Temperature (°C)", 30, 43),
+    "spo2_percent": ("Oxygen saturation (%)", 50, 100),
+    "bp_systolic": ("Systolic blood pressure (mmHg)", 30, 200),
+    "bp_diastolic": ("Diastolic blood pressure (mmHg)", 15, 150),
+    "birth_length_cm": ("Length (cm)", 25, 70),
+    "head_circumference_cm": ("Head circumference (cm)", 20, 45),
+}
+_DECIMAL_VITALS = {"temperature_c", "birth_length_cm", "head_circumference_cm"}
+
+
+def _vitals_from(data, errors):
+    """Parses and range-checks the vitals in `data`. Blank means not recorded."""
+    values = {}
+    for field, (label, low, high) in VITAL_RANGES.items():
+        if field in _DECIMAL_VITALS:
+            values[field] = _decimal(data.get(field), field, errors, Decimal(low), Decimal(high), 1)
+        else:
+            values[field] = _int(data.get(field), field, errors, low, high)
+    if (values["bp_systolic"] is None) != (values["bp_diastolic"] is None) and "bp_diastolic" not in errors:
+        errors["bp_diastolic"] = "Enter both blood pressure values, or neither."
+    return values
+
+
+@transaction.atomic
+def record_newborn_vitals(actor, newborn, data):
+    """Records or corrects a newborn's vitals. A value that was already recorded and changes needs a reason.
+    The previous version is kept by simple-history, and the change is audited."""
+    require(actor, Cap.MATERNITY_RECORD)
+    newborn = Newborn.objects.select_for_update().select_related("delivery__pregnancy__patient").get(pk=newborn.pk)
+    errors = {}
+    values = _vitals_from(data, errors)
+    reason = (data.get("reason") or "").strip()[:2000]
+    changed = [f for f, v in values.items() if getattr(newborn, f) != v]
+    already_recorded = any(getattr(newborn, f) is not None for f in VITAL_RANGES)
+    if changed and already_recorded and not reason:
+        errors["reason"] = "Say why a value that was already recorded is being changed."
+    if errors:
+        raise ValidationError(errors)
+    if not changed:
+        return newborn
+    for field, value in values.items():
+        setattr(newborn, field, value)
+    newborn.save(update_fields=list(VITAL_RANGES))
+    names = ", ".join(VITAL_RANGES[f][0] for f in changed)
+    target = newborn.patient or newborn.delivery.pregnancy.patient
+    log_action(actor, AuditAction.NEWBORN_VITALS_RECORDED, target,
+               {"description": f"Vitals at birth recorded for newborn {newborn.temporary_name}: {names}.",
+                "reason": reason})
+    return newborn
+
+
 @transaction.atomic
 def add_newborn(actor, delivery, data):
     require(actor, Cap.MATERNITY_RECORD)
@@ -198,6 +256,7 @@ def add_newborn(actor, delivery, data):
     weight = _decimal(data.get("birth_weight_kg"), "birth_weight_kg", errors, Decimal("0.2"), Decimal("9"), 2)
     apgar_1 = _int(data.get("apgar_1"), "apgar_1", errors, 0, 10)
     apgar_5 = _int(data.get("apgar_5"), "apgar_5", errors, 0, 10)
+    vitals = _vitals_from(data, errors)
     if order and delivery.newborns.filter(birth_order=order).exists():
         errors["birth_order"] = "A newborn with this birth order is already recorded."
     if errors:
@@ -214,7 +273,7 @@ def add_newborn(actor, delivery, data):
         registration_cap=Cap.MATERNITY_RECORD)
     newborn = Newborn.objects.create(
         delivery=delivery, patient=baby, birth_order=order, temporary_name=name[:120], sex=sex,
-        birth_weight_kg=weight, apgar_1=apgar_1, apgar_5=apgar_5, recorded_by=actor)
+        birth_weight_kg=weight, apgar_1=apgar_1, apgar_5=apgar_5, recorded_by=actor, **vitals)
     birth_date = timezone.localtime(delivery.delivered_at).date()
     for code, vaccine, route, due in schedule_for(birth_date):
         Vaccination.objects.create(newborn=newborn, code=code, name=vaccine, route=route, due_date=due)

@@ -166,8 +166,19 @@ class Newborn(models.Model):
     birth_weight_kg = models.DecimalField(max_digits=4, decimal_places=2, null=True, blank=True)
     apgar_1 = models.PositiveSmallIntegerField(null=True, blank=True)
     apgar_5 = models.PositiveSmallIntegerField(null=True, blank=True)
+    # Vitals at birth. All optional; each value is range-checked in maternity.services (VITAL_RANGES).
+    # A changed value keeps its previous version in `history`, and the change is audited with a reason.
+    heart_rate_bpm = models.PositiveSmallIntegerField(null=True, blank=True)
+    respiratory_rate = models.PositiveSmallIntegerField(null=True, blank=True)
+    temperature_c = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True)
+    spo2_percent = models.PositiveSmallIntegerField(null=True, blank=True)
+    bp_systolic = models.PositiveSmallIntegerField(null=True, blank=True)
+    bp_diastolic = models.PositiveSmallIntegerField(null=True, blank=True)
+    birth_length_cm = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True)
+    head_circumference_cm = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True)
     recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     recorded_at = models.DateTimeField(auto_now_add=True)
+    history = HistoricalRecords()
 
     class Meta:
         ordering = ["birth_order"]

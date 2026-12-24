@@ -87,6 +87,36 @@ def _vaccine_batches(newborn):
             for v in newborn.vaccinations.filter(given_at__isnull=True)}
 
 
+@require_POST
+@capability_required(Cap.MATERNITY_RECORD)
+def record_newborn_vitals(request, pk):
+    newborn = get_object_or_404(Newborn.objects.select_related("delivery__pregnancy"), pk=pk)
+    try:
+        m.record_newborn_vitals(request.user, newborn, request.POST)
+        messages.success(request, "Vitals at birth saved.")
+    except ValidationError as exc:
+        _show(request, exc)
+    return redirect("maternity:detail", pk=newborn.delivery.pregnancy_id)
+
+
+@capability_required(Cap.MATERNITY_RECORD)
+def after_birth_report(request, pk):
+    from django.http import HttpResponse
+    from access.audit_actions import AuditAction
+    from core.audit import log_action
+    from maternity.report import build_after_birth_report
+    pregnancy = get_object_or_404(Pregnancy.objects.select_related("patient"), pk=pk)
+    if getattr(pregnancy, "delivery", None) is None:
+        messages.error(request, "Record the delivery before making the after-birth report.")
+        return redirect("maternity:detail", pk=pregnancy.pk)
+    pdf = build_after_birth_report(pregnancy)
+    log_action(request.user, AuditAction.AFTER_BIRTH_REPORT_DOWNLOADED, pregnancy.patient,
+               {"description": "After-birth report downloaded."})
+    response = HttpResponse(pdf, content_type="application/pdf")
+    response["Content-Disposition"] = f'inline; filename="after-birth-{pregnancy.pk}.pdf"'
+    return response
+
+
 @capability_required(Cap.MATERNITY_RECORD)
 def labour_board(request):
     stays = LabourStay.objects.filter(status="ACTIVE").select_related("pregnancy__patient", "bed", "encounter")
