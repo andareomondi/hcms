@@ -112,7 +112,8 @@ def stock(request):
             has_capability(request.user, c) for c in (Cap.PHARMACY_STOCK, Cap.PHARMACY_CATALOGUE)):
         raise PermissionDenied
     today = timezone.localdate()
-    medicines = paginate(request, Medicine.objects.all().order_by("generic_name", "strength"), "page")
+    medicines = paginate(request, Medicine.objects.select_related("allergen_class")
+                         .order_by("generic_name", "strength"), "page")
     editing = Medicine.objects.filter(pk=request.GET.get("edit")).first() if request.GET.get("edit") else None
     batches = StockBatch.objects.select_related("medicine").order_by("expiry_date")
     batch_rows = []
