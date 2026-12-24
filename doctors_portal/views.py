@@ -148,6 +148,7 @@ def consultation(request, pk):
         "scan_orders": scans, "imaging_rows": [{"order": o, "report": radiology.current_report(o)} for o in scans],
         "procedures": procedures,
         "lab_orders": lab_orders,
+        "abnormal_lab": [lo for lo in lab_orders if lo.result and lo.result.flag != "NORMAL"],
         "lab_tests": TestCatalogue.objects.filter(active=True, price__isnull=False).order_by("name"),
         "tests": TestCatalogue.objects.filter(active=True, price__isnull=False).order_by("name"),
         "panels": LabPanel.objects.filter(active=True, price__isnull=False).order_by("name"),
