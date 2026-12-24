@@ -146,6 +146,22 @@ def detail(request, pk):
     return render(request, "patients/detail.html", ctx)
 
 
+@require_POST
+@capability_required(Cap.PATIENT_VIEW)
+def reveal_national_id(request, pk):
+    """Shows the full national ID after an explicit click. Each reveal is audited, and nothing else shows it in full."""
+    from django.http import HttpResponse
+    from django.utils.html import format_html
+    patient = get_object_or_404(Patient, pk=pk)
+    if s.current_status(patient) == "VOIDED" and not s.can_see_voided(request.user):
+        raise Http404
+    row = s.current_identifiers(patient).filter(kind="NATIONAL_ID").first()
+    if row is None:
+        raise Http404
+    log_action(request.user, "patient.national_id_revealed", patient, {"identifier_id": str(row.pk)})
+    return HttpResponse(format_html('<span class="font-mono text-xs">{}</span>', row.shown))
+
+
 ACTIONS = {
     "correct_profile": (ProfileForm, lambda u, p, d, post: s.correct_profile(
         u, p, first_name=d["first_name"], last_name=d["last_name"], sex=d["sex"],
