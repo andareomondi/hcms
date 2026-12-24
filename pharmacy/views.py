@@ -14,7 +14,7 @@ from staff.decorators import capability_required
 from staff.permissions import has_capability
 
 from . import services as ph
-from .models import Medicine, Prescription, StockAdjustment, StockBatch
+from .models import Medicine, Prescription, SerialUnit, StockAdjustment, StockBatch
 
 DISPENSE_CAPS = (Cap.PHARMACY_DISPENSE,)
 
@@ -86,8 +86,14 @@ def dispense(request, pk):
             batch = StockBatch.objects.filter(pk=request.POST["batch"]).first()
         except (ValueError, ValidationError):
             batch = None
+    serial = None
+    if request.POST.get("serial"):
+        try:
+            serial = SerialUnit.objects.filter(pk=request.POST["serial"]).first()
+        except (ValueError, ValidationError):
+            serial = None
     try:
-        ph.dispense(request.user, rx, quantity, batch=batch,
+        ph.dispense(request.user, rx, quantity, batch=batch, serial=serial,
                     patient_instructions=request.POST.get("patient_instructions", ""),
                     emergency_reason=request.POST.get("emergency_reason", ""))
         messages.success(request, "Dispensed. Billed as provisional, or recorded as an emergency with no payment.")
@@ -106,6 +112,23 @@ def _expiry_text(days):
     if days == 0:
         return "Expires today"
     return f"{days} day{'s' if days != 1 else ''} left"
+
+
+def _serial_rows(today):
+    """Every pack, soonest expiry first. Packs are listed, never deleted, so used-up packs stay visible."""
+    rows = []
+    for pack in SerialUnit.objects.select_related("medicine", "batch").order_by("batch__expiry_date", "received_at"):
+        days = (pack.batch.expiry_date - today).days
+        rows.append({"pack": pack, "days_text": _expiry_text(days), "expired": days < 0})
+    return rows
+
+
+@capability_required(Cap.PHARMACY_STOCK)
+def serials(request):
+    """The serial list on its own page. The Serials tab on the stock page shows the same table."""
+    today = timezone.localdate()
+    return render(request, "pharmacy/serials.html", {
+        "serial_rows": _serial_rows(today), "serial_problems": ph.reconcile_serials()})
 
 
 def stock(request):
@@ -140,6 +163,8 @@ def stock(request):
     can_stock = has_capability(request.user, Cap.PHARMACY_STOCK)
     can_receive = has_capability(request.user, Cap.PHARMACY_RECEIVE)
     can_approve = has_capability(request.user, Cap.PHARMACY_APPROVE)
+    serial_rows = _serial_rows(today) if can_stock else []
+    serial_problems = ph.reconcile_serials() if can_stock else []
     waiting_qs = waiting_to_give()
     waiting_count = waiting_qs.count()
     waiting_rows = [{"rx": rx, "dispensed": sum(d.quantity for d in rx.dispenses.all()),
@@ -150,6 +175,7 @@ def stock(request):
             ("expiring", "Expiring or expired", len(expiring_rows)),
             ("out", "Out of stock", len(out)),
             ("batches", "Batches", len(batch_rows)),
+            ("serials", "Serials", len(serial_rows) if can_stock else None),
             ("waiting", "Waiting to give", waiting_count),
             ("approvals", "Awaiting approval", len(pending)),
             ("receive", "Receive stock", None)]
@@ -159,6 +185,7 @@ def stock(request):
         "page_obj": medicines, "medicines": medicines, "medicine_rows": medicine_rows,
         "editing": editing, "batch_rows": batch_rows, "expiring_rows": expiring_rows,
         "low": low, "out": out, "expiring_soon": expiring_soon, "expired": expired,
+        "serial_rows": serial_rows, "serial_problems": serial_problems,
         "can_catalogue": can_catalogue, "can_stock": can_stock,
         "can_receive": can_receive, "can_approve": can_approve})
 

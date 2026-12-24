@@ -246,6 +246,15 @@
     </section>
 
     <!-- Waiting to give -->
+    <section id="panel-serials" role="tabpanel" aria-labelledby="tab-serials" x-show="tab === 'serials'" class="space-y-3">
+        {% if can_stock %}
+        <p class="text-sm text-slate-500">One row per pack. Doses come from the earliest-expiring pack with doses left unless a pack is chosen. <a href="{% url 'pharmacy:serials' %}" class="text-teal-700 hover:text-teal-900 underline">Open the serial list on its own page</a>.</p>
+        {% include "pharmacy/_serial_table.html" %}
+        {% else %}
+        <p class="text-sm text-slate-500 italic bg-white rounded-2xl border border-slate-200 p-6 text-center">You need stock access to see serials.</p>
+        {% endif %}
+    </section>
+
     <section id="panel-waiting" role="tabpanel" aria-labelledby="tab-waiting" x-show="tab === 'waiting'" class="space-y-3">
         <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-x-auto">
             <p class="text-sm text-slate-500 p-4 pb-0">Dispensed prescriptions with no dose recorded as given by nursing. Read-only: nursing records the administration.</p>
@@ -311,6 +320,8 @@
                 <input name="expiry_date" required type="date" class="w-full min-h-11 border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"></label>
             <label class="space-y-1"><span class="block text-xs font-semibold uppercase text-slate-600">Quantity *</span>
                 <input name="quantity" required inputmode="numeric" placeholder="Qty" class="w-full min-h-11 border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"></label>
+            <label class="md:col-span-4 space-y-1"><span class="block text-xs font-semibold uppercase text-slate-600">Pack serial numbers *</span>
+                <textarea name="serials" required rows="2" placeholder="One serial per pack, typed or scanned" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-teal-500"></textarea></label>
             <div><button class="w-full min-h-11 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-sm font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">Receive</button></div>
         </form>
         {% empty %}

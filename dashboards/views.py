@@ -34,7 +34,7 @@ ADMIN_LAYOUT = [
                  "refunds_per_month", "price_changes_per_month"]),
     ("Laboratory", ["lab_orders_by_status", "lab_orders_per_day", "lab_flags_by_kind", "tests_by_specimen"]),
     ("Pharmacy", ["medicines_by_form", "prescriptions_by_status", "dispensed_per_day", "stock_expiry_status", "stock_value_by_medicine", "stock_adjustments_by_status",
-                  "stock_movements_by_kind"]),
+                  "stock_movements_by_kind", "serials_by_status"]),
     ("Radiology", ["procedures_by_modality", "imaging_by_status", "imaging_per_day", "reports_by_critical",
                     "backlog_by_modality", "cancellations_by_modality", "turnaround_hours_by_modality"]),
     ("Wards", ["occupancy_by_ward", "bed_status", "bed_changes_per_day", "admissions_per_day",

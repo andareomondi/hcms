@@ -1,0 +1,30 @@
+{% if serial_problems %}
+<div class="bg-amber-50 border border-amber-300 rounded-2xl p-4 text-sm text-amber-900" role="status">
+    <p class="font-semibold">{{ serial_problems|length }} batch{{ serial_problems|length|pluralize }} where the ledger and the packs differ. Nothing has been changed.</p>
+    <ul class="list-disc ml-5 mt-1">
+    {% for row in serial_problems %}<li>{{ row.batch.medicine }} batch {{ row.batch.batch_number }}: ledger {{ row.ledger }}, packs {{ row.packs }}</li>{% endfor %}
+    </ul>
+</div>
+{% endif %}
+<div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-x-auto">
+    <table class="min-w-full text-sm">
+        <caption class="sr-only">Packs by serial number with medicine, batch, expiry, doses left and status</caption>
+        <thead class="bg-slate-50 text-xs uppercase text-slate-600"><tr>
+            <th scope="col" class="text-left px-4 py-2">Serial</th><th scope="col" class="text-left px-4 py-2">Medicine</th><th scope="col" class="text-left px-4 py-2">Batch</th><th scope="col" class="text-left px-4 py-2">Expiry</th><th scope="col" class="text-left px-4 py-2">Doses left</th><th scope="col" class="text-left px-4 py-2">Status</th>
+        </tr></thead>
+        <tbody class="divide-y divide-slate-100">
+        {% for row in serial_rows %}
+            <tr class="{% if row.expired %}bg-rose-50{% endif %}">
+                <td class="px-4 py-2 font-mono text-xs">{{ row.pack.serial }}</td>
+                <td class="px-4 py-2">{{ row.pack.medicine }}</td>
+                <td class="px-4 py-2 font-mono text-xs">{{ row.pack.batch.batch_number }}</td>
+                <td class="px-4 py-2">{{ row.pack.batch.expiry_date|date:"d M Y" }} <span class="text-xs text-slate-600">{{ row.days_text }}</span></td>
+                <td class="px-4 py-2">{{ row.pack.doses_remaining }} of {{ row.pack.doses_total }}</td>
+                <td class="px-4 py-2">{{ row.pack.get_status_display }}</td>
+            </tr>
+        {% empty %}
+            <tr><td colspan="6" class="px-4 py-6 text-center text-slate-500 italic">No packs recorded yet.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>

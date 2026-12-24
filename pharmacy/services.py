@@ -1,10 +1,13 @@
 """
 Every pharmacy rule. Views only call these functions.
 
-Dispensing takes stock from the batch chosen, or from the batch expiring soonest that still has stock (FEFO),
-inside a transaction with row locks, so two pharmacists cannot dispense the same stock. Negative stock is
-refused. Every dispense is billed as a provisional service charge on the visit.
+Dispensing takes doses from one pack (serial): the pack scanned or chosen, otherwise the unexpired pack
+expiring soonest that holds enough doses (FEFO). It runs inside a transaction with row locks, so two pharmacists
+cannot dispense the same stock. Negative stock is refused. Every dispense is billed as a provisional service
+charge on the visit. Every draw is a StockMovement linked to its pack, so the ledger always matches the packs.
 """
+import re
+import uuid
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 
@@ -20,7 +23,7 @@ from core.audit import log_action
 from patients.services import require
 from rules import Cap
 
-from .models import Dispense, Medicine, Prescription, StockAdjustment, StockBatch, StockMovement
+from .models import Dispense, Medicine, Prescription, SerialUnit, StockAdjustment, StockBatch, StockMovement
 
 EXPIRY_WARNING_DAYS = 90
 EXTERNAL_NOT_SUPPLIED = "External prescriptions are not supplied or billed by the hospital."
@@ -68,6 +71,14 @@ def expiry_state(batch, today=None):
     if batch.expiry_date <= today + timedelta(days=EXPIRY_WARNING_DAYS):
         return "EXPIRING"
     return "OK"
+
+
+def parse_serials(raw):
+    """Serial numbers typed or scanned one per line (or comma separated), in the order given, blanks dropped."""
+    if raw is None:
+        return []
+    items = raw if isinstance(raw, (list, tuple)) else re.split(r"[\r\n,]+", str(raw))
+    return [item.strip() for item in items if str(item).strip()]
 
 
 def _int(value, label, errors, minimum=1):
@@ -285,6 +296,10 @@ def cancel_prescription(actor, rx, reason):
 
 @transaction.atomic
 def receive_stock(actor, medicine, data):
+    """
+    Receives a batch. Each pack received needs its own unique serial number (typed or scanned). A quantity
+    with no packs is one pack of that many doses. Each pack becomes a SerialUnit with a receipt movement.
+    """
     require(actor, Cap.PHARMACY_RECEIVE)
     errors = {}
     batch_number = (data.get("batch_number") or "").strip()
@@ -297,25 +312,44 @@ def receive_stock(actor, medicine, data):
             errors["expiry_date"] = "Expiry date must be in the future."
     except ValueError:
         errors["expiry_date"] = "Enter a valid expiry date."
+    pack_count = doses_per_pack = None
     if (data.get("packs") or "").strip():
         if medicine.stock_unit_id is None:
             errors["packs"] = "This medicine has no stock unit. Enter the quantity in single units."
-            quantity = None
         else:
             packs = _int(data.get("packs"), "packs", errors)
-            quantity = packs * medicine.stock_unit.units_per_pack if packs else None
+            if packs:
+                pack_count = packs
+                doses_per_pack = medicine.stock_unit.units_per_pack
     else:
         quantity = _int(data.get("quantity"), "quantity", errors)
+        if quantity:
+            pack_count, doses_per_pack = 1, quantity
+    serials = parse_serials(data.get("serials"))
+    if any(len(serial) > 64 for serial in serials):
+        errors["serials"] = "A serial number can be at most 64 characters."
+    elif pack_count is not None and len(serials) != pack_count:
+        errors["serials"] = (f"Enter one serial number per pack: {pack_count} needed, {len(serials)} entered.")
+    elif len(set(serials)) != len(serials):
+        errors["serials"] = "Each pack needs a different serial number. The same serial is entered twice."
+    elif serials and SerialUnit.objects.filter(serial__in=serials).exists():
+        taken = SerialUnit.objects.filter(serial__in=serials).values_list("serial", flat=True).first()
+        errors["serials"] = f"Serial {taken} is already recorded. Each pack needs its own serial."
     if errors:
         raise ValidationError(errors)
+    quantity = pack_count * doses_per_pack
     batch, created = StockBatch.objects.get_or_create(
         medicine=medicine, batch_number=batch_number, defaults={"expiry_date": expiry, "received_by": actor})
     if not created and batch.expiry_date != expiry:
         raise ValidationError({"expiry_date": "This batch already exists with a different expiry date."})
-    StockMovement.objects.create(batch=batch, kind="RECEIPT", quantity=quantity, actor=actor,
-                                 reason="Stock received")
+    for serial in serials:
+        unit = SerialUnit.objects.create(serial=serial, medicine=medicine, batch=batch, doses_total=doses_per_pack,
+                                         doses_remaining=doses_per_pack)
+        StockMovement.objects.create(batch=batch, kind="RECEIPT", quantity=doses_per_pack, actor=actor,
+                                     reason="Stock received", serial=unit)
     log_action(actor, "pharmacy.received", None,
-               {"description": f"Received {quantity} {medicine.unit} of {medicine} batch {batch_number}."})
+               {"description": f"Received {quantity} {medicine.unit} of {medicine} batch {batch_number} "
+                               f"in {len(serials)} pack(s)."})
     return batch
 
 
@@ -369,8 +403,16 @@ def decide_adjustment(actor, adj, approve, note=""):
     batch = StockBatch.objects.select_for_update().get(pk=adj.batch_id)
     if on_hand(batch) + adj.change < 0:
         raise PharmacyError("Stock has changed since the request. This would take the batch below zero.")
-    movement = StockMovement.objects.create(batch=batch, kind=adj.kind, quantity=adj.change,
-                                            reason=adj.reason, actor=adj.requested_by)
+    if adj.change < 0:
+        # Doses leave the packs too, so the packs keep matching the ledger.
+        movement = _draw_for_reduction(adj.requested_by, batch, adj.change, adj.reason, adj.kind)[0]
+    else:
+        # Stock found on the shelf gets its own pack, so it can be dispensed and reconciled.
+        pack = SerialUnit.objects.create(serial=f"ADJ-{uuid.uuid4().hex[:16].upper()}", medicine=batch.medicine,
+                                         batch=batch, doses_total=adj.change, doses_remaining=adj.change,
+                                         status="IN_STOCK")
+        movement = StockMovement.objects.create(batch=batch, kind=adj.kind, quantity=adj.change,
+                                                reason=adj.reason, actor=adj.requested_by, serial=pack)
     adj.movement = movement
     adj.status = "APPROVED"
     adj.save(update_fields=["status", "decided_by", "decided_at", "decision_note", "movement"])
@@ -406,11 +448,102 @@ def confirm_check(actor, rx):
 
 
 # ---------------------------------------------------------------------------
+# Packs (serials)
+# ---------------------------------------------------------------------------
+
+def plan_draw(medicine, quantity, *, batch=None, serial=None, today=None):
+    """
+    Which packs supply the doses, and how many from each: a list of (pack, doses).
+    A chosen pack must belong to this medicine, be in stock, hold the whole quantity and be in date.
+    Otherwise the soonest-expiring unexpired batch (or the chosen batch) that holds enough doses is used, and its
+    packs are drawn from in the order they were received. Caller must be inside a transaction.
+    """
+    today = today or timezone.localdate()
+    if serial is not None:
+        pack = SerialUnit.objects.select_for_update(of=("self",)).select_related("batch").get(pk=serial.pk)
+        if pack.medicine_id != medicine.pk:
+            raise PharmacyError("That pack is for a different medicine.")
+        if batch is not None and pack.batch_id != batch.pk:
+            raise PharmacyError("That pack is not in the chosen batch.")
+        if pack.status != "IN_STOCK" or pack.doses_remaining < quantity:
+            raise PharmacyError(f"That pack has {pack.doses_remaining} dose(s) left; {quantity} are needed.")
+        if pack.batch.expiry_date < today:
+            raise PharmacyError("That pack's batch has expired.")
+        return [(pack, quantity)]
+    packs = SerialUnit.objects.select_for_update(of=("self",)).filter(
+        medicine=medicine, status="IN_STOCK", doses_remaining__gt=0, batch__expiry_date__gte=today)
+    if batch is not None:
+        packs = packs.filter(batch=batch)
+    by_batch = {}
+    for pack in packs.order_by("batch__expiry_date", "received_at"):
+        by_batch.setdefault(pack.batch_id, []).append(pack)
+    for group in by_batch.values():
+        if sum(p.doses_remaining for p in group) >= quantity:
+            plan, need = [], quantity
+            for pack in group:
+                if need == 0:
+                    break
+                take = min(need, pack.doses_remaining)
+                plan.append((pack, take))
+                need -= take
+            return plan
+    raise PharmacyError("There is not enough unexpired stock of this medicine to dispense the quantity.")
+
+
+def draw_doses(actor, pack, quantity, *, reason, kind="DISPENSE"):
+    """Takes doses from a locked pack and writes the matching ledger movement. Packs are never deleted."""
+    pack.doses_remaining -= quantity
+    if pack.opened_at is None:
+        pack.opened_at = timezone.now()
+    if pack.doses_remaining == 0:
+        pack.status = "EMPTY"
+    pack.save(update_fields=["doses_remaining", "status", "opened_at"])
+    return StockMovement.objects.create(batch=pack.batch, kind=kind, quantity=-quantity, actor=actor,
+                                        reason=reason, serial=pack)
+
+
+def _draw_for_reduction(actor, batch, change, reason, kind):
+    """
+    A negative stock change (adjustment or write-off) takes doses from the batch's packs in the order received,
+    one ledger movement per pack. Expired packs are included, so expired stock can still be written off.
+    """
+    need = -change
+    packs = list(SerialUnit.objects.select_for_update(of=("self",)).filter(
+        batch=batch, status="IN_STOCK", doses_remaining__gt=0).order_by("received_at"))
+    if sum(p.doses_remaining for p in packs) < need:
+        raise PharmacyError("The packs in this batch hold fewer doses than the change. "
+                            "Reconcile the stock before approving.")
+    movements = []
+    for pack in packs:
+        if need == 0:
+            break
+        take = min(need, pack.doses_remaining)
+        movements.append(draw_doses(actor, pack, take, reason=reason, kind=kind))
+        need -= take
+    return movements
+
+
+def reconcile_serials():
+    """
+    Compares each batch's ledger on-hand with the doses left in its packs. Read-only: it reports differences
+    and changes nothing. Adjustments and write-offs change the ledger but not the packs, so they show here
+    until pack-level write-offs are built.
+    """
+    rows = []
+    for batch in StockBatch.objects.select_related("medicine").order_by("medicine__generic_name", "expiry_date"):
+        ledger = on_hand(batch)
+        packs = batch.serial_units.aggregate(total=Sum("doses_remaining"))["total"] or 0
+        if ledger != packs:
+            rows.append({"batch": batch, "ledger": ledger, "packs": packs, "difference": ledger - packs})
+    return rows
+
+
+# ---------------------------------------------------------------------------
 # Dispensing (pharmacist)
 # ---------------------------------------------------------------------------
 
 @transaction.atomic
-def dispense(actor, rx, quantity, *, batch=None, patient_instructions="", emergency_reason=""):
+def dispense(actor, rx, quantity, *, batch=None, serial=None, patient_instructions="", emergency_reason=""):
     require(actor, Cap.PHARMACY_DISPENSE)
     rx = Prescription.objects.select_for_update(of=("self",)).get(pk=rx.pk)
     _require_formulary(rx)
@@ -428,22 +561,16 @@ def dispense(actor, rx, quantity, *, batch=None, patient_instructions="", emerge
         raise UnpricedMedicine(medicine.pk, "This medicine has no price, so it cannot be dispensed. "
                                "Link a price in the medicine catalogue first.")
     if batch is not None:
-        candidates = [StockBatch.objects.select_for_update().get(pk=batch.pk)]
-        if candidates[0].medicine_id != medicine.pk:
+        locked_batch = StockBatch.objects.select_for_update().get(pk=batch.pk)
+        if locked_batch.medicine_id != medicine.pk:
             raise PharmacyError("That batch is for a different medicine.")
-    else:
-        candidates = [StockBatch.objects.select_for_update().get(pk=b.pk) for b in stock_for(medicine)]
-    chosen = None
-    for candidate in candidates:
-        if expiry_state(candidate) == "EXPIRED":
-            continue
-        if on_hand(candidate) >= quantity:
-            chosen = candidate
-            break
-    if chosen is None:
-        raise PharmacyError("There is not enough unexpired stock of this medicine to dispense the quantity.")
-    movement = StockMovement.objects.create(batch=chosen, kind="DISPENSE", quantity=-quantity, actor=actor,
-                                            reason=f"Dispensed for prescription {rx.pk}")
+        batch = locked_batch
+    pack_plan = plan_draw(medicine, quantity, batch=batch, serial=serial)
+    chosen = pack_plan[0][0].batch
+    movements = [draw_doses(actor, pack, take, reason=f"Dispensed for prescription {rx.pk}")
+                 for pack, take in pack_plan]
+    movement = movements[0]  # Dispense.movement holds one row; the other draws are linked to their packs.
+    pack_names = ", ".join(pack.serial for pack, _ in pack_plan)
     charge = None
     if emergency_reason:
         log_action(actor, "pharmacy.emergency_dispense", rx.encounter.patient,
@@ -460,5 +587,6 @@ def dispense(actor, rx, quantity, *, batch=None, patient_instructions="", emerge
     rx.checked_by = None
     rx.save(update_fields=["status", "check_count", "checked_by"])
     log_action(actor, "pharmacy.dispensed", rx.encounter.patient,
-               {"description": f"Dispensed {quantity} x {medicine} from batch {chosen.batch_number}."})
+               {"description": f"Dispensed {quantity} x {medicine} from batch {chosen.batch_number}, "
+                               f"pack {pack_names}."})
     return record

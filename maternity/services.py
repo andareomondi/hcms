@@ -428,8 +428,7 @@ def decide_name_correction(actor, correction, approve, note=""):
 @transaction.atomic
 def give_vaccine(actor, vaccination, batch, given_at):
     """Records a vaccine given, drawing one dose from a pharmacy batch of the same vaccine code."""
-    from pharmacy.models import StockMovement
-    from pharmacy.services import on_hand
+    from pharmacy.services import PharmacyError, draw_doses, plan_draw
     require(actor, Cap.MATERNITY_RECORD)
     vaccination = Vaccination.objects.select_for_update().get(pk=vaccination.pk)
     if vaccination.given_at is not None:
@@ -439,10 +438,12 @@ def give_vaccine(actor, vaccination, batch, given_at):
         raise ValidationError({"batch": "That stock batch is not this vaccine."})
     if batch.expiry_date < timezone.localdate():
         raise ValidationError({"batch": "That batch has expired."})
-    if on_hand(batch) < 1:
+    try:
+        plan = plan_draw(batch.medicine, 1, batch=batch)
+    except PharmacyError:
         raise ValidationError({"batch": "No doses left in that batch."})
-    StockMovement.objects.create(batch=batch, kind="DISPENSE", quantity=-1, actor=actor,
-                                 reason=f"Vaccination {vaccination.code} for newborn")
+    for pack, take in plan:
+        draw_doses(actor, pack, take, reason=f"Vaccination {vaccination.code} for newborn")
     vaccination.given_at, vaccination.batch, vaccination.given_by = given_at, batch, actor
     vaccination.save(update_fields=["given_at", "batch", "given_by"])
     log_action(actor, "maternity.vaccine_given", vaccination.newborn.patient,

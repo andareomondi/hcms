@@ -117,6 +117,36 @@ class StockBatch(models.Model):
         constraints = [models.UniqueConstraint(fields=["medicine", "batch_number"], name="stock_batch_unique")]
 
 
+class SerialUnit(models.Model):
+    """
+    One physical pack, identified by its serial number, received with a batch. Doses are drawn from it.
+    The ledger (StockMovement rows with this serial) keeps batch on-hand equal to the sum of serial doses;
+    doses_remaining is the running state that dispensing reads. Packs are never deleted.
+    """
+    STATUS = [("IN_STOCK", "In stock"), ("EMPTY", "Used up"), ("WRITTEN_OFF", "Written off")]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    serial = models.CharField(max_length=64, unique=True)
+    medicine = models.ForeignKey(Medicine, on_delete=models.PROTECT, related_name="serial_units")
+    batch = models.ForeignKey(StockBatch, on_delete=models.PROTECT, related_name="serial_units")
+    doses_total = models.PositiveIntegerField()
+    doses_remaining = models.PositiveIntegerField()
+    status = models.CharField(max_length=12, choices=STATUS, default="IN_STOCK", db_index=True)
+    opened_at = models.DateTimeField(null=True, blank=True)
+    received_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["batch__expiry_date", "received_at"]
+        constraints = [
+            models.CheckConstraint(condition=Q(doses_total__gte=1), name="serial_doses_total_positive"),
+            models.CheckConstraint(condition=Q(doses_remaining__lte=models.F("doses_total")),
+                                   name="serial_doses_within_total"),
+        ]
+
+    def __str__(self):
+        return f"{self.serial} ({self.doses_remaining}/{self.doses_total} doses)"
+
+
 class StockMovement(models.Model):
     KIND = [("RECEIPT", "Receipt"), ("DISPENSE", "Dispensed"), ("ADJUST", "Adjustment"),
             ("WRITE_OFF", "Write-off"), ("REVERSAL", "Reversal")]
@@ -126,6 +156,9 @@ class StockMovement(models.Model):
     kind = models.CharField(max_length=15, choices=KIND, db_index=True)
     quantity = models.IntegerField()
     reason = models.TextField(blank=True)
+    # Set on receipts and dose draws of a pack, so each pack's doses can be traced through the ledger.
+    serial = models.ForeignKey(SerialUnit, on_delete=models.PROTECT, null=True, blank=True,
+                               related_name="movements")
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
 

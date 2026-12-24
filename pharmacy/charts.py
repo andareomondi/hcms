@@ -3,7 +3,7 @@ from collections import Counter
 
 from triage.charts import _bar, _doughnut, _per_day
 
-from .models import Dispense, Medicine, Prescription, StockAdjustment, StockBatch, StockMovement
+from .models import Dispense, Medicine, Prescription, SerialUnit, StockAdjustment, StockBatch, StockMovement
 from .services import expiry_state
 from .services import on_hand as ph_on_hand
 
@@ -59,7 +59,15 @@ def stock_adjustments_by_status(scope=None):
     return _bar(labels, [("Adjustments", list(counts.values()))], "Stock adjustments by status")
 
 
+def serials_by_status(scope=None):
+    labels = dict(SerialUnit.STATUS)
+    counts = Counter(SerialUnit.objects.values_list("status", flat=True))
+    keys = list(labels)
+    return _doughnut([labels[k] for k in keys], [counts.get(k, 0) for k in keys], "Packs by status")
+
+
 BUILDERS = {
+    "serials_by_status": serials_by_status,
     "stock_value_by_medicine": stock_value_by_medicine,
     "stock_adjustments_by_status": stock_adjustments_by_status,
     "medicines_by_form": medicines_by_form,

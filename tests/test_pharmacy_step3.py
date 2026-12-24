@@ -91,7 +91,8 @@ class PharmacyStep3Tests(Base):
         unit = StockUnit.objects.create(name="Pack of 10", units_per_pack=10)
         med.stock_unit = unit
         med.save()
-        batch = ph.receive_stock(self.manager, med, {"batch_number": "P1", "expiry_date": FUTURE, "packs": "3"})
+        batch = ph.receive_stock(self.manager, med, {"batch_number": "P1", "expiry_date": FUTURE, "packs": "3",
+                                                   "serials": "P1-A, P1-B, P1-C"})
         self.assertEqual(ph.on_hand(batch), 30)
 
     def test_stock_value_chart_uses_price_and_stock(self):

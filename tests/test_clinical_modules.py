@@ -1,3 +1,4 @@
+import uuid
 """Pharmacy, radiology, wards and admissions, and maternity: rules, permissions and screens."""
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -67,7 +68,8 @@ class Base(TestCase):
 
     def stock(self, medicine, batch, expiry, qty):
         return ph.receive_stock(self.manager, medicine,
-                                {"batch_number": batch, "expiry_date": expiry, "quantity": str(qty)})
+                                {"batch_number": batch, "expiry_date": expiry, "quantity": str(qty),
+                                 "serials": uuid.uuid4().hex})
 
     def dispense_checked(self, rx, quantity, **kwargs):
         ph.confirm_check(self.pharmacist, rx)

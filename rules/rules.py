@@ -722,6 +722,7 @@ CHART_DECLARATIONS = {
     "pharmacy.StockBatch": ["stock_expiry_status", "stock_value_by_medicine"],
     "pharmacy.StockAdjustment": ["stock_adjustments_by_status"],
     "pharmacy.StockMovement": ["stock_movements_by_kind"],
+    "pharmacy.SerialUnit": ["serials_by_status"],
     "radiology.ImagingProcedure": [
         "procedures_by_modality",
         "imaging_by_status",

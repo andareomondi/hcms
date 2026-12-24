@@ -19,7 +19,7 @@ DEPARTMENTS = {
         "caps": [Cap.PHARMACY_DISPENSE, Cap.PHARMACY_STOCK, Cap.PHARMACY_CATALOGUE],
         "layout": [("Pharmacy", ["medicines_by_form", "prescriptions_by_status", "dispensed_per_day",
                                  "stock_expiry_status", "stock_value_by_medicine", "stock_adjustments_by_status",
-                                 "stock_movements_by_kind"])],
+                                 "stock_movements_by_kind", "serials_by_status"])],
     },
     "radiology": {
         "title": "Radiology",

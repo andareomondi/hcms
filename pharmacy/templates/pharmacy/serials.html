@@ -1,0 +1,9 @@
+{% extends "base.html" %} {% block title %}Serial list{% endblock %}
+{% block content %}
+<div class="space-y-4">
+    <h1 class="text-xl font-bold text-slate-900">Serial list</h1>
+    <p class="text-sm text-slate-500">Each pack received has its own serial. Doses are drawn from the earliest-expiring pack that has doses left.</p>
+    <a href="{% url 'pharmacy:stock' %}" class="text-sm text-teal-700 hover:text-teal-900">Back to stock</a>
+    {% include "pharmacy/_serial_table.html" %}
+</div>
+{% endblock %}
