@@ -45,7 +45,10 @@ def board(request):
             adm = occupants.get(bed.pk)
             beds.append({"bed": bed, "admission": adm, "name": _name(adm.patient) if adm else ""})
         wards.append({"ward": ward, "beds": beds,
-                      "vacant": sum(1 for b in beds if b["bed"].status == "VACANT")})
+                      "vacant": sum(1 for b in beds if b["bed"].status == "VACANT"),
+                      "occupied": sum(1 for b in beds if b["admission"]),
+                      "cleaning": sum(1 for b in beds if b["bed"].status == "CLEANING"),
+                      "out_of_service": sum(1 for b in beds if b["bed"].status == "OUT_OF_SERVICE")})
     caps = {n: has_capability(request.user, getattr(Cap, n)) for n in
             ("BED_MANAGE", "ADMISSION_TRANSFER", "CLINICAL_ADMIT", "BEDDAY_POST")}
     vacant_beds = Bed.objects.filter(status="VACANT", ward__active=True).select_related("ward")

@@ -18,6 +18,9 @@ from .models import Encounter, QueueEntry
 from .services import doctors_on_duty
 
 TONES = {3: "red", 2: "amber", 1: "blue"}
+# Display threshold only: waits at or above this are flagged at the top of the board. It does not change
+# the queue order or any gate. Confirm the value with the nursing lead before go-live.
+LONG_WAIT_MINUTES = 30
 
 
 def _messages_from(exc):
@@ -88,9 +91,11 @@ def queue(request):
         if state == "AWAITING_PAYMENT":
             awaiting_payment += 1
         counts[entry.priority] = counts.get(entry.priority, 0) + 1
+        wait = _minutes_since(entry.joined_at)
         columns.setdefault(entry.priority, []).append({
             "entry": entry, "name": _name(entry.encounter.patient),
-            "wait": _minutes_since(entry.joined_at), "state": state})
+            "wait": wait, "state": state, "long": wait >= LONG_WAIT_MINUTES})
+    long_wait_total = sum(1 for rows in columns.values() for row in rows if row["long"])
     board_columns = [{"code": code, "label": labels[code], "tone": TONES.get(code, "blue"),
                       "rows": columns.get(code, []), "count": counts.get(code, 0)}
                      for code in sorted(labels, reverse=True)]
@@ -99,6 +104,7 @@ def queue(request):
                   .order_by("called_at"))
     context = {
         "awaiting": awaiting, "awaiting_total": awaiting_qs.count(), "awaiting_payment": awaiting_payment,
+        "long_wait_total": long_wait_total, "long_wait_minutes": LONG_WAIT_MINUTES,
         "board_columns": board_columns, "consulting": [{"entry": e, "name": _name(e.encounter.patient),
                                                         "mine": e.doctor_id == request.user.pk}
                                                        for e in consulting],
