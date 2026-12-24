@@ -1,35 +1,43 @@
 {% extends "base.html" %}
 {% load static %} {% block title %}Staff directory - HCMS{% endblock %} {% block content %}
 <div class="space-y-6">
-    <div>
-        <h1 class="text-2xl font-bold text-slate-900">Staff directory</h1>
-        <p class="text-sm text-slate-500">Every staff account, with its employee ID and current status.</p>
-    </div>
-    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-        <table class="w-full text-left border-collapse">
-            <thead class="bg-slate-100/70 text-slate-600 text-xs uppercase tracking-wider">
-                <tr><th class="p-3.5">Employee ID</th><th class="p-3.5">Name</th><th class="p-3.5">Primary department</th><th class="p-3.5">Status</th></tr>
+    <header class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
+        <div>
+            <h1 class="text-2xl font-bold text-slate-900">Staff directory</h1>
+            <p class="text-sm text-slate-600 mt-1">Every staff account, with its employee ID and current status.</p>
+        </div>
+        <p class="text-sm text-slate-500"><span class="font-bold text-slate-900 tabular-nums">{{ staff.paginator.count }}</span> account{{ staff.paginator.count|pluralize }}</p>
+    </header>
+
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse min-w-[600px]">
+            <caption class="sr-only">Staff accounts</caption>
+            <thead class="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider">
+                <tr><th scope="col" class="px-4 py-3 font-bold">Employee ID</th><th scope="col" class="px-4 py-3 font-bold">Name</th><th scope="col" class="px-4 py-3 font-bold">Primary department</th><th scope="col" class="px-4 py-3 font-bold">Status</th></tr>
             </thead>
             <tbody class="divide-y divide-slate-100 text-sm">
                 {% for s in staff %}
-                <tr class="hover:bg-slate-50">
-                    <td class="p-3.5 font-mono text-xs"><a href="{% url 'staff:detail' s.pk %}" class="text-teal-700 font-bold hover:underline">{{ s.employee_id }}</a></td>
-                    <td class="p-3.5">{{ s.user.get_full_name }}</td>
-                    <td class="p-3.5 text-xs">{{ s.primary_department.name }}</td>
-                    <td class="p-3.5 text-xs">{% if s.deactivated_at %}<span class="text-red-700 font-bold">Deactivated</span>{% else %}<span class="text-emerald-700 font-bold">Active</span>{% endif %}</td>
+                <tr class="hover:bg-slate-50/70">
+                    <td class="px-4 py-3 font-mono text-xs"><a href="{% url 'staff:detail' s.pk %}" class="text-teal-700 font-bold hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 rounded">{{ s.employee_id }}</a></td>
+                    <td class="px-4 py-3 text-slate-900">{{ s.user.get_full_name }}</td>
+                    <td class="px-4 py-3 text-xs">{{ s.primary_department.name }}</td>
+                    <td class="px-4 py-3 text-xs">{% if s.deactivated_at %}<span class="inline-flex rounded-full bg-red-50 px-2.5 py-0.5 font-bold text-red-800 ring-1 ring-red-200">Deactivated</span>{% else %}<span class="inline-flex rounded-full bg-emerald-50 px-2.5 py-0.5 font-bold text-emerald-800 ring-1 ring-emerald-200">Active</span>{% endif %}</td>
                 </tr>
                 {% empty %}
-                <tr><td colspan="4" class="p-8 text-center text-slate-500 italic">No staff accounts yet.</td></tr>
+                <tr><td colspan="4" class="px-4 py-10 text-center text-slate-500 italic">No staff accounts yet.</td></tr>
                 {% endfor %}
             </tbody>
         </table>
-{% include "includes/_pagination.html" with page_obj=staff param="page" keep=keep %}
-    </div>
+        </div>
+        {% include "includes/_pagination.html" with page_obj=staff param="page" keep=keep %}
+    </section>
+
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 md:p-6">
+        <h2 class="font-bold text-sm uppercase tracking-wider text-slate-700 mb-4">Headcount by department (active staff)</h2>
+        <canvas id="headcount-chart" height="120" role="img" aria-label="Headcount by department"></canvas>
+    </section>
 </div>
-<section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 mb-6">
-    <h2 class="font-bold text-slate-900 mb-3">Headcount by department (active staff)</h2>
-    <canvas id="headcount-chart" height="120" role="img" aria-label="Headcount by department"></canvas>
-</section>
 {{ dept_labels|json_script:"dept-labels" }}
 {{ dept_values|json_script:"dept-values" }}
 <script src="{% static 'js/chart.js' %}"></script>

@@ -1,98 +1,148 @@
 {% extends "base.html" %} {% block title %}Staff member - HCMS{% endblock %} {% block content %}
 <div class="space-y-6">
-    <div>
-        <a href="{% url 'staff:list' %}" class="text-xs font-semibold text-teal-700 hover:underline">← Back to directory</a>
-        <h1 class="text-2xl font-bold text-slate-900 mt-2">{{ member.user.get_full_name }} <span class="font-mono text-base text-slate-500">{{ member.employee_id }}</span></h1>
-        <p class="text-sm text-slate-500">Primary department: {{ member.primary_department.name }} · Approved by {{ member.approved_by_name|default:"system" }}</p>
-    </div>
+    {# ---- Identity header ---- #}
+    <header class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 md:p-6">
+        <a href="{% url 'staff:list' %}" class="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 rounded">← Back to directory</a>
+        <div class="mt-2 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div class="min-w-0">
+                <h1 class="text-2xl font-bold text-slate-900 break-words">{{ member.user.get_full_name }}</h1>
+                <p class="mt-1 text-sm text-slate-600">
+                    <span class="font-mono text-slate-700 bg-slate-100 rounded px-1.5 py-0.5">{{ member.employee_id }}</span>
+                    <span class="mx-1 text-slate-300">·</span>Primary department: {{ member.primary_department.name }}
+                    <span class="mx-1 text-slate-300">·</span>Approved by {{ member.approved_by_name|default:"system" }}
+                </p>
+            </div>
+            <div class="flex items-center gap-3">
+                {% if member.deactivated_at %}
+                <span class="inline-flex rounded-full bg-red-50 px-3 py-1 text-xs font-bold text-red-800 ring-1 ring-red-200">Deactivated</span>
+                {% else %}
+                <span class="inline-flex rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800 ring-1 ring-emerald-200">Active</span>
+                {% endif %}
+            </div>
+        </div>
+        <nav aria-label="Staff member sections" class="mt-5 flex flex-wrap gap-2 text-sm font-semibold">
+            <a href="#roles" class="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-1.5 text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">Roles <span class="rounded-full bg-slate-100 px-2 py-0.5 text-xs tabular-nums">{{ assignments.paginator.count }}</span></a>
+            {% if can_assign %}<a href="#grant" class="inline-flex items-center rounded-lg border border-slate-200 px-3 py-1.5 text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">Grant a role</a>{% endif %}
+            <a href="#account" class="inline-flex items-center rounded-lg border border-slate-200 px-3 py-1.5 text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">Account status</a>
+            <a href="#documents" class="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-1.5 text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">Licences &amp; documents <span class="rounded-full bg-slate-100 px-2 py-0.5 text-xs tabular-nums">{{ documents|length }}</span></a>
+        </nav>
+    </header>
 
-    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-        <div class="p-4 border-b border-slate-200 font-bold text-slate-900">Roles</div>
-        <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse">
-            <thead class="bg-slate-100/70 text-slate-600 text-xs uppercase tracking-wider">
-                <tr><th class="p-3">Role</th><th class="p-3">From</th><th class="p-3">Until</th><th class="p-3">Status</th><th class="p-3"></th></tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100 text-sm">
-            {% for a in assignments %}
-                <tr>
-                    <td class="p-3 font-semibold">{{ a.get_role_display }}</td>
-                    <td class="p-3 text-xs">{{ a.starts_on }}</td>
-                    <td class="p-3 text-xs">{{ a.ends_on|default:"Open" }}</td>
-                    <td class="p-3 text-xs">{% if a.revoked_at %}<span class="text-slate-500">Removed</span>{% else %}<span class="text-emerald-700 font-bold">Current or scheduled</span>{% endif %}</td>
-                    <td class="p-3">
-                        {% if not a.revoked_at and can_assign %}
-                        <form method="post" class="flex flex-wrap gap-2 justify-end">
-                            {% csrf_token %}
-                            <input type="hidden" name="revoke" value="{{ a.pk }}">
-                            <input type="text" name="reason-reason" required placeholder="Reason" class="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs w-40 focus:outline-none focus:ring-2 focus:ring-teal-500">
-                            <button type="submit" class="bg-red-600 text-white px-3 py-1.5 rounded-xl text-xs font-bold hover:bg-red-700">Remove</button>
-                        </form>
-                        {% endif %}
-                    </td>
-                </tr>
-            {% empty %}
-                <tr><td colspan="5" class="p-6 text-center text-slate-500 italic">No roles yet.</td></tr>
-            {% endfor %}
-            </tbody>
-        </table>
-{% include "includes/_pagination.html" with page_obj=assignments param="assignments_page" keep=keep %}
+    <div class="grid gap-6 lg:grid-cols-3">
+        <div class="space-y-6 lg:col-span-2 min-w-0">
+            {# ---- Roles ---- #}
+            <section id="roles" class="scroll-mt-20 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+                    <h2 class="font-bold text-sm uppercase tracking-wider text-slate-700">Roles</h2>
+                </div>
+                <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse min-w-[560px]">
+                    <caption class="sr-only">Roles held by this staff member</caption>
+                    <thead class="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider">
+                        <tr><th scope="col" class="px-4 py-3 font-bold">Role</th><th scope="col" class="px-4 py-3 font-bold">From</th><th scope="col" class="px-4 py-3 font-bold">Until</th><th scope="col" class="px-4 py-3 font-bold">Status</th><th scope="col" class="px-4 py-3"><span class="sr-only">Actions</span></th></tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 text-sm">
+                    {% for a in assignments %}
+                        <tr class="hover:bg-slate-50/70 align-top">
+                            <td class="px-4 py-3 font-semibold text-slate-900">{{ a.get_role_display }}</td>
+                            <td class="px-4 py-3 text-xs tabular-nums whitespace-nowrap">{{ a.starts_on }}</td>
+                            <td class="px-4 py-3 text-xs tabular-nums whitespace-nowrap">{{ a.ends_on|default:"Open" }}</td>
+                            <td class="px-4 py-3 text-xs">{% if a.revoked_at %}<span class="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 font-bold text-slate-600 ring-1 ring-slate-200">Removed</span>{% else %}<span class="inline-flex rounded-full bg-emerald-50 px-2.5 py-0.5 font-bold text-emerald-800 ring-1 ring-emerald-200">Current or scheduled</span>{% endif %}</td>
+                            <td class="px-4 py-3">
+                                {% if not a.revoked_at and can_assign %}
+                                <form method="post" class="flex flex-wrap gap-2 justify-end">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="revoke" value="{{ a.pk }}">
+                                    <input type="text" name="reason-reason" required placeholder="Reason" aria-label="Reason for removing {{ a.get_role_display }}" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs w-40 focus:outline-none focus:ring-2 focus:ring-teal-500">
+                                    <button type="submit" class="bg-red-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-red-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500">Remove</button>
+                                </form>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% empty %}
+                        <tr><td colspan="5" class="px-4 py-8 text-center text-slate-500 italic">No roles yet.</td></tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+                {% include "includes/_pagination.html" with page_obj=assignments param="assignments_page" keep=keep %}
+                </div>
+            </section>
+
+            {# ---- Licences and documents ---- #}
+            <section id="documents" class="scroll-mt-20 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+                    <h2 class="font-bold text-sm uppercase tracking-wider text-slate-700">Licences and documents</h2>
+                    <p class="text-xs text-slate-500">Amber rows expire within 60 days.</p>
+                </div>
+                <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm min-w-[480px]">
+                    <caption class="sr-only">Licences and documents for this staff member</caption>
+                    <thead class="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider">
+                        <tr><th scope="col" class="px-4 py-3 font-bold">Title</th><th scope="col" class="px-4 py-3 font-bold">Kind</th><th scope="col" class="px-4 py-3 font-bold">Expires</th><th scope="col" class="px-4 py-3"><span class="sr-only">Download</span></th></tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                    {% for d in documents %}
+                        <tr class="hover:bg-slate-50/70 {% if d.expires_on and d.expires_on < today_plus_60 %}bg-amber-50{% endif %}">
+                            <td class="px-4 py-3 text-slate-900">{{ d.title }}</td>
+                            <td class="px-4 py-3">{{ d.get_kind_display }}</td>
+                            <td class="px-4 py-3 tabular-nums">{% if d.expires_on %}{{ d.expires_on|date:"Y-m-d" }}{% else %}—{% endif %}</td>
+                            <td class="px-4 py-3 text-right"><a class="text-xs font-bold text-teal-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 rounded" href="{% url 'staff:document_download' d.pk %}">Download<span class="sr-only"> {{ d.title }}</span></a></td>
+                        </tr>
+                    {% empty %}
+                        <tr><td colspan="4" class="px-4 py-6 text-center text-slate-500 italic">No documents yet.</td></tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+                </div>
+                <form method="post" enctype="multipart/form-data" class="grid gap-4 md:grid-cols-2 p-5 bg-slate-50/60 border-t border-slate-200">
+                    {% csrf_token %}
+                    <input type="hidden" name="document" value="1">
+                    <p class="md:col-span-2 text-sm font-bold text-slate-900">Upload a document</p>
+                    {{ doc_form.as_p }}
+                    <div class="md:col-span-2"><button class="bg-slate-900 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-500">Upload document</button></div>
+                </form>
+            </section>
+        </div>
+
+        <div class="space-y-6 min-w-0">
+            {# ---- Grant a role ---- #}
+            {% if can_assign %}
+            <form id="grant" method="post" class="scroll-mt-20 bg-white rounded-2xl shadow-sm border border-slate-200 p-5 md:p-6 space-y-5">
+                {% csrf_token %}
+                <h2 class="font-bold text-slate-900 text-base">Grant a role</h2>
+                {% include "includes/_form_fields.html" with form=grant_form %}
+                <button type="submit" name="grant" value="1" class="w-full bg-teal-600 text-white px-4 py-2.5 rounded-xl text-sm font-bold hover:bg-teal-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">Grant role</button>
+            </form>
+            {% endif %}
+
+            {# ---- Account status ---- #}
+            <form id="account" method="post" class="scroll-mt-20 bg-white rounded-2xl shadow-sm border border-slate-200 p-5 md:p-6 space-y-4">
+                {% csrf_token %}
+                <h2 class="font-bold text-slate-900 text-base">Account status</h2>
+                {% if member.deactivated_at %}
+                    <div class="rounded-xl bg-red-50 ring-1 ring-red-100 p-3 text-sm text-red-900">
+                        <p class="font-bold">Deactivated {{ member.deactivated_at|date:"Y-m-d H:i" }}</p>
+                        {% if member.deactivation_reason %}<p class="mt-1 text-xs">{{ member.deactivation_reason }}</p>{% endif %}
+                    </div>
+                    {% if can_reactivate %}
+                    <div class="space-y-3">
+                        <label for="reactivate-reason" class="block text-xs font-semibold uppercase tracking-wide text-slate-600">Reason for reactivating</label>
+                        <input id="reactivate-reason" type="text" name="reason-reason" required class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
+                        <button type="submit" name="reactivate" value="1" class="w-full bg-emerald-600 text-white px-4 py-2.5 rounded-xl text-sm font-bold hover:bg-emerald-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">Reactivate account</button>
+                    </div>
+                    {% endif %}
+                {% else %}
+                    <p class="text-sm text-slate-600">This account is active.</p>
+                    {% if can_deactivate %}
+                    <div class="space-y-3">
+                        <label for="deactivate-reason" class="block text-xs font-semibold uppercase tracking-wide text-slate-600">Reason for deactivating</label>
+                        <input id="deactivate-reason" type="text" name="reason-reason" required class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
+                        <button type="submit" name="deactivate" value="1" class="w-full bg-red-600 text-white px-4 py-2.5 rounded-xl text-sm font-bold hover:bg-red-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500">Deactivate account</button>
+                    </div>
+                    {% endif %}
+                {% endif %}
+            </form>
         </div>
     </div>
-
-    {% if can_assign %}
-    <form method="post" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-5">
-        {% csrf_token %}
-        <h2 class="font-bold text-slate-900 text-lg">Grant a role</h2>
-        {% include "includes/_form_fields.html" with form=grant_form %}
-        <button type="submit" name="grant" value="1" class="bg-teal-600 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-teal-700">Grant role</button>
-    </form>
-    {% endif %}
-
-    <form method="post" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-4">
-        {% csrf_token %}
-        <h2 class="font-bold text-slate-900 text-lg">Account status</h2>
-        {% if member.deactivated_at %}
-            <p class="text-sm text-slate-600">Deactivated {{ member.deactivated_at|date:"Y-m-d H:i" }}{% if member.deactivation_reason %}: {{ member.deactivation_reason }}{% endif %}</p>
-            {% if can_reactivate %}
-            <div class="flex flex-wrap gap-3 items-center">
-                <input type="text" name="reason-reason" required placeholder="Reason for reactivating" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm w-72 focus:outline-none focus:ring-2 focus:ring-teal-500">
-                <button type="submit" name="reactivate" value="1" class="bg-emerald-600 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-emerald-700">Reactivate account</button>
-            </div>
-            {% endif %}
-        {% else %}
-            <p class="text-sm text-slate-600">This account is active.</p>
-            {% if can_deactivate %}
-            <div class="flex flex-wrap gap-3 items-center">
-                <input type="text" name="reason-reason" required placeholder="Reason for deactivating" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm w-72 focus:outline-none focus:ring-2 focus:ring-teal-500">
-                <button type="submit" name="deactivate" value="1" class="bg-red-600 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-red-700">Deactivate account</button>
-            </div>
-            {% endif %}
-        {% endif %}
-    </form>
 </div>
-<section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 mt-6">
-    <h2 class="font-bold text-slate-900 mb-3">Licences and documents</h2>
-    <table class="w-full text-sm text-left">
-        <thead class="text-xs uppercase text-slate-500"><tr><th class="py-2">Title</th><th>Kind</th><th>Expires</th><th></th></tr></thead>
-        <tbody class="divide-y divide-slate-100">
-        {% for d in documents %}
-            <tr class="{% if d.expires_on and d.expires_on < today_plus_60 %}bg-amber-50{% endif %}">
-                <td class="py-2">{{ d.title }}</td>
-                <td>{{ d.get_kind_display }}</td>
-                <td>{% if d.expires_on %}{{ d.expires_on|date:"Y-m-d" }}{% else %}—{% endif %}</td>
-                <td><a class="text-xs font-bold text-teal-700 hover:underline" href="{% url 'staff:document_download' d.pk %}">Download</a></td>
-            </tr>
-        {% empty %}
-            <tr><td colspan="4" class="py-3 text-slate-500">No documents yet.</td></tr>
-        {% endfor %}
-        </tbody>
-    </table>
-    <form method="post" enctype="multipart/form-data" class="mt-4 grid gap-3 md:grid-cols-2">
-        {% csrf_token %}
-        <input type="hidden" name="document" value="1">
-        {{ doc_form.as_p }}
-        <div><button class="bg-slate-900 text-white px-4 py-2 rounded-xl text-sm font-bold">Upload document</button></div>
-    </form>
-</section>
 {% endblock %}

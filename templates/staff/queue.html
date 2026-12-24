@@ -1,51 +1,60 @@
 {% extends "base.html" %} {% block title %}Staff Account Requests - HCMS{% endblock %} {% block content %}
 {% load hcms_tags %}
 <div class="space-y-6">
-    <div>
+    <header>
         <h1 class="text-2xl font-bold text-slate-900">Staff account requests</h1>
-        <p class="text-sm text-slate-500">Review a request to assign the role and department, or decline it with a reason.</p>
-    </div>
-    <div class="flex border-b border-slate-200 space-x-6 text-sm font-bold">
+        <p class="text-sm text-slate-600 mt-1">Review a request to assign the role and department, or decline it with a reason.</p>
+    </header>
+
+    <nav aria-label="Request status" class="flex gap-2 overflow-x-auto border-b border-slate-200 pb-px">
         {% for code, label in statuses %}
         <a href="?status={{ code }}"
-           class="pb-3 {% if status == code %}text-teal-600 border-b-2 border-teal-600{% else %}text-slate-500{% endif %}">{{ label }} ({{ counts|get_item:code }})</a>
+           {% if status == code %}aria-current="page"{% endif %}
+           class="-mb-px inline-flex items-center gap-2 whitespace-nowrap border-b-2 px-3 pb-3 pt-1 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 rounded-t {% if status == code %}border-teal-600 text-teal-700{% else %}border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300{% endif %}">
+            {{ label }}
+            <span class="rounded-full px-2 py-0.5 text-xs font-bold tabular-nums {% if status == code %}bg-teal-50 text-teal-700{% else %}bg-slate-100 text-slate-600{% endif %}">{{ counts|get_item:code }}</span>
+        </a>
         {% endfor %}
-    </div>
-    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-        <table class="w-full text-left border-collapse">
-            <thead class="bg-slate-100/70 text-slate-600 text-xs uppercase tracking-wider">
+    </nav>
+
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse min-w-[640px]">
+            <caption class="sr-only">Staff account requests in this list</caption>
+            <thead class="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider">
                 <tr>
-                    <th class="p-3.5">Submitted</th>
-                    <th class="p-3.5">Name</th>
-                    <th class="p-3.5">Email</th>
-                    <th class="p-3.5 text-right">Decision</th>
+                    <th scope="col" class="px-4 py-3 font-bold">Submitted</th>
+                    <th scope="col" class="px-4 py-3 font-bold">Name</th>
+                    <th scope="col" class="px-4 py-3 font-bold">Email</th>
+                    <th scope="col" class="px-4 py-3 font-bold text-right">Decision</th>
                 </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 text-sm">
                 {% for r in rows %}
-                    <tr class="hover:bg-slate-50 align-top">
-                        <td class="p-3.5 text-xs font-mono text-slate-500">
+                    <tr class="hover:bg-slate-50/70 align-top">
+                        <td class="px-4 py-3 text-xs font-mono text-slate-500 whitespace-nowrap">
                             {{ r.submitted_at|date:"Y-m-d H:i" }}<br />IP {{ r.submitted_ip|default:"unknown" }}
                         </td>
-                        <td class="p-3.5"><span class="font-bold text-slate-900">{{ r.first_name }} {{ r.last_name }}</span></td>
-                        <td class="p-3.5 text-xs">{{ r.email }}</td>
-                        <td class="p-3.5 text-right">
+                        <td class="px-4 py-3"><span class="font-bold text-slate-900">{{ r.first_name }} {{ r.last_name }}</span></td>
+                        <td class="px-4 py-3 text-xs break-all">{{ r.email }}</td>
+                        <td class="px-4 py-3 text-right">
                             {% if r.status == "PENDING" %}
-                                <a href="{% url 'staff:review' r.pk %}" class="bg-teal-600 text-white px-3 py-1.5 rounded-xl text-xs font-bold hover:bg-teal-700">Review</a>
+                                <a href="{% url 'staff:review' r.pk %}" class="inline-flex bg-teal-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-teal-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">Review<span class="sr-only"> request from {{ r.first_name }} {{ r.last_name }}</span></a>
                             {% elif r.status == "APPROVED" %}
-                                <span class="text-xs text-emerald-700 font-bold">Approved {{ r.reviewed_at|date:"Y-m-d" }}</span>
+                                <span class="inline-flex rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-800 ring-1 ring-emerald-200">Approved {{ r.reviewed_at|date:"Y-m-d" }}</span>
                             {% else %}
-                                <span class="text-xs text-red-700 font-bold">Declined</span><br />
-                                <span class="text-xs text-slate-500">{{ r.decline_reason }}</span>
+                                <span class="inline-flex rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-bold text-red-800 ring-1 ring-red-200">Declined</span>
+                                <p class="mt-1 text-xs text-slate-500">{{ r.decline_reason }}</p>
                             {% endif %}
                         </td>
                     </tr>
                 {% empty %}
-                    <tr><td colspan="4" class="p-8 text-center text-slate-500 italic">No requests in this list.</td></tr>
+                    <tr><td colspan="4" class="px-4 py-10 text-center text-slate-500 italic">No requests in this list.</td></tr>
                 {% endfor %}
             </tbody>
         </table>
-{% include "includes/_pagination.html" with page_obj=rows param="page" keep=keep %}
-    </div>
+        </div>
+        {% include "includes/_pagination.html" with page_obj=rows param="page" keep=keep %}
+    </section>
 </div>
 {% endblock %}
