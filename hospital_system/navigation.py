@@ -89,6 +89,7 @@ GROUPS = [
             {"label": "Staff on duty", "url": "clocking:board", "icon": "🩺"},
             {"label": "My dashboard", "url": "dashboards:personal", "icon": "📈", "caps": [Cap.SHIFT_CLOCK]},
             {"label": "Role guide", "url": "dashboards:role_guide", "icon": "📘"},
+            {"label": "Handbook", "url": "handbook:index", "icon": "📖"},
             {"label": "My profile", "url": "staff:profile", "icon": "👤"},
             {"label": "Backup codes", "url": "access:backup_codes", "icon": "🔑"},
         ],

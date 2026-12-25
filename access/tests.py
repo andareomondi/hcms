@@ -390,3 +390,13 @@ class KeyValidationTests(TestCase):
             crypto.normalise_public_key("not json")
         _private, jwk = _new_key()
         self.assertIn('"crv":"P-256"', crypto.normalise_public_key(jwk))
+
+
+class HelpPageTests(TestCase):
+    def test_help_page_is_public_and_names_each_screen(self):
+        response = Client().get("/access/help/")
+        self.assertEqual(response.status_code, 200)
+        body = response.content.decode()
+        for path in ("/staff/register/", "/staff/queue/", "/access/enrol/", "/access/browsers/",
+                     "/access/redeem/", "/access/otp/", "/access/emergency/"):
+            self.assertIn(path, body)

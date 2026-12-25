@@ -1,0 +1,87 @@
+{% load static %}<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HCMS - How staff accounts and browser approval work</title><style>
+body{font-family:system-ui,sans-serif;background:#f1f5f9;margin:0;padding:16px;color:#0f172a;line-height:1.5}
+main{max-width:760px;margin:24px auto;background:#fff;border:1px solid #cbd5e1;border-radius:16px;padding:24px}
+h1{font-size:22px;margin:0 0 8px}h2{font-size:17px;margin:28px 0 8px;border-bottom:1px solid #e2e8f0;padding-bottom:6px}
+h3{font-size:15px;margin:18px 0 4px}p,li{font-size:14px;color:#1e293b}ol,ul{padding-left:20px}li{margin:4px 0}
+code{font-family:ui-monospace,monospace;font-size:13px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:1px 5px}
+table{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0}th,td{text-align:left;border:1px solid #e2e8f0;padding:6px 8px;vertical-align:top}
+th{background:#f8fafc}.note{background:#fffbeb;border:1px solid #fde68a;color:#78350f;border-radius:12px;padding:10px 12px;font-size:14px}
+.nav a{color:#0f172a;font-size:14px;margin-right:12px}
+</style></head><body><main>
+<p class="nav"><a href="{% url 'access:enrol' %}">Request approval</a><a href="{% url 'access:redeem' %}">Enter approval code</a><a href="{% url 'staff:login' %}">Sign in</a></p>
+
+<h1>How staff accounts and browser approval work</h1>
+<p>A new member of staff needs two things before they can use HCMS: an <strong>account</strong>, approved by an administrator with a role, and an <strong>approved browser</strong>, so that the account can only be used from a device the hospital has agreed to. This page explains each step, in order, and names the screen for each one.</p>
+<p>For how the rest of the system works, see the handbook at <code>/handbook/</code>. It requires sign-in.</p>
+
+<h2>Overview</h2>
+<ol>
+<li>The person registers and waits for an administrator to approve the account and assign roles.</li>
+<li>The person asks for approval for the browser they are using.</li>
+<li>An administrator approves that browser and gives a one-time code.</li>
+<li>The person enters the code in that browser. The browser is now authorised for 90 days.</li>
+<li>From then on, the person signs in with their password and a code sent to their email.</li>
+</ol>
+
+<h2>Step 1: Create the account</h2>
+<p>The person opens <code>/staff/register/</code> and fills in their details. The form includes a hidden field that people never fill in. If it is filled, the request is dropped without any message. Registration attempts from one address are limited per hour.</p>
+<p>The request then waits in the administrator's queue at <code>/staff/queue/</code>. The administrator opens the request at <code>/staff/queue/&lt;id&gt;/</code> and either approves it or declines it with a reason.</p>
+<p>When approving, the administrator chooses one or more roles. Roles decide what a person can see and do. The employee ID is assigned at approval, and the person's profile opens at <code>/staff/people/&lt;id&gt;/</code>.</p>
+
+<h2>Step 2: Request approval for the browser</h2>
+<p>Once the account is approved, the person opens the browser they will use every day at <code>/access/enrol/</code>. They enter their email and password, then press <strong>Request approval</strong>.</p>
+<ul>
+<li>The page shows the same reply whether the details are right or wrong. This is deliberate, so that someone cannot test which email addresses have accounts.</li>
+<li>Only one pending request is kept per person, per network address, within 24 hours. Pressing the button again does nothing new.</li>
+<li>Each request is recorded in the audit log, with the address it came from.</li>
+</ul>
+
+<h2>Step 3: The administrator approves the browser</h2>
+<p>The administrator opens <code>/access/browsers/</code> and finds the request, which is marked pending. They check the person, the address and the browser details, then select <strong>Approve</strong>.</p>
+<ul>
+<li>An administrator cannot approve a browser for their own account. Another administrator must do it.</li>
+<li>The screen shows a one-time code once. Pass it to the person in person or by phone. Do not send it in the same email as anything else.</li>
+<li>The code is valid for 30 minutes and can be used once.</li>
+<li>Other actions on this screen are <strong>Revoke</strong>, which ends a browser's access, and <strong>Unlock</strong>, which clears a browser locked after too many failed code attempts.</li>
+</ul>
+
+<h2>Step 4: Enter the code in that browser</h2>
+<p>The person opens <code>/access/redeem/</code> <strong>in the same browser</strong> that asked for approval, enters the code and submits it. The browser stores its key and receives a cookie that lasts 90 days. The code only works in the browser that asked for it.</p>
+<p>After this, the browser redirects to the sign-in page at <code>/staff/login/</code>.</p>
+
+<h2>Step 5: First sign-in</h2>
+<ol>
+<li>The person signs in at <code>/staff/login/</code> with their email and password.</li>
+<li>They are asked for a sign-in code at <code>/access/otp/</code>. The code is sent to their email. It is valid for a short time, and a new one can be requested after 60 seconds.</li>
+<li>After five wrong codes, the browser is locked for 15 minutes, and an administrator can unlock it sooner.</li>
+<li>On the first successful code, the person is shown ten backup codes at <code>/access/backup-codes/show/</code>. Each backup code works once. They should store them somewhere safe. They can be regenerated at <code>/access/backup-codes/</code>.</li>
+</ol>
+<p>After that, a code is only needed again when the 12-hour trust period for that browser ends.</p>
+
+<h2>Changing or removing a browser</h2>
+<ul>
+<li>A person can remove one of their own browsers from <code>/access/browsers/mine/&lt;id&gt;/revoke/</code>. Removing it signs that browser out for good.</li>
+<li>An administrator can revoke any browser from <code>/access/browsers/</code>.</li>
+<li>To use a new device, repeat steps 2 to 4 on that device. The account itself does not change.</li>
+</ul>
+
+<h2>When no administrator is reachable: emergency access</h2>
+<p>An administrator can use <code>/access/emergency/</code> in an emergency. It asks for their password, then for a code sent to their email. The result is a pass valid for 24 hours, shown once. Each administrator has a limited number of emergency uses, and every use is audited and alerted to the other administrators.</p>
+
+<h2>The first browser</h2>
+<p>The first approved browser for a new installation cannot be approved from the screen, because no administrator exists yet. A developer or the system owner creates the first administrator with <code>create_bootstrap_superuser</code>, then approves that first browser with <code>approve_first_browser</code>, run on the server.</p>
+
+<h2>Quick reference</h2>
+<table>
+<tr><th>Step</th><th>Who</th><th>Screen</th></tr>
+<tr><td>Create account</td><td>New staff member</td><td><code>/staff/register/</code></td></tr>
+<tr><td>Approve account and roles</td><td>Administrator</td><td><code>/staff/queue/</code></td></tr>
+<tr><td>Request browser approval</td><td>New staff member</td><td><code>/access/enrol/</code></td></tr>
+<tr><td>Approve browser, issue code</td><td>Administrator</td><td><code>/access/browsers/</code></td></tr>
+<tr><td>Enter approval code</td><td>New staff member, same browser</td><td><code>/access/redeem/</code></td></tr>
+<tr><td>Sign in and enter email code</td><td>Staff member</td><td><code>/staff/login/</code>, <code>/access/otp/</code></td></tr>
+<tr><td>Save backup codes</td><td>Staff member, first sign-in</td><td><code>/access/backup-codes/show/</code></td></tr>
+<tr><td>Remove own browser</td><td>Staff member</td><td><code>/access/browsers/mine/&lt;id&gt;/revoke/</code></td></tr>
+<tr><td>Emergency access</td><td>Administrator</td><td><code>/access/emergency/</code></td></tr>
+</table>
+</main></body></html>

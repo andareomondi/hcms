@@ -56,6 +56,12 @@ def proof(request):
 
 # ---------- enrolment, approval code and emergency ----------
 
+@require_GET
+def help_page(request):
+    """Public guide to account creation, browser approval and sign-in. Holds no personal data."""
+    return render(request, "access/help.html")
+
+
 @require_http_methods(["GET", "POST"])
 def enrol(request):
     form = EnrolForm(request.POST or None)

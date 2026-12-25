@@ -1,0 +1,26 @@
+{% extends "base.html" %} {% block title %}Roles - Handbook - HCMS{% endblock %} {% block content %}
+<div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+    <div class="lg:col-span-3 space-y-4">
+        <div>
+            <h1 class="text-2xl font-bold text-slate-900">Roles and capabilities</h1>
+            <p class="text-sm text-slate-500">Read from the rules file, so this table always matches what the server enforces.</p>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {% for row in rows %}
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+                <div class="flex items-center justify-between">
+                    <h2 class="font-bold text-slate-900">{{ row.label }}</h2>
+                    <span class="font-mono text-xs bg-slate-100 px-2 py-1 rounded">{{ row.code }}</span>
+                </div>
+                <p class="text-xs mt-2 {% if row.requestable %}text-emerald-700{% else %}text-slate-500{% endif %}">{% if row.requestable %}Can be requested at registration{% else %}Assigned by an administrator only{% endif %}</p>
+                <p class="text-xs text-slate-500 mt-2">Departments: {% for k in row.kinds %}{{ k }}{% if not forloop.last %}, {% endif %}{% empty %}none{% endfor %}</p>
+                <ul class="mt-3 text-xs text-slate-700 list-disc pl-5 space-y-1">
+                    {% for cap in row.caps %}<li class="font-mono">{{ cap }}</li>{% empty %}<li>No capabilities</li>{% endfor %}
+                </ul>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% include "handbook/_nav.html" %}
+</div>
+{% endblock %}

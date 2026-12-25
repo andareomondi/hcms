@@ -1,0 +1,33 @@
+{% extends "base.html" %} {% block title %}{{ section.title }} - Handbook - HCMS{% endblock %} {% block content %}
+<div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+    <article class="lg:col-span-3 space-y-5">
+        <div>
+            <p class="text-xs text-slate-500"><a href="{% url 'handbook:index' %}" class="underline">Handbook</a></p>
+            <h1 class="text-2xl font-bold text-slate-900">{{ section.title }}</h1>
+            <p class="text-sm text-slate-500">{{ section.summary }}</p>
+        </div>
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-3 text-sm text-slate-800">
+            {% for p in section.paragraphs %}<p>{{ p }}</p>{% endfor %}
+        </div>
+        {% if screens %}
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+            <h2 class="font-bold text-slate-900 mb-3">Screens</h2>
+            <table class="w-full text-sm">
+                <thead class="text-left text-xs text-slate-500 uppercase"><tr><th class="py-2">Screen</th><th>Path</th><th>Section of the menu</th></tr></thead>
+                <tbody>
+                {% for row in screens %}
+                <tr class="border-t border-slate-100">
+                    <td class="py-2 font-medium text-slate-900">{{ row.label }}</td>
+                    <td class="font-mono text-xs">{% if row.path %}<a href="{{ row.path }}" class="underline">{{ row.path }}</a>{% endif %}</td>
+                    <td class="text-slate-600">{{ row.group }}</td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            <p class="text-xs text-slate-500 mt-3">A screen only opens for people who hold the capability it needs. The menu shows only the screens you can open.</p>
+        </div>
+        {% endif %}
+    </article>
+    {% include "handbook/_nav.html" %}
+</div>
+{% endblock %}

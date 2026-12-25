@@ -6,6 +6,7 @@ app_name = "access"
 
 urlpatterns = [
     path("ping/", views.ping, name="ping"),
+    path("help/", views.help_page, name="help"),
     path("enrol/", views.enrol, name="enrol"),
     path("redeem/", views.redeem, name="redeem"),
     path("otp/", views.otp, name="otp"),

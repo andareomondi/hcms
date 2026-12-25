@@ -72,6 +72,7 @@ INSTALLED_APPS = [
     "claims",
     "administration",
     "access",
+    "handbook",
 ]
 
 MIDDLEWARE = [

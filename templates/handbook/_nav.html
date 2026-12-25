@@ -1,0 +1,9 @@
+<nav class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 text-sm space-y-1 h-fit">
+    <a href="{% url 'handbook:index' %}" class="block font-semibold text-slate-900">Handbook home</a>
+    <a href="{% url 'handbook:screens' %}" class="block text-slate-700 hover:text-slate-900">All screens</a>
+    <a href="{% url 'handbook:roles' %}" class="block text-slate-700 hover:text-slate-900">Roles and capabilities</a>
+    <div class="pt-2 border-t border-slate-100 mt-2"></div>
+    {% for s in sections %}
+    <a href="{% url 'handbook:section' s.slug %}" class="block text-slate-700 hover:text-slate-900">{{ s.title }}</a>
+    {% endfor %}
+</nav>

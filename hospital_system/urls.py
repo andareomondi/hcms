@@ -33,5 +33,6 @@ urlpatterns = [
     path("claims/", include("claims.urls")),
     path("administration/", include("administration.urls")),
     path("access/", include("access.urls")),
+    path("handbook/", include("handbook.urls")),
     path("", include("core.urls")),
 ]
