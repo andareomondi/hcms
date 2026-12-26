@@ -43,7 +43,11 @@ def worklist(request):
         dispenses = list(p.dispenses.order_by("dispensed_at"))
         last = dispenses[-1] if dispenses else None
         dispensed = sum(d.quantity for d in dispenses)
+        packs = list(SerialUnit.objects.filter(medicine=p.medicine, doses_remaining__gt=0,
+                                               batch__expiry_date__gte=timezone.localdate(now))
+                     .select_related("batch").order_by("batch__expiry_date", "received_at"))
         rows.append({"rx": p, "name": _name(p.encounter.patient), "on_hand": ph.total_on_hand(p.medicine),
+                     "packs": packs,
                      "remaining": p.quantity - dispensed, "dispensed": dispensed,
                      "dispense_count": len(dispenses),
                      "allergy_hits": ph.allergy_conflicts(p.encounter.patient, p.medicine),

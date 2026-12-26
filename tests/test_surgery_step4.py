@@ -126,6 +126,7 @@ class SurgeryStep4Tests(Base):
     def test_sign_off_needs_two_different_people(self):
         self.ready()
         s.add_team_member(self.doctor, self.case, {"role": "ANAESTHETIST", "name": "Dr Anaes"})
+        s.add_team_member(self.doctor, self.case, {"role": "SURGEON", "name": "Dr Surgeon", "user": self.doctor.pk})
         s.time_out(self.doctor, self.case, {"time_out_note": "Identity, site and consent confirmed."})
         s.incision(self.doctor, self.case)
         s.closure(self.doctor, self.case)

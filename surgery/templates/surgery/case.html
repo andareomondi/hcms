@@ -114,8 +114,10 @@
                 <form method="post" action="{% url 'surgery:record' c.pk 'team' %}" class="flex flex-wrap items-end gap-3">{% csrf_token %}
                     <label class="block text-xs font-semibold text-slate-600">Role
                         <select name="role" class="mt-1 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">{% for v, l in team_roles %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></label>
-                    <label class="block text-xs font-semibold text-slate-600">Name
-                        <input name="name" required class="mt-1 w-56 max-w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"></label>
+                    <label class="block text-xs font-semibold text-slate-600">Staff account
+                        <select name="user" class="mt-1 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"><option value="">Not linked (cannot record checkpoints)</option>{% for u in team_users %}<option value="{{ u.pk }}">{{ u.get_full_name|default:u.email }}</option>{% endfor %}</select></label>
+                    <label class="block text-xs font-semibold text-slate-600">Name (optional if an account is chosen)
+                        <input name="name" class="mt-1 w-56 max-w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"></label>
                     <button class="bg-teal-700 text-white rounded-lg px-4 py-2 text-sm font-semibold hover:bg-teal-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:ring-offset-2">Add to team</button>
                 </form>{% endif %}
             </section>

@@ -542,6 +542,9 @@ def reconcile_serials():
 # Dispensing (pharmacist)
 # ---------------------------------------------------------------------------
 
+MIN_EMERGENCY_DISPENSE_REASON = 20
+
+
 @transaction.atomic
 def dispense(actor, rx, quantity, *, batch=None, serial=None, patient_instructions="", emergency_reason=""):
     require(actor, Cap.PHARMACY_DISPENSE)
@@ -557,6 +560,9 @@ def dispense(actor, rx, quantity, *, batch=None, serial=None, patient_instructio
         raise ValidationError({"quantity": f"Enter between 1 and {remaining}."})
     medicine = rx.medicine
     emergency_reason = (emergency_reason or "").strip()[:300]
+    if emergency_reason and len(emergency_reason) < MIN_EMERGENCY_DISPENSE_REASON:
+        raise ValidationError({"emergency_reason": f"Write at least {MIN_EMERGENCY_DISPENSE_REASON} characters: "
+                                                   "why this is dispensed before payment."})
     if medicine.price is None:
         raise UnpricedMedicine(medicine.pk, "This medicine has no price, so it cannot be dispensed. "
                                "Link a price in the medicine catalogue first.")
@@ -575,6 +581,8 @@ def dispense(actor, rx, quantity, *, batch=None, serial=None, patient_instructio
     if emergency_reason:
         log_action(actor, "pharmacy.emergency_dispense", rx.encounter.patient,
                    {"description": f"Emergency dispense without payment: {emergency_reason}"})
+        from access.services import alert_admins
+        alert_admins(f"Emergency dispense without payment for {rx.encounter.patient}: {emergency_reason}")
     else:
         charge = billing.create_service_charge(
             actor, rx.encounter, price=medicine.price, amount=medicine.price * quantity, item_code=medicine.code,
@@ -582,6 +590,8 @@ def dispense(actor, rx, quantity, *, batch=None, serial=None, patient_instructio
     record = Dispense.objects.create(prescription=rx, batch=chosen, quantity=quantity, charge=charge,
                                      patient_instructions=(patient_instructions or "").strip()[:2000],
                                      dispensed_by=actor, movement=movement, emergency_reason=emergency_reason)
+    # Every pack's draw points at this dispense, not only the first one held on Dispense.movement.
+    StockMovement.objects.filter(pk__in=[m.pk for m in movements]).update(dispense_of=record)
     rx.status = "DISPENSED" if quantity == remaining else "PARTIAL"
     rx.check_count = 0
     rx.checked_by = None

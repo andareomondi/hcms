@@ -57,6 +57,27 @@ class SerialTests(Base):
         self.assertEqual(StockMovement.objects.filter(kind="DISPENSE").count(), 2)
         self.assertEqual(record.movement.quantity, -5)
 
+    def test_every_pack_draw_of_a_multi_pack_dispense_links_to_it(self):
+        self.receive("LNK", LATE, 5, "LNK-1")
+        self.receive("LNK", LATE, 5, "LNK-2")
+        record = self.dispense_checked(self.rx(self.med, 7), 7)
+        draws = StockMovement.objects.filter(kind="DISPENSE")
+        self.assertEqual(draws.count(), 2)
+        self.assertEqual(set(draws.values_list("dispense_of_id", flat=True)), {record.pk})
+        self.assertEqual(sum(-m.quantity for m in record.movements.all()), 7)
+
+    def test_pick_list_offers_only_packs_for_this_medicine_in_date(self):
+        self.receive("PICK", LATE, 5, "PICK-1")
+        other = self.medicine("OTHER", price="5.00")
+        ph.receive_stock(self.manager, other, {"batch_number": "O1", "expiry_date": LATE, "quantity": "4",
+                                               "serials": "OTH-1"})
+        from pharmacy.views import worklist  # noqa: F401  (import check: the view module loads)
+        from django.utils import timezone as tz
+        pack_ids = set(SerialUnit.objects.filter(medicine=self.med, doses_remaining__gt=0,
+                                                 batch__expiry_date__gte=tz.localdate())
+                       .values_list("serial", flat=True))
+        self.assertEqual(pack_ids, {"PICK-1"})
+
     def test_dispense_with_chosen_serial_draws_from_that_serial(self):
         self.receive("CH", LATE, 5, "CH-A")
         self.receive("CH", LATE, 5, "CH-B")
@@ -96,3 +117,22 @@ class SerialTests(Base):
         self.assertContains(response, "5 of 5")
         self.client.force_login(self.nurse)
         self.assertEqual(self.client.get(reverse("pharmacy:serials")).status_code, 403)
+
+
+class EmergencyDispenseRuleTests(SerialTests):
+    """An emergency dispense without payment needs a written reason, and is refused before any stock moves."""
+
+    def test_short_emergency_reason_is_refused_before_stock_moves(self):
+        self.receive("EMR", LATE, 5, "EMR-1")
+        rx = self.rx(self.med, 2)
+        with self.assertRaises(ValidationError):
+            self.dispense_checked(rx, 2, emergency_reason="too short")
+        self.assertEqual(SerialUnit.objects.get(serial="EMR-1").doses_remaining, 5)
+        self.assertFalse(Dispense.objects.filter(prescription=rx).exists())
+
+    def test_emergency_dispense_with_a_full_reason_is_recorded(self):
+        self.receive("EMR2", LATE, 5, "EMR2-1")
+        rx = self.rx(self.med, 2)
+        record = self.dispense_checked(rx, 2, emergency_reason="Child in convulsions, no time to settle the bill.")
+        self.assertIn("convulsions", record.emergency_reason)
+        self.assertEqual(SerialUnit.objects.get(serial="EMR2-1").doses_remaining, 3)

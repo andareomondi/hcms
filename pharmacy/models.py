@@ -159,6 +159,9 @@ class StockMovement(models.Model):
     # Set on receipts and dose draws of a pack, so each pack's doses can be traced through the ledger.
     serial = models.ForeignKey(SerialUnit, on_delete=models.PROTECT, null=True, blank=True,
                                related_name="movements")
+    # Set on every draw that belongs to a dispense, so a multi-pack dispense links all of its packs.
+    dispense_of = models.ForeignKey("Dispense", on_delete=models.PROTECT, null=True, blank=True,
+                                 related_name="movements")
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
 

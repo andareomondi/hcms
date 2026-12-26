@@ -77,6 +77,13 @@
                     <form method="post" action="{% url 'pharmacy:dispense' rx.pk %}" class="space-y-2" novalidate>{% csrf_token %}
                         <div class="flex flex-wrap items-end gap-2">
                             <div>
+                                <label class="block text-xs text-slate-500" for="serial-{{ rx.pk }}">Pack</label>
+                                <select id="serial-{{ rx.pk }}" name="serial" class="border border-slate-300 rounded-xl px-3 py-2 text-sm">
+                                    <option value="">Oldest expiry first (automatic)</option>
+                                    {% for pack in row.packs %}<option value="{{ pack.pk }}">{{ pack.serial }} · batch {{ pack.batch.batch_number }} · {{ pack.doses_remaining }} doses · expires {{ pack.batch.expiry_date|date:"d M Y" }}</option>{% endfor %}
+                                </select>
+                            </div>
+                            <div>
                                 <label class="block text-xs text-slate-500" for="qty-{{ rx.pk }}">Quantity</label>
                                 <input id="qty-{{ rx.pk }}" name="quantity" required value="{{ row.remaining }}" class="border border-slate-300 rounded-xl px-3 py-2 text-sm w-24">
                             </div>

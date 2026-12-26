@@ -55,6 +55,7 @@ class SurgeryFieldTests(Base):
     def in_theatre(self):
         self.consent()
         self.pre_op()
+        s.add_team_member(self.doctor, self.case, {"role": "SURGEON", "name": "Dr Surgeon", "user": self.doctor.pk})
         s.add_team_member(self.doctor, self.case, {"role": "ANAESTHETIST", "name": "Dr Anaes"})
         self.case.refresh_from_db()
         s.update_checklist(self.doctor, self.case, {f: "on" for f, _ in SurgicalCase.CHECKLIST})
@@ -185,3 +186,78 @@ class SurgeryFieldTests(Base):
         self.assertEqual(response.status_code, 403)
         self.case.refresh_from_db()
         self.assertIsNone(self.case.pre_op_recorded_at)
+
+
+class SurgeryTeamRuleTests(SurgeryFieldTests):
+    """v1 limits time-out and sign-out to the team: a linked account on this case, with the right role."""
+
+    def test_clinician_not_on_the_team_cannot_record_time_out(self):
+        self.in_theatre()
+        with self.assertRaises(ValidationError):
+            s.time_out(self.other_doctor, self.case, {"time_out_note": NOTE})
+        self.assertIsNone(TheatreRecord.objects.get(case=self.case).time_out_at)
+
+    def test_linked_surgeon_can_record_time_out_and_sign_out(self):
+        self.in_theatre()
+        s.time_out(self.doctor, self.case, {"time_out_note": NOTE})
+        s.incision(self.doctor, self.case)
+        s.closure(self.doctor, self.case)
+        s.sign_out(self.doctor, self.case, {"sign_out_note": "Swabs and instruments counted correct."})
+        self.assertIsNotNone(TheatreRecord.objects.get(case=self.case).sign_out_at)
+
+    def test_team_member_account_must_be_allowed_to_record_surgery(self):
+        self.consent()
+        with self.assertRaises(ValidationError):
+            s.add_team_member(self.doctor, self.case, {"role": "SCRUB", "name": "x",
+                                                       "user": self.reception.pk})
+
+    def test_team_member_takes_name_from_linked_account(self):
+        member = s.add_team_member(self.doctor, self.case, {"role": "CIRCULATOR", "name": "",
+                                                            "user": self.nurse.pk})
+        self.assertEqual(member.user, self.nurse)
+        self.assertEqual(member.name, self.nurse.get_full_name() or self.nurse.email)
+
+
+class SurgeryPaymentGateTests(SurgeryFieldTests):
+    """Elective cases need a deposit or payment before they start. Emergencies may start unpaid with a reason."""
+
+    def ready_for_start(self):
+        self.consent()
+        self.pre_op()
+        s.add_team_member(self.doctor, self.case, {"role": "SURGEON", "name": "Dr Surgeon", "user": self.doctor.pk})
+        s.add_team_member(self.doctor, self.case, {"role": "ANAESTHETIST", "name": "Dr Anaes"})
+        s.update_checklist(self.doctor, self.case, {f: "on" for f, _ in SurgicalCase.CHECKLIST})
+        self.case.refresh_from_db()
+
+    def owe_surgery_fee(self):
+        from billing import services as billing
+        charge = billing.create_service_charge(self.admin, self.enc, price=Decimal("30000.00"),
+                                               description="Hernia repair")
+        billing.approve_charge(self.billing_officer, charge)
+
+    def test_elective_case_refused_while_unpaid(self):
+        self.ready_for_start()
+        self.owe_surgery_fee()
+        with self.assertRaises(ValidationError):
+            s.start(self.doctor, self.case)
+        self.case.refresh_from_db()
+        self.assertEqual(self.case.status, "READY")
+
+    def test_elective_case_starts_after_a_deposit(self):
+        from billing import services as billing
+        self.ready_for_start()
+        self.owe_surgery_fee()
+        billing.record_payment(self.billing_officer, self.enc, amount=Decimal("5000.00"), method="CASH")
+        s.start(self.doctor, self.case)
+        self.case.refresh_from_db()
+        self.assertEqual(self.case.status, "IN_THEATRE")
+
+    def test_emergency_starts_unpaid_only_with_a_reason_that_is_stored(self):
+        self.ready_for_start()
+        SurgicalCase.objects.filter(pk=self.case.pk).update(priority="EMERGENCY")
+        self.case.refresh_from_db()
+        self.owe_surgery_fee()
+        with self.assertRaises(ValidationError):
+            s.start(self.doctor, self.case, reason="too short")
+        s.start(self.doctor, self.case, reason="Bleeding; could not wait for payment to be settled.")
+        self.assertIn("could not wait", TheatreRecord.objects.get(case=self.case).emergency_start_reason)

@@ -114,6 +114,8 @@ class TheatreRecord(models.Model):
     # Theatre checkpoints (v1 TheatreRecord), each stamped when recorded and in this order.
     time_out_at = models.DateTimeField(null=True, blank=True)
     time_out_note = models.TextField(blank=True, default="")
+    # Set only when an emergency case started while payment was still owing (v1 rule: at least 20 characters).
+    emergency_start_reason = models.TextField(blank=True, default="")
     incision_at = models.DateTimeField(null=True, blank=True)
     closure_at = models.DateTimeField(null=True, blank=True)
     sign_out_at = models.DateTimeField(null=True, blank=True)

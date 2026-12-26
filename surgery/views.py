@@ -94,7 +94,7 @@ def case_detail(request, pk):
         "rows": rows, "caps": caps, "checklist": SurgicalCase.CHECKLIST, "recovery": TheatreRecord.RECOVERY,
         "cancel_reasons": CANCEL_REASONS, "complication_kinds": COMPLICATION_KINDS,
         "team_roles": SurgicalTeamMember.ROLES, "signoff_roles": SurgicalSignOff.ROLES,
-        "team": team, "events": case.anaesthetic_events.all(),
+        "team": team, "team_users": _team_users(), "events": case.anaesthetic_events.all(),
         "observations": case.recovery_observations.all(), "complications": case.complication_entries.all(),
         "signoffs": signoffs,
         "signoff_rows": [{"role": v, "label": l, "signoff": signed.get(v)} for v, l in SurgicalSignOff.ROLES],
@@ -163,7 +163,7 @@ def start(request, pk):
         raise PermissionDenied
     case = get_object_or_404(SurgicalCase, pk=pk)
     try:
-        s.start(request.user, case)
+        s.start(request.user, case, reason=request.POST.get("reason", ""))
         messages.success(request, "Case started in theatre.")
     except ValidationError as exc:
         _show(request, exc)
@@ -298,3 +298,11 @@ def use_stock(request, pk):
     except ValidationError as exc:
         _show(request, exc)
     return redirect(reverse("surgery:case", args=[case.pk]))
+
+
+def _team_users():
+    """Active staff accounts that may record surgery, for the team picker."""
+    from django.contrib.auth import get_user_model
+    from staff.permissions import has_capability
+    users = get_user_model().objects.filter(is_active=True).order_by("first_name", "email")
+    return [u for u in users if has_capability(u, Cap.SURGERY_RECORD)]

@@ -18,6 +18,7 @@ from billing import services as billing
 from billing.services import BillingError
 from core.audit import log_action
 from patients.services import age_on, current_profile, is_minor, require
+from staff.permissions import has_capability
 from rules import Cap
 
 from .models import (CANCEL_REASONS, COMPLICATION_KINDS, AnaestheticEvent, RecoveryObservation, SurgicalCase,
@@ -141,8 +142,11 @@ def update_checklist(actor, case, data):
     return case
 
 
+MIN_EMERGENCY_START_REASON = 20
+
+
 @transaction.atomic
-def start(actor, case):
+def start(actor, case, reason=""):
     require(actor, Cap.SURGERY_RECORD)
     case = type(case).objects.select_for_update().get(pk=case.pk)
     if case.status != "READY":
@@ -152,11 +156,27 @@ def start(actor, case):
         raise ValidationError("Record the pre-operative vitals before the case starts.")
     if not SurgicalTeamMember.objects.filter(case=case, role="ANAESTHETIST").exists():
         raise ValidationError("Name the anaesthetist on the team before the case starts.")
+    # Payment gate: an elective case needs a deposit or payment before it starts. An emergency case may
+    # start while still owing, but only with a written reason, which is audited and sent to administrators.
+    owed = billing.balance(case.encounter)
+    emergency_reason = ""
+    if owed > 0:
+        if case.priority == "EMERGENCY":
+            emergency_reason = (reason or "").strip()[:2000]
+            if len(emergency_reason) < MIN_EMERGENCY_START_REASON:
+                raise ValidationError({"reason": f"Write at least {MIN_EMERGENCY_START_REASON} characters: "
+                                                 "why this emergency starts before payment."})
+        elif billing.paid(case.encounter) <= 0:
+            raise ValidationError("Record a deposit or payment before this elective case starts.")
     case.status = "IN_THEATRE"
     case.save(update_fields=["status"])
-    TheatreRecord.objects.create(case=case, started_at=timezone.now(), recorded_by=actor)
+    TheatreRecord.objects.create(case=case, started_at=timezone.now(), recorded_by=actor,
+                                 emergency_start_reason=emergency_reason)
     log_action(actor, "surgery.started", case.encounter.patient,
                {"description": f"{case.procedure.name} started in {case.theatre}."})
+    if emergency_reason:
+        from access.services import alert_admins
+        alert_admins(f"Emergency surgery {case.procedure.name} started with {owed} unpaid: {emergency_reason}")
     return case
 
 
@@ -411,8 +431,19 @@ def record_pre_op_vitals(actor, case, data):
 CHECKPOINT_NOTE_MIN = 10
 
 
+# v1 limits who may record each checkpoint to the people on the case team with these roles.
+TIME_OUT_ROLES = ("SURGEON", "ANAESTHETIST", "SCRUB", "CIRCULATOR")
+SIGN_OUT_ROLES = ("CIRCULATOR", "SCRUB", "SURGEON")
+
+
+def _require_on_team(actor, case, roles, label):
+    if not case.team.filter(user=actor, role__in=roles).exists():
+        who = " or ".join(role.lower().replace("_", " ") for role in roles)
+        raise ValidationError(f"Only the {who} on this case's team can record the {label}.")
+
+
 def _checkpoint(actor, case, field, action, label, *, previous=None, previous_label="",
-                note_field=None, note=None, surgeon_only=False):
+                note_field=None, note=None, surgeon_only=False, team_roles=None):
     """One theatre checkpoint. Each is stamped when recorded, and only after the one before it."""
     require(actor, Cap.SURGERY_RECORD)
     case = type(case).objects.select_for_update().get(pk=case.pk)
@@ -421,6 +452,8 @@ def _checkpoint(actor, case, field, action, label, *, previous=None, previous_la
     record = TheatreRecord.objects.select_for_update().get(case=case)
     if surgeon_only and actor.pk != case.surgeon_id:
         raise ValidationError(f"Only the operating surgeon records the {label}.")
+    if team_roles:
+        _require_on_team(actor, case, team_roles, label)
     if getattr(record, field) is not None:
         raise ValidationError(f"The {label} is already recorded.")
     if previous and getattr(record, previous) is None:
@@ -439,7 +472,7 @@ def _checkpoint(actor, case, field, action, label, *, previous=None, previous_la
 
 def time_out(actor, case, data):
     return _checkpoint(actor, case, "time_out_at", AuditAction.SURGERY_TIME_OUT, "time-out",
-                       note_field="time_out_note", note=data.get("time_out_note"))
+                       note_field="time_out_note", note=data.get("time_out_note"), team_roles=TIME_OUT_ROLES)
 
 
 def incision(actor, case, data=None):
@@ -455,7 +488,7 @@ def closure(actor, case, data=None):
 def sign_out(actor, case, data):
     return _checkpoint(actor, case, "sign_out_at", AuditAction.SURGERY_SIGN_OUT, "sign-out",
                        previous="closure_at", previous_label="closure",
-                       note_field="sign_out_note", note=data.get("sign_out_note"))
+                       note_field="sign_out_note", note=data.get("sign_out_note"), team_roles=SIGN_OUT_ROLES)
 
 
 @transaction.atomic
@@ -467,9 +500,20 @@ def add_team_member(actor, case, data):
     name = (data.get("name") or "").strip()
     if role not in dict(SurgicalTeamMember.ROLES):
         raise ValidationError({"role": "Choose a role."})
+    # Linking a staff account is what lets that person record the time-out and sign-out.
+    user = None
+    if data.get("user"):
+        from django.contrib.auth import get_user_model
+        user = get_user_model().objects.filter(pk=data["user"], is_active=True).first()
+        if user is None:
+            raise ValidationError({"user": "Choose an active staff account."})
+        if not has_capability(user, Cap.SURGERY_RECORD):
+            raise ValidationError({"user": "That account is not allowed to record surgery."})
+        name = name or (user.get_full_name() or user.email)
     if not name:
         raise ValidationError({"name": "Name the team member."})
-    member = SurgicalTeamMember.objects.create(case=case, role=role, name=name[:120], recorded_by=actor)
+    member = SurgicalTeamMember.objects.create(case=case, role=role, name=name[:120], user=user,
+                                               recorded_by=actor)
     log_action(actor, "surgery.team", case.encounter.patient,
                {"description": f"{member.get_role_display()} {member.name} added to {case.procedure.name}."})
     return member
