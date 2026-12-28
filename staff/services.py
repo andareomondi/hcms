@@ -177,18 +177,12 @@ def decline_request(req, *, approver, reason):
 # Roles
 # ---------------------------------------------------------------------------
 
-def grant_role(staff, *, role, starts_on, ends_on=None, granter, confirmed_by=None):
-    """A role change needs a second, different person who can assign roles (decision: two-person control)."""
+def grant_role(staff, *, role, starts_on, ends_on=None, granter):
+    """Any person with the role-assignment capability may grant a role. Granting administrator needs a superuser."""
     if not has_capability(granter, Cap.STAFF_ASSIGN_ROLES):
         raise PermissionDenied("You cannot assign roles.")
-    if confirmed_by is None or confirmed_by.pk == granter.pk:
-        raise ValidationError("A role change needs a second approver who is not the person granting it.")
-    if not has_capability(confirmed_by, Cap.STAFF_ASSIGN_ROLES):
-        raise PermissionDenied("The second approver cannot assign roles.")
     if role == Role.ADMIN and not granter.is_superuser:
         raise PermissionDenied("Only a superuser can grant the administrator role.")
-    if role == Role.ADMIN and not confirmed_by.is_superuser:
-        raise PermissionDenied("The second approver for an administrator role must be a superuser.")
     if ends_on and ends_on < starts_on:
         raise ValidationError("The end date is before the start date.")
     validate_role_placement(role, staff.primary_department)
@@ -198,10 +192,8 @@ def grant_role(staff, *, role, starts_on, ends_on=None, granter, confirmed_by=No
         granted_by_name=granter.get_full_name(),
         granted_by_employee_id=profile.employee_id if profile else "",
     )
-    confirmer_profile = getattr(confirmed_by, "staff_profile", None)
     log_action(granter, "staff.role_granted", staff, {
-        "role": role, "starts_on": str(starts_on), "ends_on": str(ends_on) if ends_on else None,
-        "second_approver": confirmer_profile.employee_id if confirmer_profile else str(confirmed_by)})
+        "role": role, "starts_on": str(starts_on), "ends_on": str(ends_on) if ends_on else None})
     return assignment
 
 

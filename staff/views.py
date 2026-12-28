@@ -234,17 +234,13 @@ def staff_detail(request, pk):
         try:
             if "grant" in request.POST and grant_form.is_valid():
                 d = grant_form.cleaned_data
-                second = StaffMember.objects.select_related("user").filter(employee_id=d["second_approver"].strip()).first()
-                if second is None:
-                    grant_form.add_error("second_approver", "No staff member has that employee ID.")
-                else:
-                    try:
-                        grant_role(member, role=d["role"], starts_on=d["starts_on"], ends_on=d["ends_on"] or None,
-                                   granter=request.user, confirmed_by=second.user)
-                        messages.success(request, "Role granted.")
-                        return redirect("staff:detail", pk=member.pk)
-                    except (ValidationError, PermissionDenied) as exc:
-                        grant_form.add_error(None, " ".join(getattr(exc, "messages", [str(exc)])))
+                try:
+                    grant_role(member, role=d["role"], starts_on=d["starts_on"], ends_on=d["ends_on"] or None,
+                               granter=request.user)
+                    messages.success(request, "Role granted.")
+                    return redirect("staff:detail", pk=member.pk)
+                except (ValidationError, PermissionDenied) as exc:
+                    grant_form.add_error(None, " ".join(getattr(exc, "messages", [str(exc)])))
             if "revoke" in request.POST and reason_form.is_valid():
                 assignment = get_object_or_404(RoleAssignment, pk=request.POST["revoke"], staff=member)
                 revoke_role(assignment, actor=request.user, reason=reason_form.cleaned_data["reason"])

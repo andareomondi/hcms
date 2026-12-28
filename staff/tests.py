@@ -142,16 +142,12 @@ class RoleAndStatusTests(TestCase):
     def test_only_superuser_can_grant_admin_role(self):
         target = staff_member("target@hospital.local", Role.RECEPTION)
         with self.assertRaises(PermissionDenied):
-            grant_role(target, role=Role.ADMIN, starts_on=date.today(), granter=self.admin.user,
-                       confirmed_by=staff_member("second@hospital.local", Role.RECEPTION).user)
+            grant_role(target, role=Role.ADMIN, starts_on=date.today(), granter=self.admin.user)
 
-    def test_role_change_needs_a_different_second_approver(self):
+    def test_role_change_needs_no_second_person(self):
         target = staff_member("target2@hospital.local", Role.RECEPTION)
-        with self.assertRaises(ValidationError):
-            grant_role(target, role=Role.RECEPTION, starts_on=date.today(), granter=self.admin.user)
-        with self.assertRaises(ValidationError):
-            grant_role(target, role=Role.RECEPTION, starts_on=date.today(), granter=self.admin.user,
-                       confirmed_by=self.admin.user)
+        grant_role(target, role=Role.RECEPTION, starts_on=date.today(), granter=self.admin.user)
+        self.assertEqual(target.role_assignments.filter(role=Role.RECEPTION, revoked_at__isnull=True).count(), 2)
 
 
 class LoginRoutingTests(TestCase):
