@@ -37,6 +37,22 @@
                 <span class="text-xs font-bold px-2.5 py-1 rounded-full {% if ward.ward.active %}bg-emerald-50 text-emerald-800 border border-emerald-200{% else %}bg-slate-100 text-slate-600{% endif %}">{% if ward.ward.active %}Active{% else %}Inactive{% endif %}</span>
             </div>
 
+            <div class="flex flex-wrap items-center gap-3 text-sm">
+                <form method="post" action="{% url 'wards:toggle_ward' ward.ward.pk %}">{% csrf_token %}
+                    <input type="hidden" name="active" value="{% if ward.ward.active %}{% else %}on{% endif %}">
+                    <button class="rounded-lg border border-slate-300 px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-50">{% if ward.ward.active %}Deactivate ward{% else %}Activate ward{% endif %}</button>
+                </form>
+                <details class="flex-1">
+                    <summary class="cursor-pointer font-semibold text-teal-700">Edit ward</summary>
+                    <form method="post" action="{% url 'wards:update_ward' ward.ward.pk %}" class="mt-3 grid md:grid-cols-4 gap-3">{% csrf_token %}
+                        <label class="space-y-1"><span class="block text-xs font-semibold text-slate-600">Code</span><input name="code" required value="{{ ward.ward.code }}" class="w-full border border-slate-300 rounded-lg px-2 py-1.5"></label>
+                        <label class="space-y-1 md:col-span-2"><span class="block text-xs font-semibold text-slate-600">Name</span><input name="name" required value="{{ ward.ward.name }}" class="w-full border border-slate-300 rounded-lg px-2 py-1.5"></label>
+                        <label class="space-y-1"><span class="block text-xs font-semibold text-slate-600">Observations every (hours)</span><input name="observation_interval_hours" inputmode="numeric" value="{{ ward.ward.observation_interval_hours|default_if_none:'' }}" class="w-full border border-slate-300 rounded-lg px-2 py-1.5"></label>
+                        <input type="hidden" name="active" value="{% if ward.ward.active %}on{% endif %}">
+                        <div class="md:col-span-4"><button class="rounded-lg bg-teal-700 px-4 py-2 font-semibold text-white hover:bg-teal-800">Save ward</button></div>
+                    </form>
+                </details>
+            </div>
             <dl class="grid grid-cols-2 md:grid-cols-5 gap-3 text-sm">
                 <div><dt class="text-xs text-slate-500">Capacity</dt><dd class="font-semibold text-slate-900">{{ ward.bed_total }} bed(s)</dd></div>
                 <div><dt class="text-xs text-slate-500">Occupied</dt><dd class="font-semibold text-slate-900">{{ ward.occupied }} ({{ ward.occupancy_rate }}%)</dd></div>
@@ -60,6 +76,26 @@
                         {% if item.admission %}
                         <p class="text-xs text-slate-600">Occupied{% if can_see_names and item.name %} by <span class="font-semibold">{{ item.name }}</span>{% endif %} since {{ item.admission.admitted_at|date:"d M Y, H:i" }}</p>
                         {% endif %}
+                        <details>
+                            <summary class="cursor-pointer text-xs font-semibold text-teal-700">Edit bed</summary>
+                            <form method="post" action="{% url 'wards:update_bed' bed.pk %}" class="mt-2 space-y-2">{% csrf_token %}
+                                <label class="block text-xs text-slate-600">Label <input name="label" required value="{{ bed.label }}" class="mt-1 w-full border border-slate-300 rounded-lg px-2 py-1.5 text-sm"></label>
+                                <label class="flex items-center gap-2 text-xs text-slate-700"><input type="checkbox" name="isolation" {% if bed.isolation %}checked{% endif %} class="rounded border-slate-300"> Isolation bed</label>
+                                <button class="rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-800">Save bed</button>
+                            </form>
+                            {% if bed.status == "OUT_OF_SERVICE" %}
+                            <form method="post" action="{% url 'wards:bed_status' bed.pk %}" class="mt-2">{% csrf_token %}
+                                <input type="hidden" name="status" value="VACANT"><input type="hidden" name="next" value="setup">
+                                <button class="text-xs font-semibold text-emerald-700 hover:underline">Return to service</button>
+                            </form>
+                            {% elif bed.status == "VACANT" or bed.status == "CLEANING" %}
+                            <form method="post" action="{% url 'wards:bed_status' bed.pk %}" class="mt-2 space-y-1">{% csrf_token %}
+                                <input type="hidden" name="status" value="OUT_OF_SERVICE"><input type="hidden" name="next" value="setup">
+                                <input name="reason" required placeholder="Why it is out of service" class="w-full border border-slate-300 rounded-lg px-2 py-1 text-xs">
+                                <button class="text-xs font-semibold text-red-700 hover:underline">Take out of service</button>
+                            </form>
+                            {% endif %}
+                        </details>
                         <form method="post" action="{% url 'wards:set_bed_type' bed.pk %}">{% csrf_token %}
                             <label class="block text-xs text-slate-500" for="bt-{{ bed.pk }}">Bed type</label>
                             <select id="bt-{{ bed.pk }}" name="bed_type" onchange="this.form.submit()" class="mt-1 w-full border border-slate-300 rounded-lg px-2 py-1.5 text-sm">

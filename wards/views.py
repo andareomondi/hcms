@@ -139,6 +139,31 @@ def save_ward(request, pk=None):
 
 @require_POST
 @capability_required(Cap.WARD_CONFIGURE)
+def toggle_ward(request, pk):
+    ward = get_object_or_404(Ward, pk=pk)
+    try:
+        w.set_ward_active(request.user, ward, request.POST.get("active") == "on")
+        messages.success(request, "Ward updated.")
+    except ValidationError as exc:
+        _show(request, exc)
+    return redirect(reverse("wards:setup"))
+
+
+@require_POST
+@capability_required(Cap.WARD_CONFIGURE)
+def update_bed(request, pk):
+    bed = get_object_or_404(Bed, pk=pk)
+    try:
+        w.update_bed(request.user, bed, {"label": request.POST.get("label", ""),
+                                         "isolation": request.POST.get("isolation") == "on"})
+        messages.success(request, "Bed updated.")
+    except ValidationError as exc:
+        _show(request, exc)
+    return redirect(reverse("wards:setup"))
+
+
+@require_POST
+@capability_required(Cap.WARD_CONFIGURE)
 def add_bed(request, pk):
     ward = get_object_or_404(Ward, pk=pk)
     try:
@@ -160,6 +185,8 @@ def bed_status(request, pk):
         messages.success(request, "Bed updated.")
     except ValidationError as exc:
         _show(request, exc)
+    if request.POST.get("next") == "setup":
+        return redirect(reverse("wards:setup"))
     return redirect(reverse("wards:board"))
 
 

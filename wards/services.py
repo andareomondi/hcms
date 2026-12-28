@@ -52,7 +52,10 @@ def save_ward(actor, data, ward=None):
     if errors:
         raise ValidationError(errors)
     ward = ward or Ward()
-    ward.code, ward.name, ward.active = code, name, bool(data.get("active", True))
+    new_active = bool(data.get("active", True))
+    if ward.pk and ward.active and not new_active and _occupied_count(ward):
+        raise WardError("Move or discharge the patients on this ward before deactivating it.")
+    ward.code, ward.name, ward.active = code, name, new_active
     interval = (str(data.get("observation_interval_hours") or "").strip())
     if interval and not interval.isdigit() or (interval and not 1 <= int(interval) <= 24):
         raise ValidationError({"observation_interval_hours": "Enter 1 to 24 hours, or leave empty."})
@@ -60,6 +63,48 @@ def save_ward(actor, data, ward=None):
     ward.save()
     log_action(actor, "wards.ward_saved", None, {"description": f"Saved ward {code} {name}."})
     return ward
+
+
+def _occupied_count(ward):
+    return Admission.objects.filter(bed__ward=ward, status__in=Admission.ACTIVE).count()
+
+
+@transaction.atomic
+def set_ward_active(actor, ward, active):
+    """Activate or deactivate a ward. A ward with patients in it cannot be deactivated."""
+    require(actor, Cap.WARD_CONFIGURE)
+    ward = Ward.objects.select_for_update().get(pk=ward.pk)
+    active = bool(active)
+    if ward.active == active:
+        return ward
+    if not active and _occupied_count(ward):
+        raise WardError("Move or discharge the patients on this ward before deactivating it.")
+    ward.active = active
+    ward.save(update_fields=["active"])
+    log_action(actor, "wards.ward_activation", None,
+               {"description": f"{ward.code} {ward.name} is now {'active' if active else 'inactive'}."})
+    return ward
+
+
+@transaction.atomic
+def update_bed(actor, bed, data):
+    """Rename a bed or change its isolation flag. Its status and type are changed elsewhere."""
+    require(actor, Cap.WARD_CONFIGURE)
+    bed = Bed.objects.select_for_update().get(pk=bed.pk)
+    label = (data.get("label") or "").strip()
+    if not label:
+        raise ValidationError({"label": "Label is required."})
+    if Bed.objects.filter(ward=bed.ward, label=label).exclude(pk=bed.pk).exists():
+        raise ValidationError({"label": "Another bed on this ward already has this label."})
+    before = (bed.label, bed.isolation)
+    bed.label = label[:20]
+    bed.isolation = bool(data.get("isolation"))
+    bed.save(update_fields=["label", "isolation", "updated_at"])
+    if before != (bed.label, bed.isolation):
+        log_action(actor, "wards.bed_updated", None,
+                   {"description": f"{bed.ward.code} bed {before[0]} is now {bed.label}"
+                                   f"{', isolation' if bed.isolation else ''}."})
+    return bed
 
 
 @transaction.atomic

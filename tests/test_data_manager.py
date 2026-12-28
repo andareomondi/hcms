@@ -66,3 +66,18 @@ class DataManagerAccessTests(TestCase):
             self.assertFalse(names & dm.MONEY_FIELDS, key)
             for name in names:
                 self.assertFalse(any(word in name for word in ("password", "secret", "token", "hash")), key)
+
+
+class LowercaseLinkTests(DataManagerAccessTests):
+    """The index links use lowercase model names. Every link must open its list, not a 404."""
+
+    def test_every_index_link_opens_its_list(self):
+        client = self._client(self.root)
+        for key, (model, _editable) in self.models.items():
+            url = reverse("administration:data_list", args=[model._meta.app_label, model._meta.model_name])
+            response = client.get(url)
+            self.assertEqual(response.status_code, 200, f"{key} at {url}")
+
+    def test_theatre_stock_movement_opens_read_only(self):
+        response = self._client(self.root).get("/administration/data/surgery/theatrestockmovement/")
+        self.assertEqual(response.status_code, 200)

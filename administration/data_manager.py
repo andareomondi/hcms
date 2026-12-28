@@ -37,13 +37,11 @@ def managed_models():
 
 
 def resolve(app_label, model_name):
-    """(key, model, editable) for a managed model, or None."""
-    key = f"{app_label}.{model_name}"
-    found = managed_models().get(key)
-    if found is None:
-        return None
-    model, editable = found
-    return key, model, editable
+    """(key, model, editable) for a managed model, or None. Links use the lowercase model name."""
+    for key, (model, editable) in managed_models().items():
+        if model._meta.app_label == app_label and model._meta.model_name == model_name.lower():
+            return key, model, editable
+    return None
 
 
 def visible_fields(model):
