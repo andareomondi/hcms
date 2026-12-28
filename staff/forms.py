@@ -42,8 +42,6 @@ class ApproveForm(TailwindFormMixin, forms.Form):
                                                        widget=forms.CheckboxSelectMultiple)
     starts_on = forms.DateField(widget=forms.DateInput(attrs={"type": "date"}), required=False)
     ends_on = forms.DateField(widget=forms.DateInput(attrs={"type": "date"}), required=False)
-    second_approver = forms.CharField(label="Second approver's employee ID", max_length=30,
-                                      help_text="Another person who can assign roles must confirm this change.")
 
     def clean_roles(self):
         return list(self.cleaned_data["roles"])

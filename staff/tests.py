@@ -169,3 +169,9 @@ class LoginRoutingTests(TestCase):
     def test_admin_without_clinical_role_goes_to_admin_dashboard(self):
         staff = staff_member("adm2@hospital.local", Role.ADMIN)
         self.assertEqual(post_login_destination(staff.user), reverse("dashboards:overview"))
+
+
+class ApproveFormTests(TestCase):
+    def test_approving_an_account_needs_no_second_person(self):
+        from staff.forms import ApproveForm
+        self.assertNotIn("second_approver", ApproveForm().fields)
