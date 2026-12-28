@@ -1,0 +1,80 @@
+{% load static %}
+<div x-data="globalSearch()" @keydown.window="shortcut($event)" class="fixed bottom-4 right-4 z-40">
+    <button type="button" @click="openSearch()" aria-haspopup="dialog"
+            class="flex items-center gap-2 rounded-full bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white shadow-lg hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500">
+        Search
+        <kbd class="rounded border border-slate-600 px-1.5 text-[11px] text-slate-300">Ctrl K</kbd>
+    </button>
+
+    <div x-show="open" x-cloak @click.self="close()" @keydown.escape.window="close()"
+         class="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/40 px-4 pt-24" role="dialog" aria-modal="true" aria-label="Search the system">
+        <div class="w-full max-w-xl rounded-2xl bg-white p-4 shadow-xl space-y-3">
+            <input x-ref="query" x-model="query" @input.debounce.250ms="run()" type="search" autocomplete="off"
+                   placeholder="Find a screen or a patient"
+                   class="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
+            <p class="text-xs text-slate-500" x-show="query.trim().length < 2">Type at least two letters. Use Esc to close.</p>
+            <p class="text-xs text-slate-500" x-show="loading">Searching…</p>
+
+            <div x-show="screens.length">
+                <h2 class="text-xs font-semibold uppercase tracking-wide text-slate-500">Screens</h2>
+                <ul class="mt-1 divide-y divide-slate-100">
+                    <template x-for="item in screens" :key="item.href">
+                        <li><a :href="item.href" class="flex items-center justify-between gap-3 rounded-lg px-2 py-2 hover:bg-slate-50">
+                            <span class="text-sm font-semibold text-slate-900" x-text="item.label"></span>
+                            <span class="text-xs text-slate-500" x-text="item.group"></span></a></li>
+                    </template>
+                </ul>
+            </div>
+
+            <div x-show="patients.length">
+                <h2 class="text-xs font-semibold uppercase tracking-wide text-slate-500">Patients</h2>
+                <ul class="mt-1 divide-y divide-slate-100">
+                    <template x-for="item in patients" :key="item.href">
+                        <li><a :href="item.href" class="flex items-center justify-between gap-3 rounded-lg px-2 py-2 hover:bg-slate-50">
+                            <span class="text-sm font-semibold text-slate-900" x-text="item.label"></span>
+                            <span class="text-xs text-slate-500" x-text="item.group"></span></a></li>
+                    </template>
+                </ul>
+            </div>
+
+            <p class="text-sm text-slate-600" x-show="searched && !loading && !screens.length && !patients.length">
+                Nothing matches <span class="font-semibold" x-text="query"></span>.
+            </p>
+        </div>
+    </div>
+</div>
+<script>
+function globalSearch() {
+    return {
+        open: false, query: '', screens: [], patients: [], loading: false, searched: false, seq: 0,
+        openSearch() { this.open = true; this.$nextTick(() => this.$refs.query.focus()); },
+        close() { this.open = false; },
+        shortcut(event) {
+            const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
+            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+                event.preventDefault(); this.open ? this.close() : this.openSearch();
+            } else if (event.key === '/' && !typing && !this.open) {
+                event.preventDefault(); this.openSearch();
+            }
+        },
+        async run() {
+            const q = this.query.trim();
+            const seq = ++this.seq;
+            if (q.length < 2) { this.screens = []; this.patients = []; this.searched = false; return; }
+            this.loading = true;
+            try {
+                const res = await fetch('{% url "global_search" %}?q=' + encodeURIComponent(q),
+                                        { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' });
+                if (!res.ok) throw new Error(res.status);
+                const data = await res.json();
+                if (seq !== this.seq) return;           // a newer search has started
+                this.screens = data.screens; this.patients = data.patients;
+            } catch (e) {
+                if (seq === this.seq) { this.screens = []; this.patients = []; }
+            } finally {
+                if (seq === this.seq) { this.loading = false; this.searched = true; }
+            }
+        },
+    };
+}
+</script>

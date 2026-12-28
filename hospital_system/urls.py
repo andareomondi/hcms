@@ -4,10 +4,12 @@ from . import views_pwa
 from django.urls import include, path
 
 from core.views import home
+from .search import global_search
 
 urlpatterns = [
     path("sw.js", views_pwa.service_worker, name="service_worker"),
     path("", home, name="home"),
+    path("search/", global_search, name="global_search"),
     path("admin/", admin.site.urls),
     path("staff/", include("staff.urls")),
     path("clocking/", include("clocking.urls")),

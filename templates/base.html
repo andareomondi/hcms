@@ -330,6 +330,7 @@
     })();
     </script>
     {% endif %}
+{% if user.is_authenticated %}{% include "includes/_global_search.html" %}{% endif %}
 </body>
     <script src="{% static 'js/alpine.min.js' %}"></script>
 </html>
