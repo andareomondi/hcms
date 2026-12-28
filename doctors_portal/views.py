@@ -54,20 +54,39 @@ def dashboard(request):
     """My patients: the consultation in progress, then the patients assigned to me who are waiting."""
     now = timezone.now()
     on_shift = on_duty_as_doctor(request.user)
-    current = (QueueEntry.objects.filter(doctor=request.user, status="IN_CONSULTATION")
-               .select_related("encounter__patient").first())
-    waiting_qs = (QueueEntry.objects.filter(doctor=request.user, status="WAITING")
-                  .select_related("encounter__patient").order_by("-priority", "joined_at"))
+    current = (
+        QueueEntry.objects.filter(doctor=request.user, status="IN_CONSULTATION")
+        .select_related("encounter__patient")
+        .first()
+    )
+    waiting_qs = (
+        QueueEntry.objects.filter(doctor=request.user, status="WAITING")
+        .select_related("encounter__patient")
+        .order_by("-priority", "joined_at")
+    )
     waiting = paginate(request, waiting_qs)
-    waiting.object_list = [{"entry": e, "name": _name(e.encounter.patient),
-                            "wait": int((now - e.joined_at).total_seconds() // 60),
-                            "ready": billing.prepay_cleared(e.encounter)}
-                           for e in waiting.object_list]
-    return render(request, "doctors_portal/dashboard.html", {
-        "on_shift": on_shift, "current": current,
-        "current_name": _name(current.encounter.patient) if current else "",
-        "waiting": waiting, "keep": keep_query(request),
-        "priorities": rules.queue_priorities(), "can_call": on_shift and current is None})
+    waiting.object_list = [
+        {
+            "entry": e,
+            "name": _name(e.encounter.patient),
+            "wait": int((now - e.joined_at).total_seconds() // 60),
+            "ready": billing.prepay_cleared(e.encounter),
+        }
+        for e in waiting.object_list
+    ]
+    return render(
+        request,
+        "doctors_portal/dashboard.html",
+        {
+            "on_shift": on_shift,
+            "current": current,
+            "current_name": _name(current.encounter.patient) if current else "",
+            "waiting": waiting,
+            "keep": keep_query(request),
+            "priorities": rules.queue_priorities(),
+            "can_call": on_shift and current is None,
+        },
+    )
 
 
 @require_POST
@@ -100,10 +119,15 @@ def _patient_header(patient):
     contact = patient_services.current_contacts(patient).first()
     sex = profile.sex if profile else ""
     return SimpleNamespace(
-        id=patient.pk, hospital_number=patient.hospital_number,
-        first_name=profile.first_name if profile else "", last_name=profile.last_name if profile else "",
-        sex=sex, get_sex_display={"M": "Male", "F": "Female"}.get(sex, sex),
-        date_of_birth=profile.date_of_birth if profile else None, phone=contact.phone if contact else "")
+        id=patient.pk,
+        hospital_number=patient.hospital_number,
+        first_name=profile.first_name if profile else "",
+        last_name=profile.last_name if profile else "",
+        sex=sex,
+        get_sex_display={"M": "Male", "F": "Female"}.get(sex, sex),
+        date_of_birth=profile.date_of_birth if profile else None,
+        phone=contact.value if contact else "",
+    )
 
 
 @capability_required(Cap.CLINICAL_CONSULT)
@@ -112,61 +136,158 @@ def consultation(request, pk):
     entry = d.assigned_entry(request.user, encounter)
     mode = _mode(encounter, entry)
     can_act = mode == "ACTIVE"
-    notes = paginate(request, d.search_notes(encounter.clinical_notes.select_related("author")
-                     .prefetch_related("addenda__author"), request.GET.get("q", "")).order_by("-created_at"), "notes_page")
-    allergies = [a for a in encounter.patient.allergies.order_by("-recorded_at")
-                 if patient_services.allergy_status(a) == "ACTIVE"]
-    previous = (Encounter.objects.filter(patient=encounter.patient).exclude(pk=encounter.pk)
-                .order_by("-opened_at")[:10])
-    vitals = list(encounter.vitals.select_related("recorded_by").order_by("-recorded_at")[:10])
-    admission = Admission.objects.filter(patient=encounter.patient, status__in=Admission.ACTIVE).select_related("bed__ward").first()
-    scans = list(encounter.imaging_orders.select_related("procedure", "charge").order_by("ordered_at"))
-    lab_orders = list(encounter.lab_orders.select_related("test").order_by("ordered_at"))
+    notes = paginate(
+        request,
+        d.search_notes(
+            encounter.clinical_notes.select_related("author").prefetch_related(
+                "addenda__author"
+            ),
+            request.GET.get("q", ""),
+        ).order_by("-created_at"),
+        "notes_page",
+    )
+    allergies = [
+        a
+        for a in encounter.patient.allergies.order_by("-recorded_at")
+        if patient_services.allergy_status(a) == "ACTIVE"
+    ]
+    previous = (
+        Encounter.objects.filter(patient=encounter.patient)
+        .exclude(pk=encounter.pk)
+        .order_by("-opened_at")[:10]
+    )
+    vitals = list(
+        encounter.vitals.select_related("recorded_by").order_by("-recorded_at")[:10]
+    )
+    admission = (
+        Admission.objects.filter(patient=encounter.patient, status__in=Admission.ACTIVE)
+        .select_related("bed__ward")
+        .first()
+    )
+    scans = list(
+        encounter.imaging_orders.select_related("procedure", "charge").order_by(
+            "ordered_at"
+        )
+    )
+    lab_orders = list(
+        encounter.lab_orders.select_related("test").order_by("ordered_at")
+    )
     for lo in lab_orders:
         lo.result = lab.current_result(lo) if lo.status == "RELEASED" else None
     for order in scans:
         order.latest_study = order.studies.order_by("-recorded_at").first()
-        order.can_cancel = (can_act and order.status in ("ORDERED", "ARRIVED")
-                            and not (order.charge and order.charge.status == "APPROVED"))
-    procedures = list(ImagingProcedure.objects.filter(active=True, price__isnull=False).order_by("name"))
+        order.can_cancel = (
+            can_act
+            and order.status in ("ORDERED", "ARRIVED")
+            and not (order.charge and order.charge.status == "APPROVED")
+        )
+    procedures = list(
+        ImagingProcedure.objects.filter(active=True, price__isnull=False).order_by(
+            "name"
+        )
+    )
     for p in procedures:
         p.label = f"{p.name} ({p.get_modality_display()})"
-    provisional = Charge.objects.filter(encounter=encounter, status="PROVISIONAL").aggregate(t=Sum("amount"))["t"] or 0
-    return render(request, "doctors_portal/consultation.html", {
-        "encounter": encounter, "entry": entry, "patient": _patient_header(encounter.patient),
-        "name": _name(encounter.patient), "mode": mode, "can_act": can_act,
-        "in_progress": mode == "ACTIVE", "type_label": rules.encounter_types()[encounter.encounter_type]["label"],
-        "active_admission": admission, "allergies": allergies, "previous_encounters": previous,
-        "contrast_allergies": [a for a in allergies if any(k in a.substance.lower() for k in ("contrast", "iodin"))],
-        "latest_vitals": vitals[0] if vitals else None, "vitals": vitals, "latest": vitals[0] if vitals else None,
-        "clinical_notes": notes, "notes": notes, "keep": keep_query(request), "search_q": request.GET.get("q", ""),
-        "note_templates": d.note_templates(),
-        "medication_orders": encounter.prescriptions.select_related("medicine").order_by("prescribed_at"),
-        "prescriptions": encounter.prescriptions.select_related("medicine").order_by("prescribed_at"),
-        "prefill": request.session.pop("prefill_external", None),
-        "medicines": Medicine.objects.filter(active=True, price__isnull=False).order_by("generic_name"),
-        "scan_orders": scans, "imaging_rows": [{"order": o, "report": radiology.current_report(o)} for o in scans],
-        "procedures": procedures,
-        "lab_orders": lab_orders,
-        "abnormal_lab": [lo for lo in lab_orders if lo.result and lo.result.flag != "NORMAL"],
-        "lab_tests": TestCatalogue.objects.filter(active=True, price__isnull=False).order_by("name"),
-        "tests": TestCatalogue.objects.filter(active=True, price__isnull=False).order_by("name"),
-        "panels": LabPanel.objects.filter(active=True, price__isnull=False).order_by("name"),
-        "show_lab_report": _any_cap(request.user, Cap.FULL_RECORD),
-        "show_finance": _any_cap(request.user, Cap.BILLING_POST, Cap.BILLING_PAY, Cap.BILLING_REFUND),
-        "tally": {"provisional": provisional, "paid": billing.paid(encounter), "outstanding": billing.balance(encounter)},
-        "balance": billing.balance(encounter), "cleared": billing.prepay_cleared(encounter),
-        "surgery_rows": [{"case": c, "record": getattr(c, "record", None)} for c in
-                         SurgicalCase.objects.filter(encounter=encounter).select_related("procedure", "theatre").order_by("-booked_at")],
-        "surgery_procedures": SurgicalProcedure.objects.filter(active=True, price__isnull=False).order_by("name"),
-        "theatres": Theatre.objects.filter(active=True).order_by("name"),
-        "can_book_surgery": has_capability(request.user, Cap.SURGERY_BOOK),
-        "wards": Ward.objects.filter(active=True).prefetch_related("beds").order_by("name"),
-        "vacant_beds": Bed.objects.filter(status="VACANT", ward__active=True).select_related("ward"),
-        "admission_types": Admission.TYPE,
-        "referral_doctors": [u for u in triage.doctors_on_duty() if u.pk != request.user.pk],
-        "referrals": encounter.referrals.select_related("from_doctor", "to_doctor")[:10],
-        "can_admit": has_capability(request.user, Cap.CLINICAL_ADMIT)})
+    provisional = (
+        Charge.objects.filter(encounter=encounter, status="PROVISIONAL").aggregate(
+            t=Sum("amount")
+        )["t"]
+        or 0
+    )
+    return render(
+        request,
+        "doctors_portal/consultation.html",
+        {
+            "encounter": encounter,
+            "entry": entry,
+            "patient": _patient_header(encounter.patient),
+            "name": _name(encounter.patient),
+            "mode": mode,
+            "can_act": can_act,
+            "in_progress": mode == "ACTIVE",
+            "type_label": rules.encounter_types()[encounter.encounter_type]["label"],
+            "active_admission": admission,
+            "allergies": allergies,
+            "previous_encounters": previous,
+            "contrast_allergies": [
+                a
+                for a in allergies
+                if any(k in a.substance.lower() for k in ("contrast", "iodin"))
+            ],
+            "latest_vitals": vitals[0] if vitals else None,
+            "vitals": vitals,
+            "latest": vitals[0] if vitals else None,
+            "clinical_notes": notes,
+            "notes": notes,
+            "keep": keep_query(request),
+            "search_q": request.GET.get("q", ""),
+            "note_templates": d.note_templates(),
+            "medication_orders": encounter.prescriptions.select_related(
+                "medicine"
+            ).order_by("prescribed_at"),
+            "prescriptions": encounter.prescriptions.select_related(
+                "medicine"
+            ).order_by("prescribed_at"),
+            "prefill": request.session.pop("prefill_external", None),
+            "medicines": Medicine.objects.filter(
+                active=True, price__isnull=False
+            ).order_by("generic_name"),
+            "scan_orders": scans,
+            "imaging_rows": [
+                {"order": o, "report": radiology.current_report(o)} for o in scans
+            ],
+            "procedures": procedures,
+            "lab_orders": lab_orders,
+            "abnormal_lab": [
+                lo for lo in lab_orders if lo.result and lo.result.flag != "NORMAL"
+            ],
+            "lab_tests": TestCatalogue.objects.filter(
+                active=True, price__isnull=False
+            ).order_by("name"),
+            "tests": TestCatalogue.objects.filter(
+                active=True, price__isnull=False
+            ).order_by("name"),
+            "panels": LabPanel.objects.filter(
+                active=True, price__isnull=False
+            ).order_by("name"),
+            "show_lab_report": _any_cap(request.user, Cap.FULL_RECORD),
+            "show_finance": _any_cap(
+                request.user, Cap.BILLING_POST, Cap.BILLING_PAY, Cap.BILLING_REFUND
+            ),
+            "tally": {
+                "provisional": provisional,
+                "paid": billing.paid(encounter),
+                "outstanding": billing.balance(encounter),
+            },
+            "balance": billing.balance(encounter),
+            "cleared": billing.prepay_cleared(encounter),
+            "surgery_rows": [
+                {"case": c, "record": getattr(c, "record", None)}
+                for c in SurgicalCase.objects.filter(encounter=encounter)
+                .select_related("procedure", "theatre")
+                .order_by("-booked_at")
+            ],
+            "surgery_procedures": SurgicalProcedure.objects.filter(
+                active=True, price__isnull=False
+            ).order_by("name"),
+            "theatres": Theatre.objects.filter(active=True).order_by("name"),
+            "can_book_surgery": has_capability(request.user, Cap.SURGERY_BOOK),
+            "wards": Ward.objects.filter(active=True)
+            .prefetch_related("beds")
+            .order_by("name"),
+            "vacant_beds": Bed.objects.filter(
+                status="VACANT", ward__active=True
+            ).select_related("ward"),
+            "admission_types": Admission.TYPE,
+            "referral_doctors": [
+                u for u in triage.doctors_on_duty() if u.pk != request.user.pk
+            ],
+            "referrals": encounter.referrals.select_related("from_doctor", "to_doctor")[
+                :10
+            ],
+            "can_admit": has_capability(request.user, Cap.CLINICAL_ADMIT),
+        },
+    )
 
 
 def _any_cap(user, *caps):
@@ -191,7 +312,9 @@ def order_lab(request, pk):
         except ValidationError as exc:
             _show(request, exc)
         return redirect("doctors_portal:consultation", pk=encounter.pk)
-    test_ids = [t for t in p.getlist("test_ids") if t] or ([p.get("test")] if p.get("test") else [])
+    test_ids = [t for t in p.getlist("test_ids") if t] or (
+        [p.get("test")] if p.get("test") else []
+    )
     if not test_ids:
         messages.error(request, "Choose at least one test.")
         return redirect("doctors_portal:consultation", pk=encounter.pk)
@@ -205,7 +328,9 @@ def order_lab(request, pk):
             continue
         try:
             d.order_lab(request.user, entry, test, indication=indication)
-            messages.success(request, f"{test.name} ordered. It is added to the bill as provisional.")
+            messages.success(
+                request, f"{test.name} ordered. It is added to the bill as provisional."
+            )
         except ValidationError as exc:
             _show(request, exc)
     return redirect("doctors_portal:consultation", pk=encounter.pk)
@@ -229,15 +354,24 @@ def prescribe(request, pk):
     frequency = p.get("frequency", "")
     duration = p.get("duration_days", "")
     if p.get("source") == "EXTERNAL":
-        data = {"external_name": p.get("external_name", ""), "external_strength": p.get("external_strength", ""),
-                "external_form": p.get("external_form", ""), "external_reason": p.get("external_reason", ""),
-                "dose": dose, "frequency": frequency, "duration_days": duration,
-                "instructions": f"Route: {route}" if route else "",
-                "allergy_check_acknowledged": p.get("allergy_check_acknowledged") == "1"}
+        data = {
+            "external_name": p.get("external_name", ""),
+            "external_strength": p.get("external_strength", ""),
+            "external_form": p.get("external_form", ""),
+            "external_reason": p.get("external_reason", ""),
+            "dose": dose,
+            "frequency": frequency,
+            "duration_days": duration,
+            "instructions": f"Route: {route}" if route else "",
+            "allergy_check_acknowledged": p.get("allergy_check_acknowledged") == "1",
+        }
         try:
             d.prescribe_external(request.user, entry, data)
-            messages.success(request, f"External prescription recorded for {data['external_name'].strip()}. "
-                                      "Not supplied or billed by the hospital.")
+            messages.success(
+                request,
+                f"External prescription recorded for {data['external_name'].strip()}. "
+                "Not supplied or billed by the hospital.",
+            )
         except ValidationError as exc:
             _show(request, exc)
         return redirect("doctors_portal:consultation", pk=encounter.pk)
@@ -245,27 +379,41 @@ def prescribe(request, pk):
     if medicine is None:
         messages.error(request, "Choose a medicine from the list.")
     else:
-        data = {"dose": dose, "frequency": frequency,
-                "duration_days": duration, "quantity": p.get("quantity", ""),
-                "instructions": f"Route: {route}" if route else p.get("instructions", ""),
-                "allergy_override_reason": p.get("allergy_override_reason", ""),
-                "interaction_override_reason": p.get("interaction_override_reason", "")}
+        data = {
+            "dose": dose,
+            "frequency": frequency,
+            "duration_days": duration,
+            "quantity": p.get("quantity", ""),
+            "instructions": f"Route: {route}" if route else p.get("instructions", ""),
+            "allergy_override_reason": p.get("allergy_override_reason", ""),
+            "interaction_override_reason": p.get("interaction_override_reason", ""),
+        }
         try:
             d.prescribe(request.user, entry, medicine, data)
-            messages.success(request, f"{medicine} prescribed. Pharmacy will dispense it.")
+            messages.success(
+                request, f"{medicine} prescribed. Pharmacy will dispense it."
+            )
         except StockShortError as exc:
             # v1: the hospital cannot supply it, so the prescriber's entries are kept and the external form is pre-filled.
             request.session["prefill_external"] = {
                 "external_name": medicine.brand_name or medicine.generic_name,
                 "external_strength": medicine.strength,
                 "external_form": medicine.form,
-                "external_reason": (f"Hospital stock not available at prescribing: {exc} "
-                                    "Prescribed as external to avoid a delay."),
-                "route": route, "frequency": frequency, "dose_text": dose, "duration_days": duration,
+                "external_reason": (
+                    f"Hospital stock not available at prescribing: {exc} "
+                    "Prescribed as external to avoid a delay."
+                ),
+                "route": route,
+                "frequency": frequency,
+                "dose_text": dose,
+                "duration_days": duration,
             }
-            messages.error(request, f"{exc} The hospital cannot supply this prescription. The external "
-                                    "prescription is filled in below. Review it, confirm the allergy check, "
-                                    "and issue it.")
+            messages.error(
+                request,
+                f"{exc} The hospital cannot supply this prescription. The external "
+                "prescription is filled in below. Review it, confirm the allergy check, "
+                "and issue it.",
+            )
         except ValidationError as exc:
             _show(request, exc)
     return redirect("doctors_portal:consultation", pk=encounter.pk)
@@ -281,12 +429,17 @@ def order_imaging(request, pk):
     if procedure is None:
         messages.error(request, "Choose an imaging procedure from the list.")
     else:
-        data = {"priority": p.get("priority") or "ROUTINE",
-                "body_side": p.get("body_side") or p.get("body_part", ""),
-                "indication": p.get("indication") or p.get("clinical_indication", "")}
+        data = {
+            "priority": p.get("priority") or "ROUTINE",
+            "body_side": p.get("body_side") or p.get("body_part", ""),
+            "indication": p.get("indication") or p.get("clinical_indication", ""),
+        }
         try:
             d.order_imaging(request.user, entry, procedure, data)
-            messages.success(request, f"{procedure.name} ordered. It is added to the bill as provisional.")
+            messages.success(
+                request,
+                f"{procedure.name} ordered. It is added to the bill as provisional.",
+            )
         except ValidationError as exc:
             _show(request, exc)
     return redirect("doctors_portal:consultation", pk=encounter.pk)
@@ -299,9 +452,14 @@ def add_note(request, pk):
     entry = d.assigned_entry(request.user, encounter)
     p = request.POST
     try:
-        d.add_note(request.user, entry, complaint=p.get("presenting_complaint"),
-                   examination=p.get("examination") or p.get("examination_notes"),
-                   diagnosis=p.get("diagnosis"), plan=p.get("plan") or p.get("treatment_plan"))
+        d.add_note(
+            request.user,
+            entry,
+            complaint=p.get("presenting_complaint"),
+            examination=p.get("examination") or p.get("examination_notes"),
+            diagnosis=p.get("diagnosis"),
+            plan=p.get("plan") or p.get("treatment_plan"),
+        )
         messages.success(request, "Clinical note saved.")
     except ValidationError as exc:
         _show(request, exc)
@@ -341,13 +499,18 @@ def refer(request, pk):
     encounter = get_object_or_404(Encounter, pk=pk)
     entry = d.assigned_entry(request.user, encounter)
     from django.contrib.auth import get_user_model
-    to_user = get_user_model().objects.filter(pk=request.POST.get("to_doctor", "")).first()
+
+    to_user = (
+        get_user_model().objects.filter(pk=request.POST.get("to_doctor", "")).first()
+    )
     if to_user is None:
         messages.error(request, "Choose a doctor to refer to.")
         return redirect("doctors_portal:consultation", pk=pk)
     try:
         d.refer(request.user, entry, to_user, request.POST.get("reason", ""))
-        messages.success(request, "Patient referred. The visit now waits for that doctor.")
+        messages.success(
+            request, "Patient referred. The visit now waits for that doctor."
+        )
         return redirect("doctors_portal:dashboard")
     except ValidationError as exc:
         messages.error(request, " ".join(exc.messages))
@@ -356,7 +519,9 @@ def refer(request, pk):
 
 @capability_required(Cap.CLINICAL_CONSULT)
 def handover(request):
-    return render(request, "doctors_portal/handover.html", {"rows": d.handover_rows(request.user)})
+    return render(
+        request, "doctors_portal/handover.html", {"rows": d.handover_rows(request.user)}
+    )
 
 
 @capability_required(Cap.CLINICAL_CONSULT)
@@ -369,27 +534,58 @@ def note_pdf(request, pk):
     from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
     from core.audit import log_action
 
-    note = get_object_or_404(ClinicalNote.objects.select_related("encounter__patient", "author"), pk=pk)
+    note = get_object_or_404(
+        ClinicalNote.objects.select_related("encounter__patient", "author"), pk=pk
+    )
     d.assigned_entry(request.user, note.encounter)
     patient = note.encounter.patient
     styles = getSampleStyleSheet()
     from xml.sax.saxutils import escape as esc
-    story = [Paragraph("Clinical note", styles["Title"]),
-             Paragraph(f"Patient {esc(patient.hospital_number)} · visit {esc(note.encounter.opened_at.strftime('%d %b %Y %H:%M'))}", styles["Normal"]),
-             Paragraph(f"Written by {esc(note.author.get_full_name() or note.author.email)} on {esc(note.created_at.strftime('%d %b %Y %H:%M'))}", styles["Normal"]),
-             Spacer(1, 12)]
-    for label, value in [("Presenting complaint", note.presenting_complaint), ("Examination", note.examination),
-                         ("Diagnosis", note.diagnosis), ("Treatment plan", note.plan)]:
+
+    story = [
+        Paragraph("Clinical note", styles["Title"]),
+        Paragraph(
+            f"Patient {esc(patient.hospital_number)} · visit {esc(note.encounter.opened_at.strftime('%d %b %Y %H:%M'))}",
+            styles["Normal"],
+        ),
+        Paragraph(
+            f"Written by {esc(note.author.get_full_name() or note.author.email)} on {esc(note.created_at.strftime('%d %b %Y %H:%M'))}",
+            styles["Normal"],
+        ),
+        Spacer(1, 12),
+    ]
+    for label, value in [
+        ("Presenting complaint", note.presenting_complaint),
+        ("Examination", note.examination),
+        ("Diagnosis", note.diagnosis),
+        ("Treatment plan", note.plan),
+    ]:
         if value:
-            story += [Paragraph(f"<b>{label}:</b> {esc(value)}", styles["Normal"]), Spacer(1, 6)]
+            story += [
+                Paragraph(f"<b>{label}:</b> {esc(value)}", styles["Normal"]),
+                Spacer(1, 6),
+            ]
     for add in note.addenda.select_related("author"):
-        story.append(Paragraph(f"<i>Addendum {esc(add.created_at.strftime('%d %b %Y %H:%M'))} by {esc(add.author.email)}:</i> {esc(add.text)}", styles["Normal"]))
+        story.append(
+            Paragraph(
+                f"<i>Addendum {esc(add.created_at.strftime('%d %b %Y %H:%M'))} by {esc(add.author.email)}:</i> {esc(add.text)}",
+                styles["Normal"],
+            )
+        )
     buf = io.BytesIO()
     SimpleDocTemplate(buf, pagesize=A4, title="Clinical note").build(story)
-    log_action(request.user, "clinical.note_exported", patient,
-               {"description": f"Clinical note exported as PDF for {patient.hospital_number}."})
+    log_action(
+        request.user,
+        "clinical.note_exported",
+        patient,
+        {
+            "description": f"Clinical note exported as PDF for {patient.hospital_number}."
+        },
+    )
     response = HttpResponse(buf.getvalue(), content_type="application/pdf")
-    response["Content-Disposition"] = f'attachment; filename="note-{patient.hospital_number}.pdf"'
+    response["Content-Disposition"] = (
+        f'attachment; filename="note-{patient.hospital_number}.pdf"'
+    )
     return response
 
 
@@ -400,9 +596,14 @@ def formulary_search(request, pk):
     d.assigned_entry(request.user, encounter)
     q = (request.GET.get("q") or "").strip()
     if len(q) < 2:
-        return HttpResponse('<p class="p-3 text-xs text-slate-400 italic text-center">Type at least two letters to search.</p>')
-    meds = (Medicine.objects.filter(active=True, price__isnull=False)
-            .filter(Q(generic_name__icontains=q) | Q(brand_name__icontains=q)).order_by("generic_name")[:15])
+        return HttpResponse(
+            '<p class="p-3 text-xs text-slate-400 italic text-center">Type at least two letters to search.</p>'
+        )
+    meds = (
+        Medicine.objects.filter(active=True, price__isnull=False)
+        .filter(Q(generic_name__icontains=q) | Q(brand_name__icontains=q))
+        .order_by("generic_name")[:15]
+    )
     rows = []
     for m in meds:
         stock = sum(pharmacy.on_hand(b) for b in m.batches.all())
@@ -412,9 +613,12 @@ def formulary_search(request, pk):
             f'@click="pick({html.escape(json.dumps(str(m.pk)))}, {html.escape(json.dumps(label))}, '
             f'{html.escape(json.dumps(m.strength))}, {stock})">'
             f'<span class="font-bold">{html.escape(label)}</span> '
-            f'<span class="text-xs text-slate-500">{html.escape(m.strength)} · {html.escape(m.form)} · stock {stock}</span></button>')
+            f'<span class="text-xs text-slate-500">{html.escape(m.strength)} · {html.escape(m.form)} · stock {stock}</span></button>'
+        )
     if not rows:
-        return HttpResponse('<p class="p-3 text-xs text-slate-400 italic text-center">No formulary medicine matches.</p>')
+        return HttpResponse(
+            '<p class="p-3 text-xs text-slate-400 italic text-center">No formulary medicine matches.</p>'
+        )
     return HttpResponse("".join(rows))
 
 
@@ -442,11 +646,18 @@ def admit(request, pk):
     p = request.POST
     reason = (p.get("reason") or "").strip()
     if len(reason) < ADMISSION_REASON_MIN:
-        messages.error(request, f"The reason for admission must be at least {ADMISSION_REASON_MIN} characters.")
+        messages.error(
+            request,
+            f"The reason for admission must be at least {ADMISSION_REASON_MIN} characters.",
+        )
         return redirect("doctors_portal:consultation", pk=encounter.pk)
-    note = ClinicalNote.objects.filter(encounter=encounter).order_by("-created_at").first()
+    note = (
+        ClinicalNote.objects.filter(encounter=encounter).order_by("-created_at").first()
+    )
     if note is None or not note.diagnosis.strip():
-        messages.error(request, "Write a clinical note with a diagnosis before admitting.")
+        messages.error(
+            request, "Write a clinical note with a diagnosis before admitting."
+        )
         return redirect("doctors_portal:consultation", pk=encounter.pk)
     bed = _lookup(Bed, p.get("bed_id"))
     if bed is None:
@@ -456,8 +667,12 @@ def admit(request, pk):
         days = min(max(int(p.get("planned_days") or 1), 1), 365)
     except ValueError:
         days = 1
-    data = {"admission_type": p.get("admission_type", ""), "reason": reason, "diagnosis": note.diagnosis,
-            "expected_discharge": (timezone.localdate() + timedelta(days=days)).isoformat()}
+    data = {
+        "admission_type": p.get("admission_type", ""),
+        "reason": reason,
+        "diagnosis": note.diagnosis,
+        "expected_discharge": (timezone.localdate() + timedelta(days=days)).isoformat(),
+    }
     try:
         ward_services.admit(request.user, encounter, bed, data)
         messages.success(request, f"Admitted to {bed.ward.name}, bed {bed.label}.")
