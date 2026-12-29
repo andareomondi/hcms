@@ -1,6 +1,6 @@
 """
 Clean reference data for a new hospital: departments, one example site, the standard laboratory test and
-imaging catalogues, and the employee ID counter. Safe to run more than once: existing items are kept, and only an empty price is filled in.
+imaging catalogues, the standard medicines (with no stock), and the employee ID counter. Safe to run more than once: existing items are kept, and only an empty price is filled in.
 
 Every catalogue item gets a default price of KES 500 (set through billing.apply_price, so it has a price
 history). Reference ranges are NOT seeded: they are clinical values that clinicians must enter and sign off.
@@ -12,6 +12,7 @@ from django.core.management.base import BaseCommand
 from billing import services as billing
 from clocking.models import Location, Site
 from lab.models import TestCatalogue
+from pharmacy.models import Medicine
 from radiology.models import ImagingProcedure
 from rules import DeptKind, LocKind, suggested_capacity
 from staff.models import Department, EmployeeIdCounter, User
@@ -68,6 +69,23 @@ IMAGING = [
     ("MAMMO", "Mammogram", "MAMMO", "Breast", False),
 ]
 
+# Medicines start with NO stock: no batch is created, so nothing can be dispensed until stock is received.
+# code, generic name, strength, form, route, unit, price (KES). Prices are set once, through billing.apply_price.
+MEDICINES = [
+    ("PARA500", "Paracetamol", "500 mg", "Tablet", "Oral", "tablet", "5"),
+    ("AMOX500", "Amoxicillin", "500 mg", "Capsule", "Oral", "capsule", "12"),
+    ("AMOXCLAV625", "Amoxicillin with clavulanic acid", "625 mg", "Tablet", "Oral", "tablet", "45"),
+    ("ORS", "Oral rehydration salts", "20.5 g sachet", "Sachet", "Oral", "sachet", "30"),
+    ("METF500", "Metformin", "500 mg", "Tablet", "Oral", "tablet", "4"),
+    ("AMLO5", "Amlodipine", "5 mg", "Tablet", "Oral", "tablet", "6"),
+    ("SALB100", "Salbutamol", "100 mcg", "Inhaler", "Inhalation", "dose", "350"),
+    ("ORAL-IRON", "Ferrous sulphate", "200 mg", "Tablet", "Oral", "tablet", "3"),
+    ("COARTEM", "Artemether with lumefantrine", "20/120 mg", "Tablet", "Oral", "tablet", "80"),
+    ("CEFTRX1G", "Ceftriaxone", "1 g", "Powder for injection", "Intramuscular", "vial", "120"),
+    ("DICLO50", "Diclofenac", "50 mg", "Tablet", "Oral", "tablet", "4"),
+    ("OMEP20", "Omeprazole", "20 mg", "Capsule", "Oral", "capsule", "9"),
+]
+
 DEPARTMENTS = [
     ("Outpatient Clinic", "CLINIC", DeptKind.CLINICAL),
     ("Reception and Registry", "REG", DeptKind.ADMIN),
@@ -91,6 +109,19 @@ class Command(BaseCommand):
         if actor is not None and record.price is None:
             billing.apply_price(actor, record, str(DEFAULT_PRICE), reason="Default catalogue price")
             record.save()
+
+    def _medicines(self, stdout):
+        actor = self._price_actor()
+        created = 0
+        for code, generic, strength, form, route, unit, price in MEDICINES:
+            record, is_new = Medicine.objects.get_or_create(
+                code=code, defaults={"generic_name": generic, "strength": strength, "form": form,
+                                     "route": route, "unit": unit})
+            created += int(is_new)
+            if actor is not None and record.price is None:
+                billing.apply_price(actor, record, price, reason="Default catalogue price")
+                record.save()
+        stdout.write(f"Medicines added: {created} of {len(MEDICINES)} (no stock received).")
 
     def _catalogues(self, stdout):
         actor = self._price_actor()
@@ -139,4 +170,5 @@ class Command(BaseCommand):
                           "capacity": cap or suggested_capacity(kind)},
             )
         self._catalogues(self.stdout)
+        self._medicines(self.stdout)
         self.stdout.write(self.style.SUCCESS("Reference data seeded."))

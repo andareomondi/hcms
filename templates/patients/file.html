@@ -294,9 +294,22 @@
                                         <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-cyan-100 text-cyan-900">{{ scan.get_status_display }}</span>
                                     </div>
                                     <p><strong class="text-slate-900">Indication:</strong> {{ scan.indication }}</p>
-                                    {% for study in scan.studies.all %}
-                                        <p class="text-slate-700">Study recorded {{ study.recorded_at|date:"Y-m-d H:i" }} · {{ study.modality }}{% if study.dicom_reference %} · reference {{ study.dicom_reference }}{% endif %}</p>
-                                    {% endfor %}
+                                    {% for item in scan.study_list %}{% with study=item.study %}
+                                        <div class="text-slate-700 space-y-1">
+                                            <p>Images uploaded {{ study.recorded_at|date:"Y-m-d H:i" }} · {{ study.modality }}{% if study.dicom_reference %} · reference {{ study.dicom_reference }}{% endif %}</p>
+                                            {% if study.file %}
+                                                <p class="break-all font-semibold">{{ study.original_name }}</p>
+                                                {% if item.viewable %}
+                                                    <p class="flex gap-3">
+                                                        <a href="{% url 'radiology:study_file' study.pk %}" target="_blank" rel="noopener" class="font-bold text-cyan-800 underline">View file</a>
+                                                        <a href="{% url 'radiology:study_file' study.pk %}?download=1" class="font-bold text-cyan-800 underline">Download</a>
+                                                    </p>
+                                                {% else %}
+                                                    <p class="italic text-slate-500">File held by radiology.</p>
+                                                {% endif %}
+                                            {% endif %}
+                                        </div>
+                                    {% endwith %}{% endfor %}
                                     {% with rep=scan.latest_report %}
                                         {% if rep %}
                                             <div class="bg-white border border-cyan-100 rounded p-2.5 space-y-1.5">

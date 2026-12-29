@@ -229,7 +229,10 @@ def report(actor, order, data):
 
 
 def _clinician_on_this_visit(actor, study):
-    """A doctor may see the images of a scan they ordered, or of a visit they are assigned to."""
+    """A doctor may see the images of a scan they ordered, or of a visit they are assigned to. Holders of the
+    full-record capability may see them too, as they may see the report in the patient file."""
+    if has_capability(actor, Cap.FULL_RECORD):
+        return True
     if not has_capability(actor, Cap.CLINICAL_CONSULT):
         return False
     if study.order.ordered_by_id == actor.pk:
@@ -238,9 +241,18 @@ def _clinician_on_this_visit(actor, study):
     return QueueEntry.objects.filter(encounter=study.order.encounter, doctor=actor).exists()
 
 
+def can_view_study(actor, study):
+    """
+    True when the user may open this study's images: radiology staff, a doctor (who sees the images in the
+    patient file and the consultation), or a clinician on the visit. Reception and nurses are not included.
+    """
+    return (any(has_capability(actor, cap) for cap in VIEW_CAPS)
+            or has_capability(actor, Cap.CLINICAL_CONSULT))
+
+
 def authorise_study_view(actor, study, download=False):
-    """Refuses a viewer without a radiology capability (or a doctor on this visit), and writes the audit row."""
-    if not (any(has_capability(actor, cap) for cap in VIEW_CAPS) or _clinician_on_this_visit(actor, study)):
+    """Refuses a viewer who may not see the images, and writes the view or download audit row."""
+    if not can_view_study(actor, study):
         raise PermissionDenied
     action = AuditAction.RADIOLOGY_FILE_DOWNLOADED if download else AuditAction.RADIOLOGY_FILE_VIEWED
     verb = "Downloaded" if download else "Viewed"

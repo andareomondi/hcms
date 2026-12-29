@@ -340,6 +340,7 @@ def _record_context(request, pk):
     from billing.models import Payment, RefundRequest
     from lab.models import LabOrder
     from pharmacy.models import Prescription
+    from radiology import services as rd
     from radiology.models import ImagingOrder
     from triage.models import Encounter, TriageVitals
     from wards.models import Admission
@@ -355,6 +356,10 @@ def _record_context(request, pk):
                      .prefetch_related("studies", "reports__reported_by").order_by("ordered_at"))
         for scan in scans:
             scan.latest_report = scan.reports.order_by("-version").first()
+            scan.study_list = [
+                {"study": st, "viewable": rd.can_view_study(request.user, st)}
+                for st in scan.studies.order_by("recorded_at")
+            ]
         labs = list(LabOrder.objects.filter(encounter=enc, status="RELEASED").select_related("test", "released_by")
                     .order_by("ordered_at"))
         for lab in labs:

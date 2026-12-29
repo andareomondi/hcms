@@ -6,8 +6,9 @@ from django.core.management import call_command
 from django.test import TestCase
 
 from lab.models import TestCatalogue
+from pharmacy.models import Medicine, StockBatch
 from radiology.models import ImagingProcedure
-from staff.management.commands.seed_reference import IMAGING, LAB_TESTS
+from staff.management.commands.seed_reference import IMAGING, LAB_TESTS, MEDICINES
 from tests.helpers import ensure_counter, superuser
 
 
@@ -52,3 +53,21 @@ class SeedReferenceCatalogueTests(TestCase):
         User.objects.filter(is_superuser=True).update(is_active=True)
         self.run_seed()
         self.assertEqual(TestCatalogue.objects.get(code="HB").price, Decimal("500.00"))
+
+    def test_standard_medicines_are_seeded_priced_and_with_no_stock(self):
+        self.run_seed()
+        self.assertEqual(Medicine.objects.count(), len(MEDICINES))
+        self.assertFalse(StockBatch.objects.exists())
+        paracetamol = Medicine.objects.get(code="PARA500")
+        self.assertEqual(paracetamol.price, Decimal("5.00"))
+
+    def test_running_again_does_not_duplicate_medicines_or_change_prices(self):
+        self.run_seed()
+        med = Medicine.objects.get(code="PARA500")
+        med.price = Decimal("9.00")
+        med.save()
+        self.run_seed()
+        self.assertEqual(Medicine.objects.count(), len(MEDICINES))
+        med.refresh_from_db()
+        self.assertEqual(med.price, Decimal("9.00"))
+

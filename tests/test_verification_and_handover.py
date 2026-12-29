@@ -147,8 +147,13 @@ class StudyForDoctorTests(Base):
         response = self.client.get(reverse("radiology:study_file", args=[self.study.pk]))
         self.assertEqual(response.status_code, 200)
 
-    def test_doctor_not_on_the_visit_cannot_open_it(self):
+    def test_doctor_with_the_full_record_can_open_it_from_the_patient_file(self):
         self.client.force_login(self.other_doctor)
+        response = self.client.get(reverse("radiology:study_file", args=[self.study.pk]))
+        self.assertEqual(response.status_code, 200)
+
+    def test_nurse_off_the_visit_cannot_open_it(self):
+        self.client.force_login(self.nurse)
         response = self.client.get(reverse("radiology:study_file", args=[self.study.pk]))
         self.assertEqual(response.status_code, 403)
 
@@ -158,3 +163,17 @@ class StudyForDoctorTests(Base):
         response = self.client.get(reverse("doctors_portal:consultation", args=[self.enc.pk]))
         self.assertContains(response, reverse("radiology:study_file", args=[self.study.pk]))
         self.assertContains(response, "scan.png")
+
+
+class PatientFileImageTests(StudyForDoctorTests):
+    def test_patient_file_shows_the_uploaded_file_to_a_doctor_on_the_visit(self):
+        self.client.force_login(self.doctor)
+        response = self.client.get(reverse("patients:file", args=[self.patient.pk]))
+        self.assertContains(response, reverse("radiology:study_file", args=[self.study.pk]))
+        self.assertContains(response, "scan.png")
+
+    def test_patient_file_gives_no_link_to_a_nurse_who_is_not_on_the_visit(self):
+        self.client.force_login(self.nurse)
+        response = self.client.get(reverse("patients:file", args=[self.patient.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, reverse("radiology:study_file", args=[self.study.pk]))
