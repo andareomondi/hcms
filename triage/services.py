@@ -184,6 +184,11 @@ def complete(actor, entry):
     return entry
 
 
+def open_patients_for(user):
+    """Queue entries still assigned to this doctor: waiting, in consultation, or paused for results."""
+    return QueueEntry.objects.filter(doctor=user, status__in=["WAITING", "IN_CONSULTATION", "ON_HOLD"])
+
+
 def open_results_on(encounter):
     """Lab and imaging orders on this visit that have no released result yet."""
     from lab import services as lab_services

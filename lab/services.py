@@ -43,6 +43,12 @@ def _lock(order):
     return order
 
 
+def second_verifier_required():
+    """Settings: whether a lab result must be verified by someone other than the person who entered it."""
+    import rules
+    return rules.current_section("VERIFICATION")["lab_second_verifier"]
+
+
 def outstanding(encounter):
     """Orders that must be released before the visit can be completed."""
     return LabOrder.objects.filter(encounter=encounter, status__in=LabOrder.OPEN_STATES)
@@ -313,7 +319,7 @@ def verify(actor, order):
     if len(order.report.strip()) < REPORT_MIN_CHARS:
         raise LabError("The written report is needed before verification.")
     result = current_result(order)
-    if actor.pk in (result.entered_by_id, order.report_by_id):
+    if second_verifier_required() and actor.pk in (result.entered_by_id, order.report_by_id):
         raise LabError("A different person must verify this result. You entered the result or wrote the report.")
     result.verified_by, result.verified_at = actor, timezone.now()
     result.save(update_fields=["verified_by", "verified_at"])
@@ -351,7 +357,7 @@ def amend(actor, order, value_text, reason):
     if not value_text:
         raise ValidationError({"value": "Enter the corrected result."})
     latest = current_result(order)
-    if latest.entered_by_id == actor.pk:
+    if second_verifier_required() and latest.entered_by_id == actor.pk:
         raise LabError("The person who entered this result cannot amend it. A different person must correct it.")
     test = order.test
     if test.result_type == "NUMERIC":

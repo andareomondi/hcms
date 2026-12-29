@@ -109,6 +109,7 @@ GROUPS = [
             {"label": "Locations", "url": "clocking:locations", "icon": "📍", "caps": [Cap.LOCATIONS_MANAGE]},
             {"label": "Browser approvals", "url": "access:browsers", "icon": "🌐", "caps": [Cap.BROWSERS_MANAGE]},
             {"label": "Emergency access", "url": "access:emergency", "icon": "🚨", "caps": [Cap.BROWSERS_MANAGE]},
+            {"label": "Settings", "url": "core:settings", "icon": "⚙️", "caps": [Cap.RULES_EDIT]},
         ],
     },
 ]

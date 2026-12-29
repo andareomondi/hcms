@@ -16,6 +16,7 @@ from notifications.models import Notification
 from rules import NotifKind, Role
 from tests.helpers import settle, staff_member
 from triage import services as t
+from tests.helpers import second_verifier
 
 VITALS = {"temperature_c": "36.8", "pulse_bpm": "80", "systolic_mmhg": "120", "diastolic_mmhg": "80",
           "respiratory_rate": "16", "spo2_percent": "98"}
@@ -25,6 +26,7 @@ REPORT = ("Haemoglobin is within the reference range on this sample. No further 
 
 class LabParityTests(TestCase):
     def setUp(self):
+        self.enterContext(second_verifier())
         self.reception = staff_member("rec@hospital.local", Role.RECEPTION).user
         self.nurse = staff_member("nurse@hospital.local", Role.TRIAGE_NURSE).user
         self.doctor = staff_member("doc@hospital.local", Role.DOCTOR).user

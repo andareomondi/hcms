@@ -186,11 +186,11 @@ def check_upload(upload):
     return kind, digest.hexdigest()
 
 
-def _store_upload(actor, order, upload, kind, digest):
+def _store_upload(actor, order, upload, kind, digest, dicom_reference=""):
     """Stores the file as a new study row. Nothing is overwritten: each upload gets its own row and file."""
     study = ImagingStudy(order=order, modality=order.procedure.modality, file_sha256=digest,
                          original_name=os.path.basename(upload.name)[:255], file_size=upload.size,
-                         recorded_by=actor)
+                         recorded_by=actor, dicom_reference=dicom_reference)
     study.file.save(os.path.basename(upload.name), upload, save=False)
     study.save()
     log_action(actor, AuditAction.RADIOLOGY_FILE_UPLOADED, order.encounter.patient,
@@ -200,7 +200,13 @@ def _store_upload(actor, order, upload, kind, digest):
 
 
 @transaction.atomic
-def report(actor, order, data, upload=None):
+def second_verifier_required():
+    """Settings: whether a report must be verified by a radiologist other than the one who wrote it."""
+    import rules
+    return rules.current_section("VERIFICATION")["radiology_second_verifier"]
+
+
+def report(actor, order, data):
     require(actor, Cap.RADIOLOGY_REPORT)
     if order.status != "PERFORMED":
         raise RadiologyError("The study must be performed before it can be reported.")
@@ -213,15 +219,12 @@ def report(actor, order, data, upload=None):
         errors["impression"] = "Impression is required."
     if errors:
         raise ValidationError(errors)
-    scan = check_upload(upload) if upload else None  # checked before anything is written
     ImagingReport.objects.create(order=order, version=1, findings=findings, impression=impression,
                                  critical=data.get("critical") in (True, "on", "1", "true"), reported_by=actor)
     order.status = "REPORTED"
     order.save(update_fields=["status"])
     log_action(actor, "radiology.reported", order.encounter.patient,
                {"description": f"Report written for {order.procedure.name}."})
-    if scan:
-        _store_upload(actor, order, upload, *scan)
     return order
 
 
@@ -293,15 +296,18 @@ def dicom_preview_png(study):
 
 @transaction.atomic
 def verify(actor, order, reason=""):
-    """A different radiologist verifies. If the same radiologist is the only one on duty, they may verify
-    their own report only with a stated reason; the report is then marked self-verified for audit."""
+    """
+    With the Settings flag on, a different radiologist verifies. If the same radiologist is the only one on duty,
+    they may verify their own report only with a stated reason. With the flag off, anyone with the capability may
+    verify. A self-verified report is always marked for audit.
+    """
     require(actor, Cap.RADIOLOGY_VERIFY)
     if order.status != "REPORTED":
         raise RadiologyError("Only a reported study can be verified.")
     latest = current_report(order)
     self_verified = latest.reported_by_id == actor.pk
     reason = (reason or "").strip()
-    if self_verified and not reason:
+    if self_verified and second_verifier_required() and not reason:
         raise RadiologyError("You wrote this report. To verify it yourself, give the reason no other radiologist is available.")
     latest.verified_by, latest.verified_at = actor, timezone.now()
     latest.self_verified, latest.verify_reason = self_verified, reason[:500]
@@ -414,18 +420,26 @@ def cancel_order(actor, order, reason):
 
 
 @transaction.atomic
-def add_study(actor, order, dicom_reference=""):
-    """Records that images were taken, with a link or study UID to the imaging system. The images are not stored here."""
+def add_study(actor, order, dicom_reference="", upload=None):
+    """
+    Uploads the images for this scan: a DICOM, PDF, PNG or JPEG file, an imaging-system link or study UID, or
+    both. At least one is needed. The file is checked before anything is stored.
+    """
     require(actor, Cap.RADIOLOGY_PERFORM)
     if order.status not in ("ARRIVED", "PERFORMED", "REPORTED", "VERIFIED", "RELEASED"):
         raise RadiologyError("The scan has not started yet.")
     ref = (dicom_reference or "").strip()
     if len(ref) > 300 or any(ch.isspace() for ch in ref):
         raise ValidationError({"dicom_reference": "Enter the link or study UID with no spaces (300 characters at most)."})
+    scan = check_upload(upload) if upload else None
+    if scan is None and not ref:
+        raise ValidationError({"file": "Choose the image file to upload, or enter the imaging-system link or study UID."})
+    if scan:
+        return _store_upload(actor, order, upload, *scan, dicom_reference=ref)
     study = ImagingStudy.objects.create(order=order, modality=order.procedure.modality, dicom_reference=ref,
                                         recorded_by=actor)
     log_action(actor, "radiology.study_recorded", order.encounter.patient,
-               {"description": f"Study recorded for {order.procedure.name}."})
+               {"description": f"Imaging reference recorded for {order.procedure.name}."})
     return study
 
 

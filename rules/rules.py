@@ -122,6 +122,7 @@ class NotifKind:
     REFERRAL = "REFERRAL"
     UNREPORTED_SCAN = "UNREPORTED_SCAN"
     PATIENT_ASSIGNED = "PATIENT_ASSIGNED"
+    CLOCKOUT_DEFERRED = "CLOCKOUT_DEFERRED"
     RESULTS_READY = "RESULTS_READY"
 
 
@@ -395,6 +396,10 @@ LOCATION_KINDS = {
 # Shifts and clocking
 # ---------------------------------------------------------------------------
 
+# Result verification. The default is that one person may enter and verify a result. Turn a flag on in
+# Settings to require a second person for that module. Clinical sign-off is the hospital's decision.
+VERIFICATION = {"lab_second_verifier": False, "radiology_second_verifier": False}
+
 SHIFT = {
     "max_hours": 15,  # auto-close cap, measured from clock-in
     "min_rest_hours": 9,  # clock-out to next clock-in
@@ -458,6 +463,7 @@ NOTIFICATION_KINDS = [
     ("REFERRAL", "Patient referred to you"),
     ("UNREPORTED_SCAN", "Scan not reported after 4 hours"),
     ("PATIENT_ASSIGNED", "Patient assigned to you"),
+    ("CLOCKOUT_DEFERRED", "Shift kept open for assigned patients"),
     ("RESULTS_READY", "Results back for a paused consultation"),
 ]
 
@@ -618,6 +624,20 @@ EDITABLE = {
                 "type": "int",
                 "min": 5,
                 "max": 30,
+            },
+        },
+    },
+    "VERIFICATION": {
+        "editable_by": "admin",
+        "label": "Result verification",
+        "fields": {
+            "lab_second_verifier": {
+                "label": "Lab results need a second person to verify (off: one person may enter and verify)",
+                "type": "bool",
+            },
+            "radiology_second_verifier": {
+                "label": "Radiology reports need a different radiologist to verify (off: one radiologist may report and verify)",
+                "type": "bool",
             },
         },
     },

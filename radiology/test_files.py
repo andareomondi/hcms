@@ -96,8 +96,9 @@ class RadiologyFileTests(Base):
         return SimpleUploadedFile(name, content, content_type=content_type)
 
     def reported_with(self, content, name="scan.png"):
+        """The image is uploaded on the study; the order stays performed until its report is written."""
         order = self.performed_order()
-        rd.report(self.radiologist, order, dict(REPORT), upload=self.upload(content, name))
+        rd.add_study(self.radiologist, order, upload=self.upload(content, name))
         return ImagingStudy.objects.get(order=order)
 
     def audit(self, action):
@@ -128,8 +129,7 @@ class RadiologyFileTests(Base):
     def test_same_name_uploaded_twice_keeps_both_files(self):
         first = self.reported_with(png_bytes((8, 8)), "same.png")
         second_order = self.performed_order()
-        rd.report(self.radiologist, second_order, dict(REPORT),
-                  upload=self.upload(png_bytes((9, 9)), "same.png"))
+        rd.add_study(self.radiologist, second_order, upload=self.upload(png_bytes((9, 9)), "same.png"))
         second = ImagingStudy.objects.get(order=second_order)
         self.assertNotEqual(first.pk, second.pk)
         self.assertNotEqual(first.file.name, second.file.name)
@@ -142,7 +142,7 @@ class RadiologyFileTests(Base):
     def test_bad_type_is_rejected_and_nothing_is_written(self):
         order = self.performed_order()
         with self.assertRaises(rd.RadiologyError):
-            rd.report(self.radiologist, order, dict(REPORT), upload=self.upload(b"MZ not a scan", "tool.exe"))
+            rd.add_study(self.radiologist, order, upload=self.upload(b"MZ not a scan", "tool.exe"))
         order.refresh_from_db()
         self.assertEqual(order.status, "PERFORMED")
         self.assertFalse(ImagingStudy.objects.filter(order=order).exists())

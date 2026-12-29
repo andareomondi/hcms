@@ -180,12 +180,24 @@ def _close(session, *, now, status, reason=""):
     return session
 
 
+HANDOVER_FIRST = ("You still have {count} patient(s) assigned to you. Close each consultation or hand the patients "
+                  "over to another doctor, then clock out.")
+
+
+def assigned_patient_count(user):
+    from triage.services import open_patients_for
+    return open_patients_for(user).count()
+
+
 def clock_out(session, *, now=None):
     now = _now(now)
     with transaction.atomic():
         session = ShiftSession.objects.select_for_update().get(pk=session.pk)
         if session.status != "OPEN":
             raise ValidationError("This shift is already closed.")
+        count = assigned_patient_count(session.staff.user)
+        if count:
+            raise ValidationError(HANDOVER_FIRST.format(count=count))
         if now >= max_shift_end(session):
             _close(session, now=now, status="AUTO_CLOSED",
                    reason=f"Passed the {rules.shift_max_hours()}-hour limit.")
@@ -203,12 +215,30 @@ def close_open_session_for_staff(staff, *, reason, now=None):
         log_action(None, "clocking.auto_closed", session, {"reason": reason})
 
 
+def _tell_to_hand_over(user):
+    """Tells the doctor once (until they read it) that the shift is kept open for assigned patients."""
+    from django.urls import reverse
+    from notifications.models import Notification
+    from notifications.services import notify
+    from rules import NotifKind
+    if Notification.objects.filter(recipient=user, kind=NotifKind.CLOCKOUT_DEFERRED, read_at__isnull=True).exists():
+        return
+    notify([user], NotifKind.CLOCKOUT_DEFERRED,
+           "Your shift has passed its time limit, but patients are still assigned to you. You stay clocked in "
+           "until you close those consultations or hand them over.",
+           link=reverse("doctors_portal:dashboard"))
+
+
 def auto_close_overdue(now=None):
     """Closes open shifts past the maximum length at the cap time. Returns the sessions closed. Never logs anyone out."""
     now = _now(now)
     closed = []
     for session in ShiftSession.objects.filter(status="OPEN").select_related("staff", "staff__user"):
         if now >= max_shift_end(session):
+            user = session.staff.user
+            if assigned_patient_count(user):
+                _tell_to_hand_over(user)
+                continue  # the doctor stays clocked in until the patients are closed or handed over
             with transaction.atomic():
                 _close(session, now=now, status="AUTO_CLOSED",
                        reason=f"Passed the {rules.shift_max_hours()}-hour limit. Closed automatically.")

@@ -101,7 +101,7 @@ def _bucket(order, payable):
 def _row(order, user, payable):
     patient = order.encounter.patient
     result = _latest(order)
-    entrant = result is not None and user.pk in {result.entered_by_id, order.report_by_id}
+    entrant = lab.second_verifier_required() and result is not None and user.pk in {result.entered_by_id, order.report_by_id}
     return {
         "order": order,
         "name": _name(patient),
@@ -177,7 +177,7 @@ def order_detail(request, pk):
     caps = _caps(user)
     versions = sorted(order.results.all(), key=lambda r: r.version)
     latest = versions[-1] if versions else None
-    entrant = latest is not None and user.pk in {latest.entered_by_id, order.report_by_id}
+    entrant = lab.second_verifier_required() and latest is not None and user.pk in {latest.entered_by_id, order.report_by_id}
     return render(request, "lab/order_detail.html", {
         "order": order,
         "test": order.test,
@@ -191,7 +191,7 @@ def order_detail(request, pk):
         "caps": caps,
         "report_min": lab.REPORT_MIN_CHARS,
         "panel_name": order.panel.name if order.panel_id else "",
-        "is_latest_entrant": latest is not None and latest.entered_by_id == user.pk,
+        "is_latest_entrant": lab.second_verifier_required() and latest is not None and latest.entered_by_id == user.pk,
     })
 
 

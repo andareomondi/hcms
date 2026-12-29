@@ -95,8 +95,9 @@ SECTIONS = [
         "summary": "Samples, results, and the two-person rule for verifying them.",
         "paragraphs": [
             "The laboratory worklist moves each order through collection, receipt, result entry and verification.",
-            "A result is verified by someone other than the person who entered it. This two-person rule is always "
-            "enforced.",
+            "Whether a result must be verified by someone other than the person who entered it is set in Settings, "
+            "under Result verification. It is off by default, so one person may enter and verify a result. When it is "
+            "on, the system refuses verification by the person who entered the result or wrote the report.",
             "Before a result can be verified, the written report must be at least 100 characters.",
             "A released result is never overwritten. If it was wrong, a correction is added and the original stays "
             "on record.",
@@ -110,7 +111,8 @@ SECTIONS = [
         "summary": "Imaging orders, reports, and uploaded studies.",
         "paragraphs": [
             "The imaging worklist shows orders from performing a study through to a verified report.",
-            "Studies can be uploaded as DICOM, PDF, PNG or JPEG files, up to 500 MB each. The system checks the file "
+            "Images are uploaded on the study, with the Upload images action. They can be DICOM, PDF, PNG or JPEG "
+            "files, up to 500 MB each. The system checks the file "
             "content, not only its name, and stores a SHA-256 fingerprint so the file can be checked later.",
             "Files are stored outside the public web folder and are served only to staff with the right "
             "capability. Every view, download and upload is recorded in the audit log.",
@@ -246,7 +248,10 @@ SECTIONS = [
             "Entries are linked in a chain, so a gap or an edit can be detected.",
             "Nothing clinical or financial is deleted. Corrections are added as new entries that record who made them and why. "
             "Released results are amended, not overwritten. Payments are append-only.",
-            "Second-person controls apply to lab verification, pharmacy checks, and surgical sign-off.",
+            "Pharmacy checks and surgical sign-off always need a second person. Lab and radiology verification need a "
+            "second person only when Settings turns that on.",
+            "A doctor with patients still assigned to them cannot clock out, be closed automatically at the shift limit, "
+            "or be deactivated. They must close each consultation or hand the patients to another doctor first.",
             "Admission needs a doctor's decision from an active consultation. Each rule is enforced in the service, "
             "so it applies whatever screen is used.",
         ],

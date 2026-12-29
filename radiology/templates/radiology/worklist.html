@@ -35,7 +35,7 @@ server still refuses what the template hides (capabilities are checked in views 
 <div class="space-y-6">
     <header>
         <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Imaging worklist</h1>
-        <p class="text-sm text-slate-500 mt-0.5">Ordered, arrived, performed, reported, verified, released. A report must be verified by a different radiologist before the doctor sees it.</p>
+        <p class="text-sm text-slate-500 mt-0.5">Ordered, arrived, performed, reported, verified, released. A report is verified before the doctor sees it. Upload the scan images under each order.</p>
     </header>
 
     <!-- Orders by state -->
@@ -155,7 +155,7 @@ server still refuses what the template hides (capabilities are checked in views 
                             {% endif %}
                             {% if row.needs_credit %}<p class="mt-1.5 text-xs font-bold text-rose-700">Unpaid: scan blocked</p>{% endif %}
                             {% if row.needs_credit and row.can_credit %}
-                            {% include "radiology/_worklist_dialog.html" with dlg="credit" %}
+                            {% include "radiology/_worklist_dialog.html" with dlg="credit" tone="primary" %}
                             {% endif %}
                         </td>
                         <td class="px-4 py-3 text-xs">
@@ -168,29 +168,29 @@ server still refuses what the template hides (capabilities are checked in views 
                             <span class="text-slate-400">&mdash;</span>
                             {% endif %}
                         </td>
-                        <td class="px-4 py-3">
-                            <div class="flex flex-col items-start gap-2">
+                        <td class="px-4 py-3 min-w-[13rem]">
+                            <div class="flex flex-col items-stretch gap-2">
                             {% if o.status == "ORDERED" and caps.RADIOLOGY_PERFORM %}
-                                <form method="post" action="{% url 'radiology:action' o.pk %}">{% csrf_token %}<input type="hidden" name="action" value="arrive"><button class="text-teal-700 font-bold text-xs underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 rounded px-1 py-1">Patient arrived</button></form>
+                                <form method="post" action="{% url 'radiology:action' o.pk %}">{% csrf_token %}<input type="hidden" name="action" value="arrive"><button class="inline-flex items-center justify-center min-h-10 px-4 rounded-xl bg-teal-600 text-white text-sm font-bold shadow-sm hover:bg-teal-700 whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:ring-offset-2">Patient arrived</button></form>
                             {% elif o.status == "ARRIVED" and caps.RADIOLOGY_PERFORM %}
-                                <form method="post" action="{% url 'radiology:action' o.pk %}">{% csrf_token %}<input type="hidden" name="action" value="perform"><button class="text-teal-700 font-bold text-xs underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 rounded px-1 py-1">Study performed</button></form>
+                                <form method="post" action="{% url 'radiology:action' o.pk %}">{% csrf_token %}<input type="hidden" name="action" value="perform"><button class="inline-flex items-center justify-center min-h-10 px-4 rounded-xl bg-teal-600 text-white text-sm font-bold shadow-sm hover:bg-teal-700 whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:ring-offset-2">Scan done</button></form>
                             {% elif o.status == "REPORTED" and caps.RADIOLOGY_VERIFY %}
-                                {% include "radiology/_worklist_dialog.html" with dlg="verify" %}
+                                {% include "radiology/_worklist_dialog.html" with dlg="verify" tone="primary" %}
                             {% elif o.status == "VERIFIED" and caps.RADIOLOGY_VERIFY %}
-                                <form method="post" action="{% url 'radiology:action' o.pk %}">{% csrf_token %}<input type="hidden" name="action" value="release"><button class="text-teal-700 font-bold text-xs underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 rounded px-1 py-1">Release to doctor</button></form>
+                                <form method="post" action="{% url 'radiology:action' o.pk %}">{% csrf_token %}<input type="hidden" name="action" value="release"><button class="inline-flex items-center justify-center min-h-10 px-4 rounded-xl bg-teal-600 text-white text-sm font-bold shadow-sm hover:bg-teal-700 whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:ring-offset-2">Release to doctor</button></form>
                             {% elif o.status == "PERFORMED" and caps.RADIOLOGY_REPORT %}
-                                {% include "radiology/_worklist_dialog.html" with dlg="report" %}
+                                {% include "radiology/_worklist_dialog.html" with dlg="report" tone="primary" %}
                             {% elif o.status == "RELEASED" and caps.RADIOLOGY_REPORT %}
-                                {% include "radiology/_worklist_dialog.html" with dlg="amend" %}
+                                {% include "radiology/_worklist_dialog.html" with dlg="amend" tone="secondary" %}
                             {% else %}<span class="text-xs text-slate-400">&mdash;</span>{% endif %}
 
                             {% if o.status == "ORDERED" or o.status == "ARRIVED" %}
                                 {% if can_cancel %}
-                                {% include "radiology/_worklist_dialog.html" with dlg="cancel" %}
+                                {% include "radiology/_worklist_dialog.html" with dlg="cancel" tone="danger" %}
                                 {% endif %}
                             {% endif %}
                             {% if caps.RADIOLOGY_PERFORM and o.status != "ORDERED" and o.status != "CANCELLED" %}
-                                {% include "radiology/_worklist_dialog.html" with dlg="study" %}
+                                {% include "radiology/_worklist_dialog.html" with dlg="study" tone="secondary" %}
                             {% endif %}
                             </div>
                         </td>
@@ -199,23 +199,24 @@ server still refuses what the template hides (capabilities are checked in views 
                     <tr class="bg-slate-50/60 border-b border-slate-200">
                         <td colspan="9" class="px-4 pb-4 pt-1">
                             <section aria-labelledby="studies-{{ o.pk }}" class="bg-white rounded-xl border border-slate-200 p-3 space-y-2">
-                                <h3 id="studies-{{ o.pk }}" class="text-xs font-bold uppercase tracking-wider text-slate-600">Study files</h3>
+                                <h3 id="studies-{{ o.pk }}" class="text-xs font-bold uppercase tracking-wider text-slate-600">Images and files</h3>
                                 {% for s in row.studies %}
                                 <div class="rounded-lg border border-slate-200 p-2.5 text-xs space-y-1">
                                     {% if s.file %}
                                     <div class="font-semibold text-slate-900 break-all">{{ s.original_name }} · {{ s.file_size|filesizeformat }}</div>
                                     <div class="break-all text-slate-600">SHA-256 <span class="font-mono">{{ s.file_sha256 }}</span></div>
                                     <div class="text-slate-600">{{ s.recorded_by.get_full_name|default:s.recorded_by.email }} · {{ s.recorded_at|date:"Y-m-d H:i" }}</div>
-                                    <div class="flex gap-3 pt-1">
-                                        <a href="{% url 'radiology:study_file' s.pk %}" target="_blank" rel="noopener" class="font-bold text-teal-700 underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 rounded">View</a>
-                                        <a href="{% url 'radiology:study_file' s.pk %}?download=1" class="font-bold text-teal-700 underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 rounded">Download</a>
+                                    <div class="flex flex-wrap gap-2 pt-1">
+                                        <a href="{% url 'radiology:study_file' s.pk %}" target="_blank" rel="noopener" class="inline-flex items-center min-h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-800 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">View</a>
+                                        <a href="{% url 'radiology:study_file' s.pk %}?download=1" class="inline-flex items-center min-h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-800 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">Download</a>
                                     </div>
+                                    {% if s.dicom_reference %}<div class="text-slate-600 break-all">Imaging reference: {{ s.dicom_reference }}</div>{% endif %}
                                     {% else %}
-                                    <div class="text-slate-600">Study recorded{% if s.dicom_reference %}: {{ s.dicom_reference }}{% endif %}</div>
+                                    <div class="text-slate-600">Imaging reference only: {{ s.dicom_reference }}</div>
                                     {% endif %}
                                 </div>
                                 {% empty %}
-                                <p class="text-xs text-slate-500 italic">No study recorded for this order yet.</p>
+                                <p class="text-xs text-slate-500 italic">No images uploaded for this order yet.</p>
                                 {% endfor %}
                             </section>
                         </td>

@@ -20,7 +20,7 @@ from pharmacy.models import Dispense, Medicine, Prescription, StockBatch
 from radiology import services as rd
 from radiology.models import ImagingOrder, ImagingProcedure
 from rules import Role
-from tests.helpers import LONG_ADMISSION_REASON, priced_delivery, settle, staff_member
+from tests.helpers import LONG_ADMISSION_REASON, priced_delivery, second_verifier, settle, staff_member
 from triage import services as t
 from triage.models import QueueEntry
 from wards import services as w
@@ -195,6 +195,10 @@ class PharmacyTests(Base):
 
 # ---------------------------------------------------------------- Radiology
 class RadiologyTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.enterContext(second_verifier())
+
     def procedure(self, price="2500.00"):
         price = Decimal(price)
         return rd.save_procedure(self.radiologist, {"code": "XRCH", "name": "Chest X-ray", "modality": "XR",

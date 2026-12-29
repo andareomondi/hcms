@@ -70,3 +70,14 @@ def settle(officer, encounter):
         b.approve_charges(officer, encounter)
     if b.balance(encounter) > 0:
         b.record_payment(officer, encounter, amount=str(b.balance(encounter)), method="CASH")
+
+
+def second_verifier():
+    """Turns on the Settings flags that require a second person to verify lab results and radiology reports.
+    They are off by default, so tests about the two-person rule switch them on for their class."""
+    from unittest import mock
+
+    import rules.rules as rules_module
+    return mock.patch.dict(rules_module.VERIFICATION, {"lab_second_verifier": True,
+                                                       "radiology_second_verifier": True})
+

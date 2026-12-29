@@ -25,7 +25,7 @@ The codebase is `rebuild/combined`. It merges the legacy `hospital_cms` app (cal
 2. **Every state change is audited.** Views and services call `log_action` with a named audit action.
 3. **Permissions are capabilities.** Use `Role.X` and `Cap.X` from `rules/rules.py`. Never write a role or capability name as a string elsewhere; the principle test fails if you do. Templates only hide what the server already refuses.
 4. **Money gates care.** Do not add a path that releases a medicine, sample, scan or bed without the gate. If a gate needs changing, change the gate in one place and test it.
-5. **Second-person control.** A lab result is verified by someone other than the person who entered it. Pharmacy checks are done by one pharmacist, by design (see the docstring in `pharmacy/services.py`).
+5. **Second-person control.** Pharmacy checks are done by one pharmacist, by design (see the docstring in `pharmacy/services.py`). Lab results and radiology reports need a second person to verify only when the Settings flag `VERIFICATION` (`lab_second_verifier`, `radiology_second_verifier`) is on. It is off by default. The check is in `lab/services.py` and `radiology/services.py`, not in the views.
 6. **Admission is a doctor's decision,** taken from an active consultation, with a reason of at least 100 characters.
 7. **Never commit secrets or generated files.** `.env`, `private_media/` (consent PDFs written by test runs), `data_backups/` and `__pycache__` stay out of git. Do not copy legacy `.env` files into this project.
 8. **Clinical content needs clinician sign-off.** The drug-interaction table, the vaccine schedule, vital-sign scales and any diagnosis codes must not be invented. Mark them as needing review and leave the decision to clinicians.

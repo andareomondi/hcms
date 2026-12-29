@@ -97,7 +97,7 @@ def action(request, pk):
     steps = {
         "arrive": lambda: rd.arrive(request.user, order),
         "perform": lambda: rd.perform(request.user, order),
-        "report": lambda: rd.report(request.user, order, p, upload=request.FILES.get("file")),
+        "report": lambda: rd.report(request.user, order, p),
         "verify": lambda: rd.verify(request.user, order, p.get("reason", "")),
         "release": lambda: rd.release(request.user, order),
         "amend": lambda: rd.amend(request.user, order, p),
@@ -187,8 +187,9 @@ def approve_credit(request, pk):
 def add_study(request, pk):
     order = get_object_or_404(ImagingOrder, pk=pk)
     try:
-        rd.add_study(request.user, order, request.POST.get("dicom_reference", ""))
-        messages.success(request, "Study recorded.")
+        rd.add_study(request.user, order, request.POST.get("dicom_reference", ""),
+                     upload=request.FILES.get("file"))
+        messages.success(request, "Images uploaded.")
     except ValidationError as exc:
         _show(request, exc)
     return redirect("radiology:worklist")

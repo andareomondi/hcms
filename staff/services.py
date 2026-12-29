@@ -218,7 +218,10 @@ def deactivate_staff(staff, *, actor, reason):
         raise PermissionDenied("You cannot deactivate staff.")
     if not reason.strip():
         raise ValidationError("A reason is required to deactivate.")
-    from clocking.services import close_open_session_for_staff
+    from clocking.services import HANDOVER_FIRST, assigned_patient_count, close_open_session_for_staff
+    count = assigned_patient_count(staff.user)
+    if count:
+        raise ValidationError("Cannot deactivate yet. " + HANDOVER_FIRST.format(count=count))
 
     with transaction.atomic():
         now = timezone.now()

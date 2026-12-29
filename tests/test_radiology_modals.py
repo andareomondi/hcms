@@ -55,7 +55,7 @@ class RadiologyModalTests(Base):
         self.assertIn('@keydown.escape="closeDialog()"', content)
         self.assertIn('aria-label="Close"', content)
         self.assertIn("Write report for Ann Wanjiru", content)
-        self.assertIn("Record study for Ann Wanjiru", content)
+        self.assertIn("Upload images for Ann Wanjiru", content)
         self.assert_dialog(content, "report")
         self.assert_dialog(content, "study")
 
