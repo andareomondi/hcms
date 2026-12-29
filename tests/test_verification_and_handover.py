@@ -129,3 +129,32 @@ class SettingsLinkTests(Base):
         response = self.client.get(reverse("handbook:index"))
         self.assertContains(response, 'href="%s"' % reverse("core:settings"))
         self.assertContains(response, "Settings")
+
+
+class StudyForDoctorTests(Base):
+    def setUp(self):
+        super().setUp()
+        proc = rd.save_procedure(self.radiologist, {"code": "XRCH", "name": "Chest X-ray", "modality": "XR",
+                                                    "price": "2500.00", "active": True})
+        self.order = rd.order_imaging(self.doctor, self.enc, proc, {"indication": "Cough", "priority": "ROUTINE"})
+        settle(self.billing_officer, self.enc)
+        rd.arrive(self.radiologist, self.order)
+        rd.perform(self.radiologist, self.order)
+        self.study = rd.add_study(self.radiologist, self.order, upload=png())
+
+    def test_doctor_on_the_visit_can_open_the_uploaded_image(self):
+        self.client.force_login(self.doctor)
+        response = self.client.get(reverse("radiology:study_file", args=[self.study.pk]))
+        self.assertEqual(response.status_code, 200)
+
+    def test_doctor_not_on_the_visit_cannot_open_it(self):
+        self.client.force_login(self.other_doctor)
+        response = self.client.get(reverse("radiology:study_file", args=[self.study.pk]))
+        self.assertEqual(response.status_code, 403)
+
+    def test_consultation_room_lists_the_uploaded_file(self):
+        self.consulting()
+        self.client.force_login(self.doctor)
+        response = self.client.get(reverse("doctors_portal:consultation", args=[self.enc.pk]))
+        self.assertContains(response, reverse("radiology:study_file", args=[self.study.pk]))
+        self.assertContains(response, "scan.png")

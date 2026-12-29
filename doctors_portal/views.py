@@ -210,7 +210,8 @@ def consultation(request, pk):
     for lo in lab_orders:
         lo.result = lab.current_result(lo) if lo.status == "RELEASED" else None
     for order in scans:
-        order.latest_study = order.studies.order_by("-recorded_at").first()
+        order.study_list = list(order.studies.order_by("recorded_at"))
+        order.latest_study = order.study_list[-1] if order.study_list else None
         order.can_cancel = (
             can_act
             and order.status in ("ORDERED", "ARRIVED")

@@ -392,8 +392,19 @@
                                         </td>
                                         <td class="p-3 text-xs font-bold">{{ scan.get_status_display }}</td>
                                         <td class="p-3 text-right">
-                                            {% if scan.latest_study %}
-                                                <span class="text-xs text-cyan-800">Study recorded{% if scan.latest_study.dicom_reference %} · {{ scan.latest_study.dicom_reference }}{% endif %}</span>
+                                            {% if scan.study_list %}
+                                                <ul class="space-y-1.5">
+                                                {% for s in scan.study_list %}
+                                                    <li class="text-xs text-cyan-800">
+                                                        {% if s.file %}
+                                                            <span class="font-semibold break-all">{{ s.original_name }}</span>
+                                                            <a href="{% url 'radiology:study_file' s.pk %}" target="_blank" rel="noopener" class="ml-1 font-bold underline">View</a>
+                                                            <a href="{% url 'radiology:study_file' s.pk %}?download=1" class="ml-1 font-bold underline">Download</a>
+                                                        {% endif %}
+                                                        {% if s.dicom_reference %}<span class="block text-slate-600 break-all">Imaging reference: {{ s.dicom_reference }}</span>{% endif %}
+                                                    </li>
+                                                {% endfor %}
+                                                </ul>
                                             {% else %}
                                                 <span class="text-xs italic text-slate-400">Not uploaded</span>
                                             {% endif %}
