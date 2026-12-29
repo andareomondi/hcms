@@ -100,7 +100,8 @@ def queue(request):
                       "rows": columns.get(code, []), "count": counts.get(code, 0)}
                      for code in sorted(labels, reverse=True)]
 
-    consulting = (QueueEntry.objects.filter(status="IN_CONSULTATION").select_related("encounter__patient", "doctor")
+    consulting = (QueueEntry.objects.filter(status__in=["IN_CONSULTATION", "ON_HOLD"])
+                  .select_related("encounter__patient", "doctor")
                   .order_by("called_at"))
     context = {
         "awaiting": awaiting, "awaiting_total": awaiting_qs.count(), "awaiting_payment": awaiting_payment,

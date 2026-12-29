@@ -31,6 +31,33 @@
     </div>
     {% endif %}
 
+    {% if held %}
+    <div class="bg-white rounded-2xl shadow-sm border border-amber-300 overflow-hidden">
+        <div class="p-4 bg-amber-50 border-b border-amber-200">
+            <h2 class="font-bold text-xs uppercase tracking-wider text-amber-900">Paused for results</h2>
+        </div>
+        <ul class="divide-y divide-slate-100">
+            {% for row in held %}
+            <li class="p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div>
+                    <p class="font-bold text-slate-900">{{ row.name }}</p>
+                    <p class="text-xs text-slate-500 font-mono">{{ row.entry.encounter.patient.hospital_number }}</p>
+                </div>
+                <div class="flex items-center gap-3">
+                    {% if row.ready %}<span class="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">Results back</span>{% else %}<span class="text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">Results pending</span>{% endif %}
+                    <a href="{% url 'doctors_portal:consultation' row.entry.encounter.pk %}" class="text-xs font-bold text-slate-700 underline">Open</a>
+                    {% if row.ready and can_call %}
+                    <form action="{% url 'doctors_portal:resume' row.entry.encounter.pk %}" method="post">{% csrf_token %}
+                        <button type="submit" class="bg-teal-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-teal-700">Resume</button>
+                    </form>
+                    {% endif %}
+                </div>
+            </li>
+            {% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+
     <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
         <div class="p-4 bg-slate-50/50 border-b flex justify-between items-center">
             <h2 class="font-bold text-xs uppercase tracking-wider text-slate-700">Waiting for me</h2>

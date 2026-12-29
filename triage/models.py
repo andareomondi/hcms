@@ -52,7 +52,8 @@ class TriageVitals(models.Model):
 class QueueEntry(models.Model):
     """One per encounter. Whether a patient can be called depends on payment, checked live (see billing)."""
 
-    STATUS = [("WAITING", "Waiting"), ("IN_CONSULTATION", "In consultation"), ("COMPLETED", "Completed")]
+    STATUS = [("WAITING", "Waiting"), ("IN_CONSULTATION", "In consultation"),
+              ("ON_HOLD", "Paused for results"), ("COMPLETED", "Completed")]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     encounter = models.OneToOneField(Encounter, on_delete=models.PROTECT, related_name="queue_entry")
@@ -64,6 +65,8 @@ class QueueEntry(models.Model):
     wait_alerted_at = models.DateTimeField(null=True, blank=True)  # set once the long-wait alert is sent
     called_at = models.DateTimeField(null=True, blank=True)
     completed_at = models.DateTimeField(null=True, blank=True)
+    held_at = models.DateTimeField(null=True, blank=True)  # when the doctor paused the consultation for results
+    results_ready_at = models.DateTimeField(null=True, blank=True)  # set when the last pending result is released
 
     class Meta:
         ordering = ["-priority", "joined_at"]

@@ -121,6 +121,8 @@ class NotifKind:
     LONG_WAIT = "LONG_WAIT"
     REFERRAL = "REFERRAL"
     UNREPORTED_SCAN = "UNREPORTED_SCAN"
+    PATIENT_ASSIGNED = "PATIENT_ASSIGNED"
+    RESULTS_READY = "RESULTS_READY"
 
 
 class LocKind:
@@ -455,6 +457,8 @@ NOTIFICATION_KINDS = [
     ("LONG_WAIT", "Priority patient waiting over 30 minutes"),
     ("REFERRAL", "Patient referred to you"),
     ("UNREPORTED_SCAN", "Scan not reported after 4 hours"),
+    ("PATIENT_ASSIGNED", "Patient assigned to you"),
+    ("RESULTS_READY", "Results back for a paused consultation"),
 ]
 
 # ---------------------------------------------------------------------------

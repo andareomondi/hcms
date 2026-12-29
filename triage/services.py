@@ -9,6 +9,7 @@ from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
+from django.urls import reverse
 from django.utils import timezone
 
 import rules
@@ -16,7 +17,8 @@ from billing import services as billing
 from core.audit import log_action
 from patients import services as patient_services
 from patients.services import require
-from rules import Cap, Role
+from rules import Cap, NotifKind, Role
+from access.audit_actions import AuditAction
 from clocking.models import ShiftSession
 
 from .models import Encounter, QueueEntry, TriageVitals
@@ -124,6 +126,11 @@ def record_triage(actor, encounter, data):
         encounter=encounter, recorded_by=actor,
         **{k: v for k, v in clean.items() if k != "notes"}, notes=clean["notes"])
     entry = QueueEntry.objects.create(encounter=encounter, priority=priority, doctor=doctor)
+    from notifications.services import notify
+    notify([doctor], kind=NotifKind.PATIENT_ASSIGNED,
+           message=f"Patient {encounter.patient.hospital_number} has been assigned to you "
+                   f"as {rules.queue_priorities()[priority]}.",
+           link=reverse("doctors_portal:consultation", args=[encounter.pk]))
     log_action(actor, "triage.recorded", encounter.patient,
                {"description": f"Triaged {encounter.patient.hospital_number} as "
                                f"{rules.queue_priorities()[priority]}."})
@@ -174,6 +181,75 @@ def complete(actor, entry):
     encounter.save(update_fields=["status", "closed_at"])
     log_action(actor, "queue.completed", encounter.patient,
                {"description": f"Consultation completed for {encounter.patient.hospital_number}."})
+    return entry
+
+
+def open_results_on(encounter):
+    """Lab and imaging orders on this visit that have no released result yet."""
+    from lab import services as lab_services
+    from radiology import services as radiology_services
+    return (lab_services.outstanding(encounter).count()
+            + radiology_services.outstanding(encounter).count())
+
+
+@transaction.atomic
+def pause_for_results(actor, entry):
+    """
+    The doctor sets the consultation aside while a lab test or scan is pending, so they can take the next
+    patient. The patient keeps their place and the doctor keeps them assigned.
+    """
+    require(actor, Cap.TRIAGE_CALL)
+    if entry.doctor_id != actor.pk:
+        raise PermissionDenied
+    if entry.status != "IN_CONSULTATION":
+        raise FlowError("Only the consultation in progress can be paused.")
+    if not open_results_on(entry.encounter):
+        raise FlowError("Pause only while a lab test or scan is pending. Otherwise keep going or complete the visit.")
+    entry.status = "ON_HOLD"
+    entry.held_at = timezone.now()
+    entry.results_ready_at = None
+    entry.save(update_fields=["status", "held_at", "results_ready_at"])
+    log_action(actor, AuditAction.QUEUE_PAUSED, entry.encounter.patient,
+               {"description": f"Consultation for {entry.encounter.patient.hospital_number} paused for results."})
+    return entry
+
+
+@transaction.atomic
+def results_returned(actor, encounter):
+    """
+    Called after a lab result or scan report is released. When the last pending item on a paused visit is
+    back, the doctor is told to resume. Nothing is resumed automatically.
+    """
+    from notifications.services import notify
+    entry = QueueEntry.objects.select_for_update().filter(encounter=encounter, status="ON_HOLD").first()
+    if entry is None or open_results_on(encounter):
+        return None
+    entry.results_ready_at = timezone.now()
+    entry.save(update_fields=["results_ready_at"])
+    notify([entry.doctor], kind=NotifKind.RESULTS_READY,
+           message=f"Results are back for {encounter.patient.hospital_number}. Resume the consultation.",
+           link=reverse("doctors_portal:consultation", args=[encounter.pk]))
+    log_action(actor, AuditAction.QUEUE_RESULTS_READY, encounter.patient,
+               {"description": f"All results back for {encounter.patient.hospital_number}; doctor notified."})
+    return entry
+
+
+@transaction.atomic
+def resume(actor, entry):
+    require(actor, Cap.TRIAGE_CALL)
+    if entry.doctor_id != actor.pk:
+        raise PermissionDenied
+    entry = QueueEntry.objects.select_for_update().get(pk=entry.pk)
+    if entry.status != "ON_HOLD":
+        raise FlowError("This consultation is not paused.")
+    if open_results_on(entry.encounter):
+        raise FlowError("Results are still pending for this patient.")
+    if QueueEntry.objects.filter(doctor=actor, status="IN_CONSULTATION").exists():
+        raise FlowError("Complete the current consultation before resuming this one.")
+    entry.status = "IN_CONSULTATION"
+    entry.save(update_fields=["status"])
+    log_action(actor, AuditAction.QUEUE_RESUMED, entry.encounter.patient,
+               {"description": f"Consultation for {entry.encounter.patient.hospital_number} resumed."})
     return entry
 
 

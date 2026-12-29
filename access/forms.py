@@ -7,4 +7,8 @@ class EnrolForm(forms.Form):
 
 
 class CodeForm(forms.Form):
-    code = forms.CharField(max_length=64)
+    code = forms.CharField(
+        max_length=64,
+        widget=forms.TextInput(attrs={"autocomplete": "one-time-code", "autofocus": True,
+                                      "class": "otp-text", "aria-label": "Sign-in code or backup code"}),
+    )

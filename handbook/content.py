@@ -73,6 +73,13 @@ SECTIONS = [
         "summary": "The doctor's room, orders, visit completion and the decision to admit.",
         "paragraphs": [
             "A doctor works from their own dashboard. Each consultation belongs to one visit.",
+            "A doctor who orders a lab test or scan can pause the consultation until the result is released. The "
+            "patient keeps their place with that doctor, and the doctor can call the next patient. When the last "
+            "pending result is released, the doctor is notified and resumes the consultation themselves. Nothing "
+            "resumes automatically.",
+            "A patient can be prescribed from the hospital formulary, or as an external purchase that the patient "
+            "buys outside. The hospital does not supply, stock or bill external purchases. The prescriber confirms "
+            "the allergy check and gives a reason if the medicine is also on the formulary.",
             "Admission is a doctor's decision. It can only be made from an active consultation, and the reason "
             "must be at least 100 characters. The rule is enforced in the service that admits the patient, not "
             "only on the screen.",

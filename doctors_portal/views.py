@@ -81,12 +81,44 @@ def dashboard(request):
             "on_shift": on_shift,
             "current": current,
             "current_name": _name(current.encounter.patient) if current else "",
+            "held": [
+                {"entry": e, "name": _name(e.encounter.patient), "ready": e.results_ready_at is not None}
+                for e in QueueEntry.objects.filter(doctor=request.user, status="ON_HOLD")
+                .select_related("encounter__patient").order_by("held_at")
+            ],
             "waiting": waiting,
             "keep": keep_query(request),
             "priorities": rules.queue_priorities(),
             "can_call": on_shift and current is None,
         },
     )
+
+
+@require_POST
+@capability_required(Cap.CLINICAL_CONSULT)
+def pause(request, pk):
+    encounter = get_object_or_404(Encounter, pk=pk)
+    entry = d.assigned_entry(request.user, encounter)
+    try:
+        triage.pause_for_results(request.user, entry)
+    except ValidationError as exc:
+        _show(request, exc)
+        return redirect("doctors_portal:consultation", pk=encounter.pk)
+    messages.success(request, "Consultation paused. It is kept for you and you will be told when results are back.")
+    return redirect("doctors_portal:dashboard")
+
+
+@require_POST
+@capability_required(Cap.CLINICAL_CONSULT)
+def resume(request, pk):
+    encounter = get_object_or_404(Encounter, pk=pk)
+    entry = d.assigned_entry(request.user, encounter)
+    try:
+        triage.resume(request.user, entry)
+    except ValidationError as exc:
+        _show(request, exc)
+        return redirect("doctors_portal:dashboard")
+    return redirect("doctors_portal:consultation", pk=encounter.pk)
 
 
 @require_POST
@@ -110,6 +142,8 @@ def _mode(encounter, entry):
         return "WAITING"
     if entry.status == "IN_CONSULTATION":
         return "ACTIVE"
+    if entry.status == "ON_HOLD":
+        return "PAUSED"
     return "READ_ONLY"
 
 
@@ -136,6 +170,7 @@ def consultation(request, pk):
     entry = d.assigned_entry(request.user, encounter)
     mode = _mode(encounter, entry)
     can_act = mode == "ACTIVE"
+    pending_results = triage.open_results_on(encounter)
     notes = paginate(
         request,
         d.search_notes(
@@ -199,6 +234,8 @@ def consultation(request, pk):
         "doctors_portal/consultation.html",
         {
             "encounter": encounter,
+            "pending_results": pending_results,
+            "can_pause": can_act and pending_results > 0,
             "entry": entry,
             "patient": _patient_header(encounter.patient),
             "name": _name(encounter.patient),

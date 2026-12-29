@@ -331,6 +331,8 @@ def release(actor, order):
     notify([order.ordered_by], NotifKind.RESULT_RELEASED,
            f"Lab result released: {order.test.name} for {order.encounter.patient.hospital_number}. "
            "Review it from the visit.")
+    from triage.services import results_returned
+    results_returned(actor, order.encounter)
     return order
 
 
@@ -411,6 +413,8 @@ def cancel(actor, order, reason):
     order.save(update_fields=["status", "cancel_reason", "cancelled_by", "cancelled_at"])
     log_action(actor, AuditAction.LAB_TEST_CANCELLED, order.encounter.patient,
                {"description": f"Cancelled {order.test.name}: {reason}"})
+    from triage.services import results_returned
+    results_returned(actor, order.encounter)
     return order
 
 

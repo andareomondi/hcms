@@ -327,6 +327,8 @@ def release(actor, order):
         notify([order.ordered_by], NotifKind.CRITICAL_RESULT,
                f"Critical imaging report: {order.procedure.name} for "
                f"{order.encounter.patient.hospital_number}. Acknowledge it.")
+    from triage.services import results_returned
+    results_returned(actor, order.encounter)
     return order
 
 
@@ -406,6 +408,8 @@ def cancel_order(actor, order, reason):
     order.save(update_fields=["status", "cancel_reason", "cancelled_by", "cancelled_at"])
     log_action(actor, "radiology.cancelled", order.encounter.patient,
                {"description": f"{order.procedure.name} cancelled: {reason}"})
+    from triage.services import results_returned
+    results_returned(actor, order.encounter)
     return order
 
 
