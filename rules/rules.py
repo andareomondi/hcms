@@ -404,8 +404,7 @@ LOCATION_KINDS = {
 VERIFICATION = {"lab_second_verifier": False, "radiology_second_verifier": False}
 
 # Maker-checker. The person who asks for a change (a refund, a stock adjustment, a newborn name correction, a
-# death record) cannot approve it themselves unless this is turned on in Settings. Paying a refund out always
-# needs a third person, whatever this says.
+# death record, a refund payout) cannot approve it themselves unless this is turned on in Settings.
 CHECKER = {"self_approval_allowed": False}
 
 SHIFT = {
@@ -640,21 +639,25 @@ EDITABLE = {
         "label": "Result verification",
         "fields": {
             "lab_second_verifier": {
-                "label": "Lab results need a second person to verify (off: one person may enter and verify)",
+                "label": "Lab results need a second verifier",
+                "help": "Off: one person may enter and verify a result.",
                 "type": "bool",
             },
             "radiology_second_verifier": {
-                "label": "Radiology reports need a different radiologist to verify (off: one radiologist may report and verify)",
+                "label": "Radiology reports need a second radiologist",
+                "help": "Off: one radiologist may report and verify.",
                 "type": "bool",
             },
         },
     },
     "CHECKER": {
         "editable_by": "admin",
-        "label": "Maker-checker (who may approve a request)",
+        "label": "Maker-checker",
         "fields": {
             "self_approval_allowed": {
-                "label": "The person who asked may approve their own refund, stock change, name correction or death record (off: a different person must approve)",
+                "label": "Let the requester approve their own request",
+                "help": "Applies to refunds, refund payouts, stock changes, name corrections and death records. "
+                        "Off: a different person must approve and pay out.",
                 "type": "bool",
             },
         },

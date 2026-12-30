@@ -23,10 +23,12 @@ def _can_edit(user, section):
 
 def _field(spec, initial):
     kind, label = spec["type"], spec["label"]
+    help_text = spec.get("help", "")
     if kind == "int":
-        return forms.IntegerField(label=label, min_value=spec["min"], max_value=spec["max"], initial=initial)
+        return forms.IntegerField(label=label, min_value=spec["min"], max_value=spec["max"], initial=initial,
+                                  help_text=help_text)
     if kind == "bool":
-        return forms.BooleanField(label=label, required=False, initial=initial)
+        return forms.BooleanField(label=label, required=False, initial=initial, help_text=help_text)
     if kind == "choice":
         return forms.ChoiceField(label=label, choices=[(c, c) for c in spec["choices"]], initial=initial)
     if kind == "email":

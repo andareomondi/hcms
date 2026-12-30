@@ -52,11 +52,20 @@ class MakerCheckerTests(TestCase):
         self.refund.refresh_from_db()
         self.assertEqual(self.refund.status, "APPROVED")
 
-    def test_payout_still_needs_a_third_person_when_the_setting_allows_self_approval(self):
+    def test_payout_needs_a_third_person_by_default(self):
+        self.refund.refresh_from_db()
+        self.refund.status = "APPROVED"
+        self.refund.approved_by = self.billing
+        self.refund.save(update_fields=["status", "approved_by"])
+        with self.assertRaises(ValidationError):
+            b.confirm_refund(self.admin, self.refund)
+
+    def test_requester_can_pay_out_when_the_setting_allows_it(self):
         with patch.dict(rules.rules.CHECKER, {"self_approval_allowed": True}):
             b.decide_refund(self.admin, self.refund, True)
-            with self.assertRaises(ValidationError):
-                b.confirm_refund(self.admin, self.refund)
+            b.confirm_refund(self.admin, self.refund)
+        self.refund.refresh_from_db()
+        self.assertEqual(self.refund.status, "PAID")
 
     def test_the_setting_is_on_the_settings_page_for_admins(self):
         self.assertIn("CHECKER", rules.editable_section_names())

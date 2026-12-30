@@ -361,12 +361,13 @@ def decide_refund(actor, req, approve, note=""):
 
 @transaction.atomic
 def confirm_refund(actor, req):
-    """Step 3: a third person confirms the payout. It must not be the requester or the approver."""
+    """Step 3: the payout is confirmed. A different person from the requester and approver does this, unless
+    Settings > Maker-checker allows the same person to do all three steps."""
     require(actor, Cap.BILLING_REFUND)
     req = RefundRequest.objects.select_for_update().select_related("encounter").get(pk=req.pk)
     if req.status != "APPROVED":
         raise BillingError("This refund has not been approved, or is already paid.")
-    if actor.pk in (req.requested_by_id, req.approved_by_id):
+    if actor.pk in (req.requested_by_id, req.approved_by_id) and not rules.self_approval_allowed():
         raise BillingError("The payout must be confirmed by a third person, not the requester or the approver.")
     refund = _pay_refund(actor, req.encounter, amount=req.amount, method=req.method,
                          reason=req.reason, reference=req.reference)
