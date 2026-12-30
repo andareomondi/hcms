@@ -266,16 +266,20 @@ Each hospital runs its own install. A signed licence key sets how long the syste
 **Vendor tools.** Run these on your own machine, never on a hospital install:
 
 ```bash
-# Once: create the signing key. Store the .pem file somewhere private and backed up.
-python manage.py licence_keygen --out /secure/path/hcms-signing.pem
+# Once: create the signing key. It is stored automatically outside the project:
+#   Linux:   ~/.config/hcms/licence/hcms-signing.pem  (or $XDG_CONFIG_HOME/hcms/licence/)
+#   macOS:   ~/Library/Application Support/hcms/licence/hcms-signing.pem
+#   Windows: %APPDATA%\hcms\licence\hcms-signing.pem
+python manage.py licence_keygen
 # Prints HCMS_LICENCE_PUBLIC_KEY=... Put that value in every install's .env.
 
 # For each hospital and renewal: print a key to paste into /licence/.
-python manage.py issue_licence --private-key-file /secure/path/hcms-signing.pem \
+# The signing key is found automatically; there is no path option.
+python manage.py issue_licence \
     --hospital "Kirinyaga Hospital" --expires 2027-12-31 --max-users 40 --modules wards,lab
 ```
 
-If the signing key is lost, no new keys can be issued that existing installs accept. If it leaks, anyone can issue licences. Keep it private and backed up.
+Back up the key file. If it is lost, no new keys can be issued that existing installs accept. If it leaks, anyone can issue licences, so keep the key folder private and back up the file somewhere secure.
 
 **Not enforced yet:** the maximum number of users, the enabled modules, and the emergency exemption for admitted patients in read-only mode (read-only currently refuses their care too). The lock runs inside the app, so a person with the code could edit it out. The design is in `docs/licence.md`.
 

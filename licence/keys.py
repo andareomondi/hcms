@@ -3,9 +3,12 @@ Licence tokens: signed by the vendor, checked offline by each hospital's install
 """
 import base64
 import json
+import os
+import sys
 import uuid
 from dataclasses import dataclass, field
 from datetime import date, timedelta
+from pathlib import Path
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
@@ -81,6 +84,27 @@ def verify_token(token: str, public_key_b64: str) -> Licence:
             issued=date.fromisoformat(data["issued"]) if data.get("issued") else None, id=str(data.get("id", "")))
     except (KeyError, TypeError, ValueError) as exc:
         raise LicenceError("The licence contents are not valid.") from exc
+
+
+KEY_FILENAME = "hcms-signing.pem"
+
+
+def key_directory() -> Path:
+    """
+    Where the vendor's signing key lives. It is always outside the project folder, in the user's own
+    configuration area. Linux is the main platform; macOS and Windows use their usual locations.
+    """
+    if sys.platform == "win32":
+        base = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
+        return Path(base) / "hcms" / "licence"
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "hcms" / "licence"
+    base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
+    return Path(base) / "hcms" / "licence"
+
+
+def key_path() -> Path:
+    return key_directory() / KEY_FILENAME
 
 
 def load_private_key(pem: bytes) -> Ed25519PrivateKey:

@@ -44,10 +44,12 @@ production deployment must set it. Without it, enforcement is off and the admin 
 
 ## Tools
 
-- `manage.py licence_keygen --out <path>`: creates a signing key. The private key goes outside the repo.
-  Prints the public key for `HCMS_LICENCE_PUBLIC_KEY`.
-- `manage.py issue_licence --private-key-file <path> --hospital ... --expires YYYY-MM-DD --max-users N --modules a,b`:
-  prints a token to install.
+- `manage.py licence_keygen`: creates the signing key in the key folder outside the project and prints the public
+  key for `HCMS_LICENCE_PUBLIC_KEY`. It refuses to overwrite an existing key. The folder is:
+  Linux `$XDG_CONFIG_HOME/hcms/licence/` (default `~/.config/hcms/licence/`), macOS
+  `~/Library/Application Support/hcms/licence/`, Windows `%APPDATA%\hcms\licence\`.
+- `manage.py issue_licence --hospital ... --expires YYYY-MM-DD --max-users N --modules a,b`: reads the key from
+  the same folder and prints a token to install. `--modules` is optional.
 
 ## Not in this increment
 

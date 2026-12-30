@@ -2,6 +2,7 @@ import base64
 import json
 from datetime import date, timedelta
 from io import StringIO
+from unittest.mock import patch
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -157,31 +158,68 @@ class EnforcementTests(TestCase):
             self.assertNotEqual(self.client.get("/patients/").status_code, 423)
 
 
+class KeyLocationTests(TestCase):
+    def test_linux_uses_the_user_config_folder_outside_the_project(self):
+        from pathlib import Path
+        from django.conf import settings as dj
+        with patch("licence.keys.sys.platform", "linux"), patch.dict("os.environ", {"XDG_CONFIG_HOME": "/home/ops/.cfg"}):
+            path = keys.key_path()
+        self.assertEqual(path, Path("/home/ops/.cfg/hcms/licence/hcms-signing.pem"))
+        self.assertFalse(str(path).startswith(str(dj.BASE_DIR)))
+
+    def test_linux_defaults_to_dot_config_when_xdg_is_unset(self):
+        from pathlib import Path
+        with patch("licence.keys.sys.platform", "linux"), patch.dict("os.environ", {}, clear=True), \
+                patch("licence.keys.Path.home", return_value=Path("/home/ops")):
+            self.assertEqual(keys.key_path(), Path("/home/ops/.config/hcms/licence/hcms-signing.pem"))
+
+    def test_macos_and_windows_fall_back_to_their_usual_folders(self):
+        from pathlib import Path
+        with patch("licence.keys.sys.platform", "darwin"), patch("licence.keys.Path.home", return_value=Path("/Users/ops")):
+            self.assertEqual(keys.key_path(), Path("/Users/ops/Library/Application Support/hcms/licence/hcms-signing.pem"))
+        with patch("licence.keys.sys.platform", "win32"), patch.dict("os.environ", {"APPDATA": "C:/Users/ops/AppData/Roaming"}):
+            self.assertEqual(keys.key_path(), Path("C:/Users/ops/AppData/Roaming/hcms/licence/hcms-signing.pem"))
+
+
 class KeyToolTests(TestCase):
-    def test_keygen_creates_a_missing_folder_with_owner_only_access(self):
-        import os, stat, tempfile
-        with tempfile.TemporaryDirectory() as folder:
-            path = os.path.join(folder, "secure", "nested", "hcms-signing.pem")
-            out = StringIO()
-            call_command("licence_keygen", "--out", path, stdout=out)
-            self.assertTrue(os.path.isfile(path))
-            self.assertIn("HCMS_LICENCE_PUBLIC_KEY=", out.getvalue())
-            self.assertEqual(stat.S_IMODE(os.stat(os.path.dirname(path)).st_mode) & 0o077, 0)
+    def setUp(self):
+        import tempfile
+        from pathlib import Path
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.home = Path(folder.name)
+        patcher = patch("licence.keys.key_directory", return_value=self.home / "licence")
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
+    def test_keygen_writes_the_key_to_the_key_folder_and_prints_the_public_key(self):
+        import stat
+        out = StringIO()
+        call_command("licence_keygen", stdout=out)
+        path = keys.key_path()
+        self.assertTrue(path.is_file())
+        self.assertIn("HCMS_LICENCE_PUBLIC_KEY=", out.getvalue())
+        self.assertEqual(stat.S_IMODE(path.parent.stat().st_mode) & 0o077, 0)
 
-    def test_keygen_refuses_to_overwrite_and_issue_prints_a_checkable_token(self):
-        import tempfile, os
-        with tempfile.TemporaryDirectory() as folder:
-            path = os.path.join(folder, "signing.pem")
-            out = StringIO()
-            call_command("licence_keygen", "--out", path, stdout=out)
-            public = out.getvalue().split("HCMS_LICENCE_PUBLIC_KEY=")[1].strip()
-            with self.assertRaises(CommandError):
-                call_command("licence_keygen", "--out", path, stdout=StringIO())
-            with self.settings(LICENCE_PUBLIC_KEY=public):
-                token = StringIO()
-                call_command("issue_licence", "--private-key-file", path, "--hospital", "Kirinyaga",
-                             "--expires", "2028-01-31", "--max-users", "25", "--modules", "lab", stdout=token)
-            licence = keys.verify_token(token.getvalue().strip(), public)
-            self.assertEqual((licence.hospital, licence.expires.isoformat(), licence.max_users),
-                             ("Kirinyaga", "2028-01-31", 25))
+    def test_keygen_refuses_to_overwrite_an_existing_key(self):
+        call_command("licence_keygen", stdout=StringIO())
+        with self.assertRaises(CommandError):
+            call_command("licence_keygen", stdout=StringIO())
+
+    def test_issue_reads_the_key_from_the_key_folder_and_the_token_verifies(self):
+        out = StringIO()
+        call_command("licence_keygen", stdout=out)
+        public = out.getvalue().split("HCMS_LICENCE_PUBLIC_KEY=")[1].strip()
+        token = StringIO()
+        with self.settings(LICENCE_PUBLIC_KEY=public):
+            call_command("issue_licence", "--hospital", "Kirinyaga", "--expires", "2028-01-31",
+                         "--max-users", "25", "--modules", "lab", stdout=token)
+        licence = keys.verify_token(token.getvalue().strip(), public)
+        self.assertEqual((licence.hospital, licence.expires.isoformat(), licence.max_users),
+                         ("Kirinyaga", "2028-01-31", 25))
+
+    def test_issue_without_a_key_says_to_run_keygen(self):
+        with self.assertRaises(CommandError) as ctx:
+            call_command("issue_licence", "--hospital", "Kirinyaga", "--expires", "2028-01-31",
+                         "--max-users", "25", stdout=StringIO())
+        self.assertIn("licence_keygen", str(ctx.exception))
