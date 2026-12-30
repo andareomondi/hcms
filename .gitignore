@@ -9,3 +9,6 @@ data_backups/
 media/
 db.sqlite3
 secure/
+
+# Patient consent PDFs and imaging written by the app or tests. Never commit.
+private_media/
