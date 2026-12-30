@@ -15,15 +15,16 @@ HCMS is a hospital clinical management system built as a Django modular monolith
 3. [Deploying the image](#deploying-the-image)
 4. [Local setup without Docker](#local-setup-without-docker)
 5. [Configuration reference](#configuration-reference)
-6. [First run: accounts and test data](#first-run-accounts-and-test-data)
-7. [Backups and restore](#backups-and-restore)
-8. [Scheduler](#scheduler)
-9. [Rules](#rules)
-10. [Tests](#tests)
-11. [Repository layout](#repository-layout)
-12. [Troubleshooting and debugging](#troubleshooting-and-debugging)
-13. [Not in this version](#not-in-this-version)
-14. [Known limitations](#known-limitations)
+6. [Licence](#licence)
+7. [First run: accounts and test data](#first-run-accounts-and-test-data)
+8. [Backups and restore](#backups-and-restore)
+9. [Scheduler](#scheduler)
+10. [Rules](#rules)
+11. [Tests](#tests)
+12. [Repository layout](#repository-layout)
+13. [Troubleshooting and debugging](#troubleshooting-and-debugging)
+14. [Not in this version](#not-in-this-version)
+15. [Known limitations](#known-limitations)
 
 ## What the system does
 
@@ -152,7 +153,7 @@ For a live hospital, the database should not run in the same container host as t
 
 1. **Database server.** Install PostgreSQL 16 on its own host. Create a database and a user with a strong password, and allow connections only from the app host's private address. Enable backups (see [Backups and restore](#backups-and-restore)).
 2. **App host.** Install Docker. Copy the repo (or only `Dockerfile`, `docker-compose.yml`, `.dockerignore`, the source and `.env`) to the host.
-3. **`.env` for production.** Set `DJANGO_DEBUG=0`, a unique `DJANGO_SECRET_KEY`, `DB_HOST` to the database server's private address, `DB_PORT=5432`, your live domain in `DJANGO_ALLOWED_HOSTS` and `DJANGO_CSRF_TRUSTED_ORIGINS` (with `https://`), and the secure-cookie and HTTPS settings in the [configuration reference](#configuration-reference). Keep `.env` out of git and restrict it to `chmod 600`.
+3. **`.env` for production.** Set `DJANGO_DEBUG=0`, a unique `DJANGO_SECRET_KEY`, the licence public key `HCMS_LICENCE_PUBLIC_KEY` (see [Licence](#licence); without it the licence is not enforced), `DB_HOST` to the database server's private address, `DB_PORT=5432`, your live domain in `DJANGO_ALLOWED_HOSTS` and `DJANGO_CSRF_TRUSTED_ORIGINS` (with `https://`), and the secure-cookie and HTTPS settings in the [configuration reference](#configuration-reference). Keep `.env` out of git and restrict it to `chmod 600`.
 4. **Start the app.** Only the `web` service runs on this host. Start it without the local database profile:
 
    ```bash
@@ -229,6 +230,12 @@ Every setting is read from `.env` (or the process environment). Names and defaul
 | `DB_HOST`, `DB_PORT` | Database address. `db` for the Compose service, a private IP or hostname on a separate server, port `5432`. |
 | `DBBACKUP_HOSTNAME` | Name written into backup file names. |
 
+**Licence**
+
+| Variable | Meaning |
+| --- | --- |
+| `HCMS_LICENCE_PUBLIC_KEY` | The vendor's Ed25519 public key, base64. Setting it turns licence enforcement on. Leave it unset only on a development machine. |
+
 **Encryption, mail and scheduler**
 
 | Variable | Meaning |
@@ -237,6 +244,40 @@ Every setting is read from `.env` (or the process environment). Names and defaul
 | `SCHEDULER_ENABLED` | `1` runs scheduled jobs in this process. Keep it on for exactly one process. Set `0` on any extra worker. |
 
 Sign-in mail is configured in the app under the email settings page. The SMTP account password is encrypted with `HCMS_FIELD_KEY`. Without that key, mail falls back to the console.
+
+## Licence
+
+Each hospital runs its own install. A signed licence key sets how long the system stays fully usable.
+
+**What a licence holds:** the hospital name, the expiry date, the maximum number of active users, and the enabled modules. The key is signed with the vendor's private key. Each install checks the signature offline.
+
+**What happens over time:**
+
+| Period | State | What staff can do |
+| --- | --- | --- |
+| Until 7 days before expiry | Active | Everything. |
+| Last 7 days before expiry | Active, with a warning | Everything. Admins see a banner with the days left. |
+| Expiry day to 3 days after | Grace | Everything. The banner says the licence has expired. |
+| More than 3 days after expiry | Read-only | View records. Saving, billing, discharge, printing and export are refused. |
+| No key installed, or the installed key fails its check | Locked | Every page shows a message. Only sign-in, sign-out and the licence page open. |
+
+**Installing a key.** The superuser opens `/licence/`, pastes the key and submits. A key that fails its check is refused and nothing is saved. Every key ever installed is kept, and the history is read-only in admin.
+
+**Vendor tools.** Run these on your own machine, never on a hospital install:
+
+```bash
+# Once: create the signing key. Store the .pem file somewhere private and backed up.
+python manage.py licence_keygen --out /secure/path/hcms-signing.pem
+# Prints HCMS_LICENCE_PUBLIC_KEY=... Put that value in every install's .env.
+
+# For each hospital and renewal: print a key to paste into /licence/.
+python manage.py issue_licence --private-key-file /secure/path/hcms-signing.pem \
+    --hospital "Kirinyaga Hospital" --expires 2027-12-31 --max-users 40 --modules wards,lab
+```
+
+If the signing key is lost, no new keys can be issued that existing installs accept. If it leaks, anyone can issue licences. Keep it private and backed up.
+
+**Not enforced yet:** the maximum number of users, the enabled modules, and the emergency exemption for admitted patients in read-only mode (read-only currently refuses their care too). The lock runs inside the app, so a person with the code could edit it out. The design is in `docs/licence.md`.
 
 ## First run: accounts and test data
 
@@ -290,6 +331,7 @@ python manage.py makemigrations --check --dry-run
 | `lab/`, `radiology/`, `pharmacy/` | Diagnostics and medicines. Each has its own payment and second-person gates. |
 | `wards/`, `surgery/`, `maternity/` | Beds and admission, theatre, and specialist flows. |
 | `billing/`, `claims/` | Charges, payments, refunds and prices. |
+| `licence/` | Licence keys, the read-only and lock states, and the install page. |
 | `dashboards/`, `administration/` | Charts and the administration hub with the data manager. |
 | `templates/`, `static/` | Shared templates and static assets. |
 | `docs/` | TODO, progress log, parity matrix, operations notes. |
@@ -350,3 +392,6 @@ The full, owned list of open work is in `docs/TODO.md`. The short list below is 
 - Theatre stock adjustments have no second-person approval.
 - Partial national ID search is disabled by design.
 - Merging patients links records but does not move visits or identifiers.
+- Licence: the maximum number of users and the enabled modules are recorded in the key but not enforced yet.
+- Licence: read-only mode refuses care for admitted patients too. The exemption must be added before go-live.
+- Licence: the lock is a check inside the app. It stops a normal install, but a person with the code can remove it.
