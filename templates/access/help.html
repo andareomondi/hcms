@@ -1,12 +1,12 @@
-{% load static %}<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HCMS - How staff accounts and browser approval work</title><style>
-body{font-family:system-ui,sans-serif;background:#f1f5f9;margin:0;padding:16px;color:#0f172a;line-height:1.5}
-main{max-width:760px;margin:24px auto;background:#fff;border:1px solid #cbd5e1;border-radius:16px;padding:24px}
-h1{font-size:22px;margin:0 0 8px}h2{font-size:17px;margin:28px 0 8px;border-bottom:1px solid #e2e8f0;padding-bottom:6px}
-h3{font-size:15px;margin:18px 0 4px}p,li{font-size:14px;color:#1e293b}ol,ul{padding-left:20px}li{margin:4px 0}
-code{font-family:ui-monospace,monospace;font-size:13px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:1px 5px}
-table{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0}th,td{text-align:left;border:1px solid #e2e8f0;padding:6px 8px;vertical-align:top}
-th{background:#f8fafc}.note{background:#fffbeb;border:1px solid #fde68a;color:#78350f;border-radius:12px;padding:10px 12px;font-size:14px}
-.nav a{color:#0f172a;font-size:14px;margin-right:12px}
+{% load static %}<!doctype html><html lang="en"><head><link rel="stylesheet" href="{% static 'css/theme.css' %}"><script src="{% static 'js/hcms-theme.js' %}"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HCMS - How staff accounts and browser approval work</title><style>
+body{font-family:system-ui,sans-serif;background:rgb(var(--c-slate-100));margin:0;padding:16px;color:rgb(var(--c-slate-900));line-height:1.5}
+main{max-width:760px;margin:24px auto;background:rgb(var(--c-white));border:1px solid rgb(var(--c-slate-300));border-radius:16px;padding:24px}
+h1{font-size:22px;margin:0 0 8px}h2{font-size:17px;margin:28px 0 8px;border-bottom:1px solid rgb(var(--c-slate-200));padding-bottom:6px}
+h3{font-size:15px;margin:18px 0 4px}p,li{font-size:14px;color:rgb(var(--c-slate-800))}ol,ul{padding-left:20px}li{margin:4px 0}
+code{font-family:ui-monospace,monospace;font-size:13px;background:rgb(var(--c-slate-50));border:1px solid rgb(var(--c-slate-200));border-radius:6px;padding:1px 5px}
+table{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0}th,td{text-align:left;border:1px solid rgb(var(--c-slate-200));padding:6px 8px;vertical-align:top}
+th{background:rgb(var(--c-slate-50))}.note{background:rgb(var(--c-amber-50));border:1px solid rgb(var(--c-amber-200));color:rgb(var(--c-amber-900));border-radius:12px;padding:10px 12px;font-size:14px}
+.nav a{color:rgb(var(--c-slate-900));font-size:14px;margin-right:12px}
 </style></head><body><main>
 <p class="nav"><a href="{% url 'access:enrol' %}">Request approval</a><a href="{% url 'access:redeem' %}">Enter approval code</a><a href="{% url 'staff:login' %}">Sign in</a></p>
 

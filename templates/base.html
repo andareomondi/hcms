@@ -11,6 +11,8 @@
         <link rel="apple-touch-icon"
               href="{% static 'icons/apple-touch-icon.png' %}">
         <title>{% block title %}HCMS - Hospital Clinical Management System{% endblock %}</title>
+        <link rel="stylesheet" href="{% static 'css/theme.css' %}">
+        <script src="{% static 'js/hcms-theme.js' %}"></script>
         <script src="{% static 'js/tailwind.js' %}"></script>
         <script src="{% static 'js/htmx.min.js' %}"></script>
         <script src="{% static 'js/hcms_proof.js' %}" defer></script>
@@ -173,6 +175,14 @@
                                     <p class="text-[10px] text-slate-500 leading-tight">{{ primary_role_label }}</p>
                                 </div>
                             </a>
+                            <button type="button"
+                                    onclick="hcmsTheme.toggle()"
+                                    aria-label="Switch between light and dark theme"
+                                    title="Switch between light and dark theme"
+                                    class="inline-flex items-center justify-center w-9 h-9 rounded-xl text-slate-700 hover:bg-slate-100">
+                                <span class="dark:hidden" aria-hidden="true">🌙</span>
+                                <span class="hidden dark:inline" aria-hidden="true">☀️</span>
+                            </button>
                             <form method="post" action="{% url 'staff:logout' %}">
                                 {% csrf_token %}
                                 <button type="submit"
