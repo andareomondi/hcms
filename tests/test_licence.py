@@ -158,6 +158,17 @@ class EnforcementTests(TestCase):
 
 
 class KeyToolTests(TestCase):
+    def test_keygen_creates_a_missing_folder_with_owner_only_access(self):
+        import os, stat, tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "secure", "nested", "hcms-signing.pem")
+            out = StringIO()
+            call_command("licence_keygen", "--out", path, stdout=out)
+            self.assertTrue(os.path.isfile(path))
+            self.assertIn("HCMS_LICENCE_PUBLIC_KEY=", out.getvalue())
+            self.assertEqual(stat.S_IMODE(os.stat(os.path.dirname(path)).st_mode) & 0o077, 0)
+
+
     def test_keygen_refuses_to_overwrite_and_issue_prints_a_checkable_token(self):
         import tempfile, os
         with tempfile.TemporaryDirectory() as folder:

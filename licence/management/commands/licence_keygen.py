@@ -19,6 +19,7 @@ class Command(BaseCommand):
         out = Path(options["out"])
         if out.exists():
             raise CommandError(f"{out} already exists. Refusing to overwrite a signing key.")
+        out.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         private_key = Ed25519PrivateKey.generate()
         pem = private_key.private_bytes(
             encoding=serialization.Encoding.PEM, format=serialization.PrivateFormat.PKCS8,
