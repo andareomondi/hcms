@@ -21,9 +21,18 @@ class GlobalSearchTests(TestCase):
         return client.get(reverse("global_search"), {"q": q})
 
     def openable_hrefs(self, user):
+        from hospital_system.search import PLACES
         request = type("R", (), {"path": "/"})()
-        return {item["href"] for group in build_nav(request, capabilities_for_user(user))
-                for item in group["items"]}
+        allowed = {item["href"] for group in build_nav(request, capabilities_for_user(user))
+                   for item in group["items"]}
+        caps = capabilities_for_user(user)
+        for place in PLACES:
+            if place.get("superuser") and not user.is_superuser:
+                continue
+            if place.get("caps") and not any(c in caps for c in place["caps"]):
+                continue
+            allowed.add(reverse(place["url"]))
+        return allowed
 
     def test_anonymous_users_are_sent_to_sign_in(self):
         response = Client().get(reverse("global_search"), {"q": "handbook"})
@@ -42,3 +51,23 @@ class GlobalSearchTests(TestCase):
     def test_a_screen_is_found_by_its_label(self):
         hits = self.search(self.nurse.user, "handbook").json()["screens"]
         self.assertTrue(any(h["label"] == "Handbook" for h in hits))
+
+
+class PlaceSearchTests(GlobalSearchTests):
+    def hrefs(self, user, q):
+        return [hit["href"] for hit in self.search(user, q).json()["screens"]]
+
+    def test_licence_page_is_found_for_everyone(self):
+        self.assertIn(reverse("licence:install"), self.hrefs(self.nurse.user, "licence"))
+
+    def test_settings_found_by_keyword_for_admins_only(self):
+        self.assertIn(reverse("core:settings"), self.hrefs(self.admin.user, "maker-checker"))
+        self.assertNotIn(reverse("core:settings"), self.hrefs(self.nurse.user, "maker-checker"))
+
+    def test_email_settings_are_superuser_only(self):
+        self.assertNotIn(reverse("core:email_settings"), self.hrefs(self.admin.user, "email"))
+
+    def test_terminal_only_features_are_not_listed(self):
+        for query in ("demo", "demo mode"):
+            for user in (self.nurse.user, self.admin.user):
+                self.assertEqual(self.hrefs(user, query), [])
