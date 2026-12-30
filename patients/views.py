@@ -357,7 +357,8 @@ def _record_context(request, pk):
         for scan in scans:
             scan.latest_report = scan.reports.order_by("-version").first()
             scan.study_list = [
-                {"study": st, "viewable": rd.can_view_study(request.user, st)}
+                {"study": st, "viewable": rd.can_view_study(request.user, st),
+                 "is_pdf": (st.original_name or "").lower().endswith(".pdf")}
                 for st in scan.studies.order_by("recorded_at")
             ]
         labs = list(LabOrder.objects.filter(encounter=enc, status="RELEASED").select_related("test", "released_by")

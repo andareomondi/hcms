@@ -177,3 +177,32 @@ class PatientFileImageTests(StudyForDoctorTests):
         response = self.client.get(reverse("patients:file", args=[self.patient.pk]))
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, reverse("radiology:study_file", args=[self.study.pk]))
+
+
+class PatientFileEmbedTests(StudyForDoctorTests):
+    def test_patient_file_embeds_the_image_itself(self):
+        self.client.force_login(self.doctor)
+        url = reverse("radiology:study_file", args=[self.study.pk])
+        response = self.client.get(reverse("patients:file", args=[self.patient.pk]))
+        self.assertContains(response, f'<img src="{url}"')
+
+    def test_patient_file_embeds_a_pdf_in_a_frame(self):
+        self.study.original_name = "report-scan.pdf"
+        self.study.save(update_fields=["original_name"])
+        self.client.force_login(self.doctor)
+        url = reverse("radiology:study_file", args=[self.study.pk])
+        response = self.client.get(reverse("patients:file", args=[self.patient.pk]))
+        self.assertContains(response, f'<iframe src="{url}"')
+        self.assertNotContains(response, f'<img src="{url}"')
+
+    def test_patient_file_prints_the_scan_without_the_buttons(self):
+        self.client.force_login(self.doctor)
+        response = self.client.get(reverse("patients:file", args=[self.patient.pk]))
+        self.assertContains(response, "scan-embed")
+        self.assertContains(response, "no-print")
+
+    def test_nurse_off_the_visit_sees_no_embedded_file(self):
+        self.client.force_login(self.nurse)
+        url = reverse("radiology:study_file", args=[self.study.pk])
+        response = self.client.get(reverse("patients:file", args=[self.patient.pk]))
+        self.assertNotContains(response, f'src="{url}"')

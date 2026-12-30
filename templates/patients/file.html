@@ -9,6 +9,9 @@
     main { padding: 0 !important; max-width: none !important; }
     .print-section { break-inside: avoid; }
     .page-break { page-break-before: always; }
+    .scan-embed { break-inside: avoid; page-break-inside: avoid; }
+    .scan-embed img { max-height: 240mm; width: auto; margin: 0 auto; }
+    .scan-embed iframe { height: 240mm !important; }
   }
     </style>
     <div class="space-y-6 text-sm text-slate-800">
@@ -300,8 +303,15 @@
                                             {% if study.file %}
                                                 <p class="break-all font-semibold">{{ study.original_name }}</p>
                                                 {% if item.viewable %}
-                                                    <p class="flex gap-3">
-                                                        <a href="{% url 'radiology:study_file' study.pk %}" target="_blank" rel="noopener" class="font-bold text-cyan-800 underline">View file</a>
+                                                    <div class="scan-embed">
+                                                        {% if item.is_pdf %}
+                                                            <iframe src="{% url 'radiology:study_file' study.pk %}" title="{{ study.original_name }}" class="w-full h-[70vh] border border-slate-200 rounded"></iframe>
+                                                        {% else %}
+                                                            <img src="{% url 'radiology:study_file' study.pk %}" alt="{{ study.original_name }}" class="max-w-full h-auto border border-slate-200 rounded">
+                                                        {% endif %}
+                                                    </div>
+                                                    <p class="no-print flex gap-3">
+                                                        <a href="{% url 'radiology:study_file' study.pk %}" target="_blank" rel="noopener" class="font-bold text-cyan-800 underline">Open full size</a>
                                                         <a href="{% url 'radiology:study_file' study.pk %}?download=1" class="font-bold text-cyan-800 underline">Download</a>
                                                     </p>
                                                 {% else %}
