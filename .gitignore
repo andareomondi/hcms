@@ -8,3 +8,4 @@ data_backups/
 *.tar
 media/
 db.sqlite3
+secure/
