@@ -175,10 +175,17 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # Database backups (cron job "daily_db_backup"). Written to data_backups/, which is git-ignored.
 DBBACKUP_HOSTNAME = os.environ.get("DBBACKUP_HOSTNAME", "hcms_rebuild")
 DBBACKUP_CLEANUP_KEEP = rules.schedule_setting("backup_keep")
+# Backup folder. Set HCMS_BACKUP_DIR to a folder outside the project (and off shared drives) in production.
+HCMS_BACKUP_DIR = os.environ.get("HCMS_BACKUP_DIR", "").strip() or str(BASE_DIR / "data_backups")
 STORAGES["dbbackup"] = {
     "BACKEND": "django.core.files.storage.FileSystemStorage",
-    "OPTIONS": {"location": BASE_DIR / "data_backups"},
+    "OPTIONS": {"location": HCMS_BACKUP_DIR},
 }
+# Backups are encrypted to this GPG public key (the hospital holds the private key, offline).
+# Without it, the daily job refuses to write a backup outside DEBUG. See docs/backup-restore.md.
+HCMS_BACKUP_GPG_RECIPIENT = os.environ.get("HCMS_BACKUP_GPG_RECIPIENT", "").strip()
+DBBACKUP_GPG_RECIPIENT = HCMS_BACKUP_GPG_RECIPIENT or None
+DBBACKUP_GPG_ALWAYS_TRUST = False
 
 # The scheduler (cron jobs) starts with the web process. Set to false for one-off management commands
 # or on any extra worker that should not run jobs.

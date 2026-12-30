@@ -5,6 +5,7 @@ Times and intervals come from rules.SCHEDULE, which is read in core/scheduler.py
 import logging
 from datetime import timedelta
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.utils import timezone
@@ -120,7 +121,9 @@ def pending_registrations_digest():
 def daily_db_backup():
     """Daily database backup with the same clean-up rule as before (keeps the newest rules.schedule backup_keep)."""
     try:
-        call_command("dbbackup", clean=True)
+        if not settings.DEBUG and not settings.HCMS_BACKUP_GPG_RECIPIENT:
+            raise RuntimeError("HCMS_BACKUP_GPG_RECIPIENT is not set; refusing to write an unencrypted backup.")
+        call_command("dbbackup", clean=True, encrypt=True)
         logger.info("Daily database backup completed.")
         return True
     except Exception as exc:  # the scheduler must keep running
