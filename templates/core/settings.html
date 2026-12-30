@@ -1,5 +1,5 @@
 {% extends "base.html" %} {% block title %}Settings - HCMS{% endblock %} {% block content %}
-<div class="max-w-3xl mx-auto space-y-6">
+<div class="space-y-6" x-data="{ tab: '{{ active_section }}' }">
     <header class="space-y-2">
         <h1 class="text-2xl font-bold text-slate-900">Settings</h1>
         <p class="text-sm text-slate-600">Each change saves straight away and is recorded in the audit log.</p>
@@ -8,53 +8,70 @@
 
     {% if error %}<div class="bg-red-50 text-red-800 border border-red-200 p-4 rounded-xl text-sm font-semibold">{{ error }}</div>{% endif %}
 
-    {% for s in sections %}
-    <form method="post" class="bg-white rounded-2xl shadow-sm border border-slate-200" aria-labelledby="section-{{ s.name|lower }}">
-        {% csrf_token %}
-        <input type="hidden" name="section" value="{{ s.name }}">
+    <div class="lg:flex lg:items-start lg:gap-6">
+        <nav aria-label="Settings sections" class="lg:w-64 lg:shrink-0 mb-5 lg:mb-0">
+            <div role="tablist" aria-orientation="vertical" class="flex lg:flex-col gap-1.5 overflow-x-auto pb-1 lg:pb-0">
+                {% for s in sections %}
+                <button type="button" role="tab" id="tab-{{ s.name|lower }}" aria-controls="panel-{{ s.name|lower }}"
+                        @click="tab = '{{ s.name }}'" :aria-selected="(tab === '{{ s.name }}').toString()"
+                        :tabindex="tab === '{{ s.name }}' ? 0 : -1"
+                        :class="tab === '{{ s.name }}' ? 'bg-teal-50 text-teal-800 border-teal-300' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'"
+                        class="whitespace-nowrap text-left text-sm font-semibold px-4 py-2.5 rounded-xl border focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">
+                    {{ s.label }}
+                    {% if s.superuser_only %}<span class="ml-1 text-[10px] font-bold uppercase text-amber-700">Superuser</span>{% endif %}
+                </button>
+                {% endfor %}
+            </div>
+        </nav>
 
-        <div class="flex items-center justify-between gap-3 px-6 py-4 border-b border-slate-200">
-            <h2 id="section-{{ s.name|lower }}" class="text-lg font-bold text-slate-900">{{ s.label }}</h2>
-            {% if s.superuser_only %}
-                <span class="text-xs font-bold bg-amber-100 text-amber-800 px-2.5 py-1 rounded-full">Superuser only</span>
-            {% endif %}
-        </div>
+        <div class="flex-1 min-w-0">
+            {% for s in sections %}
+            <div role="tabpanel" id="panel-{{ s.name|lower }}" aria-labelledby="tab-{{ s.name|lower }}"
+                 x-show="tab === '{{ s.name }}'" {% if s.name != active_section %}style="display:none"{% endif %}>
+                <form method="post" class="bg-white rounded-2xl shadow-sm border border-slate-200">
+                    {% csrf_token %}
+                    <input type="hidden" name="section" value="{{ s.name }}">
 
-        {% if s.name == "REGISTRATION" %}
-            <p class="px-6 pt-4 text-sm text-slate-600">Registration is currently {% if registration_open %}<span class="font-bold text-emerald-700">open</span>{% else %}<span class="font-bold text-red-700">closed</span>{% endif %}.</p>
-        {% endif %}
+                    <div class="px-6 py-4 border-b border-slate-200">
+                        <h2 class="text-lg font-bold text-slate-900">{{ s.label }}</h2>
+                    </div>
 
-        {% if s.form.non_field_errors %}
-            <div class="mx-6 mt-4 bg-red-50 text-red-800 border border-red-200 p-3 rounded-xl text-sm">{% for e in s.form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div>
-        {% endif %}
+                    {% if s.name == "REGISTRATION" %}
+                        <p class="px-6 pt-4 text-sm text-slate-600">Registration is currently {% if registration_open %}<span class="font-bold text-emerald-700">open</span>{% else %}<span class="font-bold text-red-700">closed</span>{% endif %}.</p>
+                    {% endif %}
 
-        <div class="divide-y divide-slate-100">
-            {% for field in s.form %}
-            <div class="px-6 py-5">
-                {% if field.field.widget.input_type == "checkbox" %}
-                    <label class="flex items-start justify-between gap-6 cursor-pointer">
-                        <span class="min-w-0">
-                            <span class="block text-sm font-semibold text-slate-900">{{ field.label }}</span>
-                            {% if field.help_text %}<span class="block text-sm text-slate-600 mt-1">{{ field.help_text }}</span>{% endif %}
-                        </span>
-                        <span class="relative shrink-0 mt-0.5">
-                            {{ field.as_widget|safe }}
-                        </span>
-                    </label>
-                {% else %}
-                    <label for="{{ field.id_for_label }}" class="block text-sm font-semibold text-slate-900">{{ field.label }}{% if field.field.required %} <span class="text-red-600">*</span>{% endif %}</label>
-                    {% if field.help_text %}<p class="text-sm text-slate-600 mt-1 mb-2">{{ field.help_text }}</p>{% endif %}
-                    <div class="mt-2">{{ field }}</div>
-                {% endif %}
-                {% for e in field.errors %}<p class="text-sm font-semibold text-red-600 mt-2">{{ e }}</p>{% endfor %}
+                    {% if s.form.non_field_errors %}
+                        <div class="mx-6 mt-4 bg-red-50 text-red-800 border border-red-200 p-3 rounded-xl text-sm">{% for e in s.form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div>
+                    {% endif %}
+
+                    <div class="divide-y divide-slate-100">
+                        {% for field in s.form %}
+                        <div class="px-6 py-5">
+                            {% if field.field.widget.input_type == "checkbox" %}
+                                <label class="flex items-start justify-between gap-6 cursor-pointer">
+                                    <span class="min-w-0">
+                                        <span class="block text-sm font-semibold text-slate-900">{{ field.label }}</span>
+                                        {% if field.help_text %}<span class="block text-sm text-slate-600 mt-1">{{ field.help_text }}</span>{% endif %}
+                                    </span>
+                                    <span class="shrink-0 mt-0.5">{{ field }}</span>
+                                </label>
+                            {% else %}
+                                <label for="{{ field.id_for_label }}" class="block text-sm font-semibold text-slate-900">{{ field.label }}{% if field.field.required %} <span class="text-red-600">*</span>{% endif %}</label>
+                                {% if field.help_text %}<p class="text-sm text-slate-600 mt-1">{{ field.help_text }}</p>{% endif %}
+                                <div class="mt-2">{{ field }}</div>
+                            {% endif %}
+                            {% for e in field.errors %}<p class="text-sm font-semibold text-red-600 mt-2">{{ e }}</p>{% endfor %}
+                        </div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="flex justify-end px-6 py-4 bg-slate-50 rounded-b-2xl border-t border-slate-200">
+                        <button type="submit" name="save" value="1" class="bg-teal-600 text-white px-5 py-2.5 rounded-xl text-sm font-bold hover:bg-teal-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:ring-offset-2">Save changes</button>
+                    </div>
+                </form>
             </div>
             {% endfor %}
         </div>
-
-        <div class="flex justify-end px-6 py-4 bg-slate-50 rounded-b-2xl border-t border-slate-200">
-            <button type="submit" name="save" value="1" class="bg-teal-600 text-white px-5 py-2.5 rounded-xl text-sm font-bold hover:bg-teal-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:ring-offset-2">Save changes</button>
-        </div>
-    </form>
-    {% endfor %}
+    </div>
 </div>
 {% endblock %}

@@ -88,6 +88,10 @@ def settings_view(request):
         sections.append({"name": name, "label": spec["label"],
                          "superuser_only": spec["editable_by"] == "superuser",
                          "form": posted if bound else _form_class(name)()})
+    active = request.POST.get("section") if posted is not None else None
+    if active not in visible:
+        active = visible[0]
     return render(request, "core/settings.html", {
         "sections": sections, "error": error, "registration_open": rules.registration_open(),
+        "active_section": active,
     })
