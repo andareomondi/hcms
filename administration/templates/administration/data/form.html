@@ -1,8 +1,8 @@
-{% extends "base.html" %} {% block title %}{{ model._meta.verbose_name|capfirst }} - Data manager{% endblock %} {% block content %}
+{% extends "base.html" %} {% block title %}{{ verbose_name|capfirst }} - Data manager{% endblock %} {% block content %}
 <div class="space-y-6 max-w-3xl">
     <div>
-        <a href="{% url 'administration:data_list' app_label model_name %}" class="text-xs text-slate-500 hover:underline">← {{ model._meta.verbose_name_plural|capfirst }}</a>
-        <h1 class="text-2xl font-bold text-slate-900">{% if obj %}{{ obj }}{% else %}Add {{ model._meta.verbose_name }}{% endif %}</h1>
+        <a href="{% url 'administration:data_list' app_label model_name %}" class="text-xs text-slate-500 hover:underline">← {{ verbose_name_plural|capfirst }}</a>
+        <h1 class="text-2xl font-bold text-slate-900">{% if obj %}{{ obj }}{% else %}Add {{ verbose_name }}{% endif %}</h1>
         {% if not editable %}<p class="text-sm text-slate-500">Read only record.</p>{% endif %}
     </div>
     {% if editable %}

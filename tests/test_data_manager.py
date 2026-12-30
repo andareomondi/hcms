@@ -81,3 +81,19 @@ class LowercaseLinkTests(DataManagerAccessTests):
     def test_theatre_stock_movement_opens_read_only(self):
         response = self._client(self.root).get("/administration/data/surgery/theatrestockmovement/")
         self.assertEqual(response.status_code, 200)
+
+
+class EditPageRenderTests(DataManagerAccessTests):
+    """The edit page must render for every editable record type (it once crashed on model._meta)."""
+
+    def test_editing_a_ward_opens_the_form(self):
+        from wards.models import Ward
+        ward = Ward.objects.create(code="T1", name="Test ward", observation_interval_hours=4)
+        response = self._client(self.root).get(
+            reverse("administration:data_edit", args=["wards", "ward", ward.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Test ward")
+
+    def test_adding_a_ward_opens_the_form(self):
+        response = self._client(self.root).get(reverse("administration:data_create", args=["wards", "ward"]))
+        self.assertEqual(response.status_code, 200)

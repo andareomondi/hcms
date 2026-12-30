@@ -81,9 +81,14 @@ def data_create(request, app_label, model_name):
         messages.success(request, f"Added {model._meta.verbose_name} {obj}.")
         return redirect("administration:data_edit", app_label=app_label, model_name=model_name, pk=obj.pk)
     return render(request, "administration/data/form.html", {
-        "key": key, "model": model, "form": form, "obj": None, "editable": True,
+        "key": key, "model": model, "form": form, "obj": None, "editable": True, **_names(model),
         "app_label": app_label, "model_name": model_name,
     })
+
+
+def _names(model):
+    """Plain names for templates, which may not read model._meta."""
+    return {"verbose_name": model._meta.verbose_name, "verbose_name_plural": model._meta.verbose_name_plural}
 
 
 @login_required
@@ -93,7 +98,7 @@ def data_edit(request, app_label, model_name, pk):
     obj = get_object_or_404(model, pk=pk)
     if not editable:
         return render(request, "administration/data/form.html", {
-            "key": key, "model": model, "form": None, "obj": obj, "editable": False,
+            "key": key, "model": model, "form": None, "obj": obj, "editable": False, **_names(model),
             "rows": dm.read_only_rows(model, obj), "app_label": app_label, "model_name": model_name,
         })
     Form = dm.form_for(model)
@@ -111,6 +116,6 @@ def data_edit(request, app_label, model_name, pk):
             messages.info(request, "Nothing changed.")
         return redirect("administration:data_edit", app_label=app_label, model_name=model_name, pk=obj.pk)
     return render(request, "administration/data/form.html", {
-        "key": key, "model": model, "form": form, "obj": obj, "editable": True,
+        "key": key, "model": model, "form": form, "obj": obj, "editable": True, **_names(model),
         "app_label": app_label, "model_name": model_name,
     })
