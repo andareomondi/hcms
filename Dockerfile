@@ -10,6 +10,11 @@ WORKDIR /app
 
 RUN groupadd --system hcms && useradd --system --gid hcms --home /app hcms
 
+# GPG is needed to encrypt the daily database backups (django-dbbackup calls the gpg program).
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends gnupg \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
