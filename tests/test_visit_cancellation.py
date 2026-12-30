@@ -18,7 +18,7 @@ VITALS = {"temperature_c": "36.8", "pulse_bpm": "80", "systolic_mmhg": "120", "d
           "respiratory_rate": "16", "spo2_percent": "98"}
 
 
-class CancelVisitTests(TestCase):
+class CancelBase(TestCase):
     def setUp(self):
         self.reception = staff_member("rec@hospital.local", Role.RECEPTION).user
         self.nurse = staff_member("nurse@hospital.local", Role.TRIAGE_NURSE).user
@@ -39,6 +39,8 @@ class CancelVisitTests(TestCase):
         t.record_triage(self.nurse, enc, dict(VITALS, priority="1", doctor=str(self.doctor.pk)))
         return enc
 
+
+class CancelVisitTests(CancelBase):
     def test_unpaid_visit_is_cancelled_and_its_bill_voided(self):
         enc = self.triaged_visit()
         t.cancel_visit(self.reception, enc, reason="Patient left before being seen")
@@ -121,3 +123,49 @@ class CancelVisitTests(TestCase):
         self.assertContains(self.client.get(reverse("triage:queue")), reverse("triage:cancel", args=[enc.pk]))
         self.client.force_login(self.nurse)
         self.assertNotContains(self.client.get(reverse("triage:queue")), reverse("triage:cancel", args=[enc.pk]))
+
+
+class CancelModalAndRefundsPageTests(CancelBase):
+    def paid_and_cancelled(self):
+        enc = self.triaged_visit()
+        b.approve_charges(self.billing, enc)
+        b.record_payment(self.billing, enc, amount="500.00", method="CASH")
+        t.cancel_visit(self.reception, enc, reason="Wrong patient", method="CASH")
+        return enc
+
+    def test_board_pauses_refresh_while_a_cancel_dialog_is_open(self):
+        self.open_visit()
+        self.client.force_login(self.reception)
+        html = self.client.get(reverse("triage:queue")).content.decode()
+        self.assertIn("data-modal-open", html)
+        self.assertIn("[!document.body.hasAttribute", html)
+        self.assertIn('role="dialog"', html)
+
+    def test_refunds_page_is_closed_to_reception(self):
+        self.client.force_login(self.reception)
+        self.assertEqual(self.client.get(reverse("billing:refunds")).status_code, 403)
+
+    def test_refunds_page_lists_requests_and_filters_by_status(self):
+        self.paid_and_cancelled()
+        self.client.force_login(self.billing)
+        page = self.client.get(reverse("billing:refunds"))
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, "Visit cancelled: Wrong patient")
+        self.assertEqual(len(page.context["rows"].object_list), 1)
+        approved = self.client.get(reverse("billing:refunds") + "?status=APPROVED")
+        self.assertEqual(len(approved.context["rows"].object_list), 0)
+
+    def test_admin_approves_from_the_refunds_page_and_returns_there(self):
+        enc = self.paid_and_cancelled()
+        refund = RefundRequest.objects.get(encounter=enc)
+        self.client.force_login(self.admin)
+        response = self.client.post(reverse("billing:action", args=[enc.pk]),
+                                    {"action": "refund_approve", "refund_id": str(refund.pk), "next": "refunds"})
+        self.assertRedirects(response, reverse("billing:refunds"), fetch_redirect_response=False)
+        refund.refresh_from_db()
+        self.assertEqual(refund.status, "APPROVED")
+
+    def test_search_finds_the_refunds_screen(self):
+        self.client.force_login(self.admin)
+        data = self.client.get(reverse("global_search"), {"q": "refund"}).json()
+        self.assertIn(reverse("billing:refunds"), [s["href"] for s in data["screens"]])

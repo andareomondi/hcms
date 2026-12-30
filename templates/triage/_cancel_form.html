@@ -1,19 +1,30 @@
-<details class="mt-2">
-    <summary class="text-xs font-bold text-red-700 cursor-pointer">Cancel visit</summary>
-    <form method="post" action="{% url 'triage:cancel' encounter_pk %}" class="mt-2 space-y-2">
-        {% csrf_token %}
-        <label class="block text-xs font-semibold text-slate-700">Reason (required)
-            <textarea name="reason" required rows="2" class="mt-1 w-full border border-slate-300 rounded-lg p-2 text-sm"></textarea>
-        </label>
-        <label class="block text-xs font-semibold text-slate-700">If the patient has paid, pay the money back by
-            <select name="method" class="mt-1 w-full border border-slate-300 rounded-lg p-2 text-sm">
-                <option value="">Not paid, nothing to pay back</option>
-                <option value="CASH">Cash</option>
-                <option value="MPESA">M-Pesa</option>
-            </select>
-        </label>
-        <input name="reference" placeholder="M-Pesa code, if M-Pesa" class="w-full border border-slate-300 rounded-lg p-2 text-sm">
-        <p class="text-xs text-slate-500">A paid visit creates a refund for a billing lead to approve. An unpaid visit has its bill voided.</p>
-        <button class="bg-red-700 hover:bg-red-800 text-white text-xs font-semibold px-3 py-2 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2">Cancel visit</button>
-    </form>
-</details>
+<div x-data="{ open: false }" x-effect="document.body.toggleAttribute('data-modal-open', open)" class="mt-2">
+    <button type="button" @click="open = true" class="text-xs font-bold text-red-700 hover:text-red-900 underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 rounded px-1 py-1">Cancel visit</button>
+    <div x-show="open" x-cloak style="display:none" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+        <form method="post" action="{% url 'triage:cancel' encounter_pk %}" @click.away="open = false" @keydown.escape.window="open = false" role="dialog" aria-modal="true" aria-labelledby="cancel-title-{{ encounter_pk }}" class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+            {% csrf_token %}
+            <div class="flex justify-between items-center border-b border-slate-200 pb-3">
+                <h3 id="cancel-title-{{ encounter_pk }}" class="font-bold text-slate-900 text-lg">Cancel visit</h3>
+                <button type="button" @click="open = false" aria-label="Close" class="text-slate-400 hover:text-slate-600 font-bold text-xl leading-none px-1 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">×</button>
+            </div>
+            <div>
+                <label for="cancel-reason-{{ encounter_pk }}" class="block text-xs font-semibold uppercase text-slate-600 mb-1">Reason *</label>
+                <textarea id="cancel-reason-{{ encounter_pk }}" name="reason" required rows="3" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"></textarea>
+            </div>
+            <div>
+                <label for="cancel-method-{{ encounter_pk }}" class="block text-xs font-semibold uppercase text-slate-600 mb-1">If the patient has paid, pay back by</label>
+                <select id="cancel-method-{{ encounter_pk }}" name="method" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-500">
+                    <option value="">Not paid, nothing to pay back</option>
+                    <option value="CASH">Cash</option>
+                    <option value="MPESA">M-Pesa</option>
+                </select>
+            </div>
+            <div>
+                <label for="cancel-reference-{{ encounter_pk }}" class="block text-xs font-semibold uppercase text-slate-600 mb-1">M-Pesa code</label>
+                <input id="cancel-reference-{{ encounter_pk }}" name="reference" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
+            </div>
+            <p class="text-xs text-slate-500 rounded-xl bg-slate-50 p-3">A paid visit creates a refund for a billing lead to approve. An unpaid visit has its bill voided.</p>
+            <button class="w-full bg-red-700 hover:bg-red-800 text-white py-2.5 rounded-xl font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2">Cancel visit</button>
+        </form>
+    </div>
+</div>

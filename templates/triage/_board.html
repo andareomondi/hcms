@@ -2,7 +2,7 @@
 Live triage board. Polled every 10 seconds: the whole board is swapped, so the counts and the cards stay
 current without a reload. Every state is shown as text; colour only reinforces it.
 {% endcomment %}
-<div id="triage-board-content" class="space-y-6" hx-get="{% url 'triage:queue' %}" hx-trigger="every 10s" hx-swap="outerHTML">
+<div id="triage-board-content" class="space-y-6" hx-get="{% url 'triage:queue' %}" hx-trigger="every 10s [!document.body.hasAttribute('data-modal-open')]" hx-swap="outerHTML">
 
     <header class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-slate-200">
         <div>

@@ -77,6 +77,7 @@ GROUPS = [
         "items": [
             {"label": "Billing desk", "url": "billing:desk", "icon": "💳",
              "caps": [Cap.BILLING_POST, Cap.BILLING_PAY, Cap.BILLING_REFUND]},
+            {"label": "Refunds", "url": "billing:refunds", "icon": "↩️", "caps": [Cap.BILLING_REFUND, Cap.BILLING_LEAD]},
             {"label": "SHA claims", "url": "claims:list", "icon": "🧾", "caps": [Cap.CLAIM_MANAGE]},
             {"label": "Items without a price", "url": "billing:unpriced", "icon": "🏷️", "caps": [Cap.BILLING_PRICES]},
             {"label": "Prices", "url": "billing:prices", "icon": "💲", "caps": [Cap.BILLING_PRICES]},

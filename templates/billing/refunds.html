@@ -1,0 +1,49 @@
+{% extends "base.html" %} {% block title %}Refunds - HCMS{% endblock %} {% block content %}
+<div class="space-y-6">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900">Refunds</h1>
+        <p class="text-sm text-slate-500">Money paid back to patients. A billing lead approves each refund, and a different person confirms the payout. Amounts in KES.</p>
+    </div>
+    <nav aria-label="Filter by status" class="flex flex-wrap gap-2 text-xs font-bold">
+        <a href="?" class="px-3 py-2 rounded-xl border {% if not status %}bg-teal-50 border-teal-300 text-teal-800{% else %}bg-white border-slate-200 text-slate-700 hover:bg-slate-50{% endif %}">All</a>
+        {% for code, label in statuses %}
+        <a href="?status={{ code }}" class="px-3 py-2 rounded-xl border {% if status == code %}bg-teal-50 border-teal-300 text-teal-800{% else %}bg-white border-slate-200 text-slate-700 hover:bg-slate-50{% endif %}">{{ label }}</a>
+        {% endfor %}
+    </nav>
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse min-w-[860px]">
+            <thead class="bg-slate-100/70 text-slate-600 text-xs uppercase tracking-wider">
+                <tr><th class="p-3.5">Patient</th><th class="p-3.5">Requested</th><th class="p-3.5">Amount</th><th class="p-3.5">Method</th><th class="p-3.5">Reason</th><th class="p-3.5">Status</th><th class="p-3.5 text-right">Action</th></tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 text-sm">
+                {% for row in rows %}{% with req=row.req %}
+                <tr class="hover:bg-slate-50/80 align-top">
+                    <td class="p-3.5"><a href="{% url 'billing:encounter' req.encounter.pk %}" class="font-semibold text-teal-700 hover:underline">{{ row.name }}</a><br><span class="font-mono text-xs text-slate-500">{{ req.encounter.patient.hospital_number }}</span></td>
+                    <td class="p-3.5 text-xs"><span class="font-mono">{{ req.requested_at|date:"Y-m-d H:i" }}</span><br><span class="text-slate-500">{{ req.requested_by.get_full_name|default:req.requested_by.email }}</span></td>
+                    <td class="p-3.5 font-bold tabular-nums">KES {{ req.amount|floatformat:2 }}</td>
+                    <td class="p-3.5 text-xs">{{ req.get_method_display }}{% if req.reference %}<br><span class="font-mono">{{ req.reference }}</span>{% endif %}</td>
+                    <td class="p-3.5 text-xs text-slate-700 max-w-xs break-words">{{ req.reason }}</td>
+                    <td class="p-3.5"><span class="inline-flex text-xs px-2.5 py-1 rounded-full font-bold border {% if req.status == 'PAID' %}bg-emerald-50 text-emerald-800 border-emerald-200{% elif req.status == 'REJECTED' %}bg-slate-100 text-slate-600 border-slate-200{% else %}bg-amber-50 text-amber-800 border-amber-200{% endif %}">{{ req.get_status_display }}</span>
+                        {% if req.approved_by %}<p class="text-xs text-slate-500 mt-1">Approved by {{ req.approved_by.get_full_name|default:req.approved_by.email }}</p>{% endif %}</td>
+                    <td class="p-3.5 text-right">
+                        {% if req.status == "PENDING" and can_lead %}
+                        <div class="flex flex-col sm:flex-row gap-2 justify-end">
+                            <form method="post" action="{% url 'billing:action' req.encounter.pk %}">{% csrf_token %}<input type="hidden" name="action" value="refund_approve"><input type="hidden" name="refund_id" value="{{ req.pk }}"><input type="hidden" name="next" value="refunds"><button class="bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold px-3 py-2 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">Approve</button></form>
+                            <form method="post" action="{% url 'billing:action' req.encounter.pk %}">{% csrf_token %}<input type="hidden" name="action" value="refund_reject"><input type="hidden" name="refund_id" value="{{ req.pk }}"><input type="hidden" name="next" value="refunds"><button class="bg-white border border-red-300 text-red-700 hover:bg-red-50 text-xs font-bold px-3 py-2 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500">Reject</button></form>
+                        </div>
+                        {% elif req.status == "APPROVED" and can_refund %}
+                        <form method="post" action="{% url 'billing:action' req.encounter.pk %}">{% csrf_token %}<input type="hidden" name="action" value="refund_confirm"><input type="hidden" name="refund_id" value="{{ req.pk }}"><input type="hidden" name="next" value="refunds"><button class="bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold px-3 py-2 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-500">Confirm payout</button></form>
+                        {% else %}
+                        <a href="{% url 'billing:encounter' req.encounter.pk %}" class="text-xs font-bold text-teal-700 hover:underline">Open visit</a>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endwith %}{% empty %}<tr><td colspan="7" class="p-8 text-center text-slate-500 italic">No refund requests{% if status %} with this status{% endif %}.</td></tr>{% endfor %}
+            </tbody>
+        </table>
+        </div>
+    </div>
+    {% include "includes/_pagination.html" with page_obj=rows param="page" keep=keep %}
+</div>
+{% endblock %}

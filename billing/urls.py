@@ -12,5 +12,6 @@ urlpatterns = [
     path("payments/<uuid:pk>/receipt/", views.receipt, name="receipt"),
     path("prices/", views.prices, name="prices"),
     path("unpriced/", views.unpriced, name="unpriced"),
+    path("refunds/", views.refunds, name="refunds"),
     path("prices/<str:key>/<str:pk>/set/", views.set_price, name="set_price"),
 ]

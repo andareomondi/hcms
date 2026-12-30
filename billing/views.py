@@ -144,6 +144,8 @@ def encounter_action(request, pk):
             raise Http404
     except ValidationError as exc:
         _fail(request, exc)
+    if p.get("next") == "refunds":
+        return redirect("billing:refunds")
     return redirect("billing:encounter", pk=encounter.pk)
 
 
@@ -195,3 +197,23 @@ def unpriced(request):
     for row in rows:
         row["can_edit"] = has_capability(request.user, row["cap"])
     return render(request, "billing/unpriced.html", {"rows": rows})
+
+
+@login_required
+def refunds(request):
+    """Every refund request across visits, filterable by status. Approve, reject and payout use the same
+    actions as the visit's billing page, so the same capability and two-person rules apply."""
+    if not _any_billing(request.user):
+        raise PermissionDenied
+    status = request.GET.get("status", "")
+    qs = (RefundRequest.objects.select_related("encounter__patient", "requested_by", "approved_by")
+          .order_by("-requested_at"))
+    if status in dict(RefundRequest.STATUS):
+        qs = qs.filter(status=status)
+    page = paginate(request, qs)
+    page.object_list = [{"req": r, "name": _name(r.encounter.patient)} for r in page.object_list]
+    return render(request, "billing/refunds.html", {
+        "rows": page, "status": status, "statuses": RefundRequest.STATUS, "keep": keep_query(request),
+        "can_lead": has_capability(request.user, Cap.BILLING_LEAD),
+        "can_refund": has_capability(request.user, Cap.BILLING_REFUND), "me": request.user,
+    })
