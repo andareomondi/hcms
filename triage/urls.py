@@ -10,4 +10,5 @@ urlpatterns = [
     path("triage/<uuid:pk>/", views.triage_form, name="triage_form"),
     path("call/", views.call_next, name="call_next"),
     path("complete/<uuid:pk>/", views.complete, name="complete"),
+    path("cancel/<uuid:pk>/", views.cancel, name="cancel"),
 ]

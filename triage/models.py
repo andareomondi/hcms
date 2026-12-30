@@ -11,7 +11,7 @@ from patients.models import Patient
 
 
 class Encounter(models.Model):
-    STATUS = [("OPEN", "Open"), ("CLOSED", "Closed")]
+    STATUS = [("OPEN", "Open"), ("CLOSED", "Closed"), ("CANCELLED", "Cancelled")]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     patient = models.ForeignKey(Patient, on_delete=models.PROTECT, related_name="encounters")
@@ -21,6 +21,10 @@ class Encounter(models.Model):
     opened_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     opened_at = models.DateTimeField(auto_now_add=True, db_index=True)
     closed_at = models.DateTimeField(null=True, blank=True)
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    cancelled_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+                                     related_name="+")
+    cancel_reason = models.TextField(blank=True)
 
     class Meta:
         ordering = ["-opened_at"]
@@ -53,7 +57,8 @@ class QueueEntry(models.Model):
     """One per encounter. Whether a patient can be called depends on payment, checked live (see billing)."""
 
     STATUS = [("WAITING", "Waiting"), ("IN_CONSULTATION", "In consultation"),
-              ("ON_HOLD", "Paused for results"), ("COMPLETED", "Completed")]
+              ("ON_HOLD", "Paused for results"), ("COMPLETED", "Completed"),
+              ("CANCELLED", "Cancelled")]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     encounter = models.OneToOneField(Encounter, on_delete=models.PROTECT, related_name="queue_entry")

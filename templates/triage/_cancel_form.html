@@ -1,0 +1,19 @@
+<details class="mt-2">
+    <summary class="text-xs font-bold text-red-700 cursor-pointer">Cancel visit</summary>
+    <form method="post" action="{% url 'triage:cancel' encounter_pk %}" class="mt-2 space-y-2">
+        {% csrf_token %}
+        <label class="block text-xs font-semibold text-slate-700">Reason (required)
+            <textarea name="reason" required rows="2" class="mt-1 w-full border border-slate-300 rounded-lg p-2 text-sm"></textarea>
+        </label>
+        <label class="block text-xs font-semibold text-slate-700">If the patient has paid, pay the money back by
+            <select name="method" class="mt-1 w-full border border-slate-300 rounded-lg p-2 text-sm">
+                <option value="">Not paid, nothing to pay back</option>
+                <option value="CASH">Cash</option>
+                <option value="MPESA">M-Pesa</option>
+            </select>
+        </label>
+        <input name="reference" placeholder="M-Pesa code, if M-Pesa" class="w-full border border-slate-300 rounded-lg p-2 text-sm">
+        <p class="text-xs text-slate-500">A paid visit creates a refund for a billing lead to approve. An unpaid visit has its bill voided.</p>
+        <button class="bg-red-700 hover:bg-red-800 text-white text-xs font-semibold px-3 py-2 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2">Cancel visit</button>
+    </form>
+</details>

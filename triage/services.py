@@ -287,3 +287,47 @@ def long_wait_alerts(now=None):
         sent += 1
     return sent
 
+
+
+CANCEL_BLOCKERS = [
+    ("lab_orders", "lab orders"), ("imaging_orders", "imaging orders"), ("prescriptions", "prescriptions"),
+    ("admissions", "a ward stay"), ("labour_stays", "a labour stay"),
+]
+
+
+@transaction.atomic
+def cancel_visit(actor, encounter, *, reason, method="", reference=""):
+    """
+    Cancels a visit that has not started its consultation. Needs triage.cancel and a reason. Charges are
+    voided or reversed by billing. Money paid back goes into a refund request for approval. A visit with
+    clinical orders, a ward stay, or a consultation in progress is refused and must be handled first.
+    """
+    require(actor, Cap.TRIAGE_CANCEL)
+    reason = (reason or "").strip()
+    if not reason:
+        raise FlowError("Say why the visit is being cancelled.")
+    encounter = Encounter.objects.select_for_update().select_related("patient").get(pk=encounter.pk)
+    if encounter.status != "OPEN":
+        raise FlowError("This visit is already closed or cancelled.")
+    entry = QueueEntry.objects.select_for_update().filter(encounter=encounter).first()
+    if entry and entry.status not in ("WAITING", "ON_HOLD"):
+        raise FlowError("This patient is in consultation. Complete the consultation before cancelling.")
+    for relation, label in CANCEL_BLOCKERS:
+        if getattr(encounter, relation).exists():
+            raise FlowError(f"This visit already has {label}, so it cannot be cancelled here.")
+    refund = billing.unwind_cancelled_visit(actor, encounter, reason=reason, method=method,
+                                            reference=reference)
+    now = timezone.now()
+    encounter.status = "CANCELLED"
+    encounter.closed_at = now
+    encounter.cancelled_at = now
+    encounter.cancelled_by = actor
+    encounter.cancel_reason = reason
+    encounter.save(update_fields=["status", "closed_at", "cancelled_at", "cancelled_by", "cancel_reason"])
+    if entry:
+        entry.status = "CANCELLED"
+        entry.save(update_fields=["status"])
+    log_action(actor, AuditAction.VISIT_CANCELLED, encounter.patient,
+               {"description": f"Visit cancelled: {reason}"
+                               + (f" Refund of KES {refund.amount} awaiting approval." if refund else "")})
+    return encounter

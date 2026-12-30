@@ -112,6 +112,7 @@ def queue(request):
         "mine": QueueEntry.objects.filter(doctor=request.user, status="IN_CONSULTATION").first(),
         "can_triage": has_capability(request.user, Cap.TRIAGE_RECORD),
         "can_call": has_capability(request.user, Cap.TRIAGE_CALL),
+        "can_cancel": has_capability(request.user, Cap.TRIAGE_CANCEL),
     }
     template = "triage/_board.html" if request.headers.get("HX-Request") else "triage/queue.html"
     return render(request, template, context)
@@ -160,6 +161,20 @@ def complete(request, pk):
     try:
         s.complete(request.user, entry)
         messages.success(request, "Consultation completed.")
+    except ValidationError as exc:
+        for message in exc.messages:
+            messages.error(request, message)
+    return redirect("triage:queue")
+
+
+@require_POST
+@capability_required(Cap.TRIAGE_CANCEL)
+def cancel(request, pk):
+    encounter = get_object_or_404(Encounter, pk=pk)
+    try:
+        s.cancel_visit(request.user, encounter, reason=request.POST.get("reason", ""),
+                       method=request.POST.get("method", ""), reference=request.POST.get("reference", ""))
+        messages.success(request, "Visit cancelled.")
     except ValidationError as exc:
         for message in exc.messages:
             messages.error(request, message)

@@ -40,6 +40,7 @@ class Cap:
     CLINICAL_ADMIT = "admission.decide"
     NURSE_ADMINISTER = "clinical.administer"
     TRIAGE_RECORD = "triage.record"
+    TRIAGE_CANCEL = "triage.cancel"
     PHARMACY_DISPENSE = "pharmacy.dispense"
     RADIOLOGY_REPORT = "radiology.report"
     BILLING_POST = "billing.post"
@@ -185,6 +186,7 @@ CAPABILITIES = {
         Cap.FULL_RECORD,
         Cap.RECORD_PRINT,
         Cap.ENCOUNTER_OPEN,
+        Cap.TRIAGE_CANCEL,
     ],
     Role.TRIAGE_NURSE: [
         Cap.SHIFT_CLOCK,
@@ -294,6 +296,7 @@ CAPABILITIES = {
         Cap.BILLING_PRICES,
         Cap.BILLING_LEAD,
         Cap.ENCOUNTER_OPEN,
+        Cap.TRIAGE_CANCEL,
         Cap.TRIAGE_CALL,
         Cap.LAB_RECEIVE,
         Cap.LAB_ENTER_RESULT,

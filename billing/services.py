@@ -431,3 +431,50 @@ def _money(value, label):
 
 class BillingError(ValidationError):
     """A billing rule the officer must see. Shown as it is."""
+
+
+@transaction.atomic
+def unwind_cancelled_visit(actor, encounter, *, reason, method="", reference=""):
+    """
+    Called when triage cancels a visit. The caller has already checked triage.cancel, so this does not
+    check billing capabilities itself. Unapproved charges are voided. Approved charges are reversed in
+    full, and the originals stay. Money the patient paid that is still owed back is put into a refund
+    request, which a billing lead must approve and a second person must pay out, as usual.
+    """
+    reason = (reason or "").strip()
+    if not reason:
+        raise BillingError("Say why the visit is being cancelled.")
+    charges = (Charge.objects.select_for_update().filter(encounter=encounter)
+               .exclude(status="VOIDED").exclude(kind="REVERSAL").order_by("created_at"))
+    for charge in charges:
+        if charge.status == "PROVISIONAL":
+            charge.status = "VOIDED"
+            charge.reason = f"Visit cancelled: {reason}"
+            charge.save(update_fields=["status", "reason"])
+            continue
+        already = _sum(Charge.objects.filter(reversal_of=charge, status="APPROVED"))  # negative amounts
+        remaining = charge.amount + already
+        if remaining > ZERO:
+            Charge.objects.create(
+                encounter=encounter, item_code=charge.item_code, kind="REVERSAL",
+                description=f"Reversal of {charge.description}", amount=-remaining, reversal_of=charge,
+                status="APPROVED", reason=f"Visit cancelled: {reason}", created_by=actor,
+                approved_by=actor, approved_at=timezone.now())
+    refresh_account(encounter.patient)
+    owed = owed_back(encounter)
+    refund = None
+    if owed > ZERO:
+        if method not in dict(Refund.METHOD):
+            raise BillingError("Choose cash or M-Pesa to pay back the money on this visit.")
+        if method == "MPESA" and not (reference or "").strip():
+            raise BillingError("Enter the M-Pesa transaction code.")
+        if RefundRequest.objects.filter(encounter=encounter, status__in=["PENDING", "APPROVED"]).exists():
+            raise BillingError("A refund for this visit is already waiting. Finish or reject it first.")
+        refund = RefundRequest.objects.create(
+            encounter=encounter, amount=owed, reason=f"Visit cancelled: {reason}", method=method,
+            reference=(reference or "").strip().upper(), requested_by=actor)
+        log_action(actor, "billing.refund_requested", encounter.patient,
+                   {"description": f"Refund of KES {owed} by {method} requested after cancellation: {reason}"})
+    log_action(actor, "billing.visit_unwound", encounter.patient,
+               {"description": f"Charges on the cancelled visit voided or reversed: {reason}"})
+    return refund

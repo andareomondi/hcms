@@ -72,6 +72,7 @@ current without a reload. Every state is shown as text; colour only reinforces i
                             {% endif %}
                         {% endif %}
                     </div>
+                    {% if can_cancel %}{% include "triage/_cancel_form.html" with encounter_pk=row.enc.pk %}{% endif %}
                 </li>
                 {% endfor %}
             </ul>
@@ -118,6 +119,7 @@ current without a reload. Every state is shown as text; colour only reinforces i
                                 <span class="{% if row.long %}font-bold text-rose-700{% endif %}">⏱ Waiting {{ row.wait }} min</span>
                                 <a href="{% url 'patients:detail' row.entry.encounter.patient.pk %}" class="text-teal-700 font-bold hover:text-teal-900 underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 rounded">View file →</a>
                             </div>
+                            {% if can_cancel %}{% include "triage/_cancel_form.html" with encounter_pk=row.entry.encounter.pk %}{% endif %}
                         </li>
                     {% empty %}
                         <li class="bg-white/50 border border-dashed border-slate-200 rounded-xl p-8 text-center">
