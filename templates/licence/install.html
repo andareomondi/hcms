@@ -1,0 +1,34 @@
+{% extends "base.html" %} {% block title %}Licence - HCMS{% endblock %} {% block content %}
+<div class="max-w-3xl mx-auto space-y-6">
+    <header class="space-y-2">
+        <h1 class="text-2xl font-bold text-slate-900">Licence</h1>
+        <p class="text-sm text-slate-600">Paste the licence key the vendor gave you. It is checked against the vendor's public key before it is saved.</p>
+    </header>
+
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-2">
+        <h2 class="text-lg font-bold text-slate-900">Current state</h2>
+        <p class="text-sm"><span class="font-bold">{{ status.state }}</span>{% if status.licence %} · {{ status.licence.hospital }} · expires {{ status.licence.expires|date:"d M Y" }}{% endif %}</p>
+        {% if status.message %}<p class="text-sm text-slate-700">{{ status.message }}</p>{% endif %}
+        {% if not public_key_set %}<p class="text-sm font-semibold text-red-700">No licence public key is set for this install, so the licence is not enforced. Set HCMS_LICENCE_PUBLIC_KEY.</p>{% endif %}
+    </section>
+
+    <form method="post" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-4">
+        {% csrf_token %}
+        <label for="licence-token" class="block text-sm font-semibold text-slate-900">Licence key</label>
+        <textarea id="licence-token" name="token" rows="4" required class="w-full border border-slate-300 rounded-xl p-3 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-teal-500"></textarea>
+        {% if error %}<p class="text-sm font-semibold text-red-700">{{ error }}</p>{% endif %}
+        <div class="flex justify-end">
+            <button type="submit" class="bg-teal-600 text-white px-5 py-2.5 rounded-xl text-sm font-bold hover:bg-teal-700">Install licence</button>
+        </div>
+    </form>
+
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-3">
+        <h2 class="text-lg font-bold text-slate-900">Installed history</h2>
+        {% for row in history %}
+            <p class="text-sm text-slate-700">{{ row.installed_at|date:"d M Y H:i" }} · {{ row.hospital }} · expires {{ row.expires|date:"d M Y" }}</p>
+        {% empty %}
+            <p class="text-sm text-slate-500">No licence has been installed.</p>
+        {% endfor %}
+    </section>
+</div>
+{% endblock %}

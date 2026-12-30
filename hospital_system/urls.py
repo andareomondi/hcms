@@ -11,6 +11,7 @@ urlpatterns = [
     path("", home, name="home"),
     path("search/", global_search, name="global_search"),
     path("admin/", admin.site.urls),
+    path("licence/", include("licence.urls")),
     path("staff/", include("staff.urls")),
     path("clocking/", include("clocking.urls")),
     # Legacy duty pages now live in clocking. Old links redirect.

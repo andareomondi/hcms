@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Read-only - HCMS</title>
+    <script src="/static/js/tailwind.js"></script>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen flex items-center justify-center p-6">
+    <main class="bg-white rounded-2xl shadow-sm border border-amber-200 max-w-lg w-full p-8 space-y-4">
+        <h1 class="text-xl font-bold text-amber-800">{{ reason }}</h1>
+        <p class="text-sm text-slate-700">{{ status.message }}</p>
+        <p class="text-sm text-slate-700">Renew the licence to restore full use.</p>
+        <p><a href="javascript:history.back()" class="font-semibold text-teal-700 hover:underline">← Go back</a></p>
+    </main>
+</body>
+</html>

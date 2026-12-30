@@ -43,6 +43,7 @@ ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS")
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 
 INSTALLED_APPS = [
+    "licence",
     "django.contrib.admin",
     "simple_history",
     "django.contrib.auth",
@@ -83,6 +84,7 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "access.middleware.BrowserAuthorisationMiddleware",
+    "licence.middleware.LicenceMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -96,6 +98,7 @@ TEMPLATES = [{
         "django.template.context_processors.request",
         "django.contrib.auth.context_processors.auth",
         "django.contrib.messages.context_processors.messages",
+        "licence.context.licence_banner",
         "hospital_system.context_processors.permissions",
         "notifications.context_processors.notifications",
     ]},
@@ -161,6 +164,10 @@ from rules import email_settings  # noqa: E402
 # Mail is sent by core/mail.py, which reads the EMAIL rules and the saved credentials at send time.
 # This is Django's default for anything that bypasses it (the console, in development).
 EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+
+# Licence: the vendor's Ed25519 public key (base64). Enforcement is on only when this is set. A production
+# install must set HCMS_LICENCE_PUBLIC_KEY. See docs/licence.md.
+LICENCE_PUBLIC_KEY = os.environ.get("HCMS_LICENCE_PUBLIC_KEY", "")
 DEFAULT_FROM_EMAIL = email_settings()["from_address"] or "hcms@hospital.local"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

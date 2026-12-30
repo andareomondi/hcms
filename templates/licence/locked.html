@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Licence required - HCMS</title>
+    <script src="/static/js/tailwind.js"></script>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen flex items-center justify-center p-6">
+    <main class="bg-white rounded-2xl shadow-sm border border-red-200 max-w-lg w-full p-8 space-y-4">
+        <h1 class="text-xl font-bold text-red-800">The system is locked</h1>
+        <p class="text-sm text-slate-700">{{ status.message }}</p>
+        <p class="text-sm text-slate-700">Contact the vendor for a valid licence key. Once one is entered by the superuser, the system opens again.</p>
+        {% if user.is_authenticated and user.is_superuser %}
+        <p><a href="{% url 'licence:install' %}" class="font-semibold text-teal-700 hover:underline">Enter a licence key →</a></p>
+        {% endif %}
+    </main>
+</body>
+</html>
