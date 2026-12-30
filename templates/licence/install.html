@@ -2,18 +2,54 @@
 <div class="max-w-3xl mx-auto space-y-6">
     <header class="space-y-2">
         <h1 class="text-2xl font-bold text-slate-900">Licence</h1>
-        <p class="text-sm text-slate-600">Paste the licence key the vendor gave you. It is checked against the vendor's public key before it is saved.</p>
+        <p class="text-sm text-slate-600">The licence this hospital's install runs under, and the terms that apply to it.</p>
     </header>
 
-    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-2">
-        <h2 class="text-lg font-bold text-slate-900">Current state</h2>
-        <p class="text-sm"><span class="font-bold">{{ status.state }}</span>{% if status.licence %} · {{ status.licence.hospital }} · expires {{ status.licence.expires|date:"d M Y" }}{% endif %}</p>
-        {% if status.message %}<p class="text-sm text-slate-700">{{ status.message }}</p>{% endif %}
-        {% if not public_key_set %}<p class="text-sm font-semibold text-red-700">No licence public key is set for this install, so the licence is not enforced. Set HCMS_LICENCE_PUBLIC_KEY.</p>{% endif %}
+    {% if not public_key_set %}
+    <div class="bg-red-50 text-red-800 border border-red-200 p-4 rounded-xl text-sm font-semibold">No licence public key is set for this install, so the licence is not enforced. The superuser must set HCMS_LICENCE_PUBLIC_KEY.</div>
+    {% endif %}
+
+    <section aria-labelledby="licence-details" class="bg-white rounded-2xl shadow-sm border border-slate-200 divide-y divide-slate-100">
+        <div class="px-6 py-4 flex items-center justify-between gap-3">
+            <h2 id="licence-details" class="text-lg font-bold text-slate-900">Your licence</h2>
+            <span class="text-xs font-bold px-2.5 py-1 rounded-full {% if status.state == 'ACTIVE' %}bg-emerald-100 text-emerald-800{% elif status.state == 'GRACE' %}bg-amber-100 text-amber-800{% else %}bg-red-100 text-red-800{% endif %}">{{ status.state|title }}</span>
+        </div>
+        {% if licence %}
+        <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4 px-6 py-5 text-sm">
+            <div><dt class="text-slate-500">Hospital</dt><dd class="font-semibold text-slate-900">{{ licence.hospital }}</dd></div>
+            <div><dt class="text-slate-500">Expires</dt><dd class="font-semibold text-slate-900">{{ licence.expires|date:"d M Y" }}{% if status.days_left is not None %} <span class="font-normal text-slate-600">({% if status.days_left >= 0 %}{{ status.days_left }} days left{% else %}expired {{ status.days_left|stringformat:"d" }} days ago{% endif %}){% endif %}</span></dd></div>
+            <div><dt class="text-slate-500">Licensed users</dt><dd class="font-semibold text-slate-900">{{ licence.max_users }} active accounts</dd></div>
+            <div><dt class="text-slate-500">Modules</dt><dd class="font-semibold text-slate-900">{% if licence.modules %}{{ licence.modules|join:", " }}{% else %}Whole system{% endif %}</dd></div>
+            <div><dt class="text-slate-500">Issued</dt><dd class="font-semibold text-slate-900">{% if licence.issued %}{{ licence.issued|date:"d M Y" }}{% else %}Not recorded{% endif %}</dd></div>
+            <div><dt class="text-slate-500">Licence ID</dt><dd class="font-mono text-xs text-slate-700 break-all">{{ licence.id }}</dd></div>
+        </dl>
+        {% else %}
+        <p class="px-6 py-5 text-sm text-red-700 font-semibold">{{ status.message }}</p>
+        {% endif %}
+        {% if licence and status.message %}
+        <p class="px-6 py-4 text-sm text-slate-700">{{ status.message }}</p>
+        {% endif %}
     </section>
 
+    <section aria-labelledby="licence-terms" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-4">
+        <h2 id="licence-terms" class="text-lg font-bold text-slate-900">Terms of use</h2>
+        <ol class="list-decimal pl-5 space-y-3 text-sm text-slate-700">
+            <li>The licence is issued to the hospital named above and works only on this install.</li>
+            <li>The system is fully usable until the expiry date. Renewals extend from the current expiry date, so renewing early loses no days.</li>
+            <li>For {{ grace_days }} days after expiry the system stays fully usable.</li>
+            <li>After that the system is read-only. Staff can view records, but cannot save changes, bill, discharge, print or export until the licence is renewed.</li>
+            <li>Admins see a warning in the {{ warn_days }} days before expiry.</li>
+            <li>The licence key is signed by the vendor. Changing, copying into another install, or bypassing the licence check is not permitted. A failed check locks the system until a valid key is installed.</li>
+            <li>Keep this licence page's details with your records of the agreement; the vendor issues each renewal as a new key.</li>
+        </ol>
+        <p class="text-xs text-slate-500 border-t border-slate-100 pt-4">Supply and liability terms are set out in the vendor agreement. Those terms are not shown here.</p>
+    </section>
+
+    {% if is_superuser %}
     <form method="post" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-4">
         {% csrf_token %}
+        <h2 class="text-lg font-bold text-slate-900">Install a new licence key</h2>
+        <p class="text-sm text-slate-600">Paste the key the vendor gave you. It is checked against the vendor's public key before it is saved.</p>
         <label for="licence-token" class="block text-sm font-semibold text-slate-900">Licence key</label>
         <textarea id="licence-token" name="token" rows="4" required class="w-full border border-slate-300 rounded-xl p-3 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-teal-500"></textarea>
         {% if error %}<p class="text-sm font-semibold text-red-700">{{ error }}</p>{% endif %}
@@ -30,5 +66,6 @@
             <p class="text-sm text-slate-500">No licence has been installed.</p>
         {% endfor %}
     </section>
+    {% endif %}
 </div>
 {% endblock %}

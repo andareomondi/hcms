@@ -4,6 +4,7 @@
         <h1 class="text-2xl font-bold text-slate-900">Settings</h1>
         <p class="text-sm text-slate-600">Each change saves straight away and is recorded in the audit log.</p>
         <p class="text-sm"><a href="{% url 'core:email_settings' %}" class="font-semibold text-teal-700 hover:underline">Email account: password and test send →</a></p>
+        <p class="text-sm"><a href="{% url 'licence:install' %}" class="font-semibold text-teal-700 hover:underline">Licence and terms of use →</a></p>
     </header>
 
     {% if error %}<div class="bg-red-50 text-red-800 border border-red-200 p-4 rounded-xl text-sm font-semibold">{{ error }}</div>{% endif %}

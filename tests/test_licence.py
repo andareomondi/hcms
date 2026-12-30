@@ -138,9 +138,18 @@ class EnforcementTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(InstalledLicence.objects.count(), 0)
 
-    def test_only_the_superuser_can_install(self):
+    def test_everyone_signed_in_sees_the_licence_and_terms_but_only_the_superuser_installs(self):
+        self.install(date.today() + timedelta(days=30))
         self.client.force_login(self.doctor)
-        self.assertEqual(self.client.get(reverse("licence:install")).status_code, 403)
+        page = self.client.get(reverse("licence:install"))
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, "Kirinyaga Hospital")
+        self.assertContains(page, "Terms of use")
+        self.assertNotContains(page, 'name="token"')
+        token = keys.make_token(self.private, hospital="Other", expires=date.today() + timedelta(days=60),
+                                max_users=5)
+        self.assertEqual(self.client.post(reverse("licence:install"), {"token": token}).status_code, 403)
+        self.assertEqual(InstalledLicence.objects.count(), 1)
 
     def test_enforcement_is_off_without_a_public_key(self):
         with self.settings(LICENCE_PUBLIC_KEY=""):

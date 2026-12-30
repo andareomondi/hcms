@@ -12,12 +12,12 @@ from .models import InstalledLicence
 
 @login_required(login_url="staff:login")
 def install(request):
-    """Superuser only. Installs a signed licence key. Every key ever installed is kept."""
-    if not request.user.is_superuser:
-        raise PermissionDenied
+    """The licence page. Every signed-in user sees the licence and its terms. Only the superuser can install a key."""
     public_key = keys.configured_public_key()
     error = None
     if request.method == "POST":
+        if not request.user.is_superuser:
+            raise PermissionDenied
         token = request.POST.get("token", "")
         if not public_key:
             error = "No licence public key is configured for this install (HCMS_LICENCE_PUBLIC_KEY)."
@@ -34,7 +34,10 @@ def install(request):
                                            f"record {row.pk}."})
                 messages.success(request, f"Licence installed for {licence.hospital}.")
                 return redirect("licence:install")
+    status = keys.current_status()
     return render(request, "licence/install.html", {
-        "status": keys.current_status(), "error": error, "public_key_set": bool(public_key),
-        "history": InstalledLicence.objects.order_by("-installed_at")[:10],
+        "status": status, "licence": status.licence, "error": error, "public_key_set": bool(public_key),
+        "is_superuser": request.user.is_superuser,
+        "history": InstalledLicence.objects.order_by("-installed_at")[:10] if request.user.is_superuser else [],
+        "grace_days": keys.GRACE_DAYS, "warn_days": keys.WARN_DAYS,
     })
