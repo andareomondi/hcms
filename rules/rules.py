@@ -403,6 +403,11 @@ LOCATION_KINDS = {
 # Settings to require a second person for that module. Clinical sign-off is the hospital's decision.
 VERIFICATION = {"lab_second_verifier": False, "radiology_second_verifier": False}
 
+# Maker-checker. The person who asks for a change (a refund, a stock adjustment, a newborn name correction, a
+# death record) cannot approve it themselves unless this is turned on in Settings. Paying a refund out always
+# needs a third person, whatever this says.
+CHECKER = {"self_approval_allowed": False}
+
 SHIFT = {
     "max_hours": 15,  # auto-close cap, measured from clock-in
     "min_rest_hours": 9,  # clock-out to next clock-in
@@ -640,6 +645,16 @@ EDITABLE = {
             },
             "radiology_second_verifier": {
                 "label": "Radiology reports need a different radiologist to verify (off: one radiologist may report and verify)",
+                "type": "bool",
+            },
+        },
+    },
+    "CHECKER": {
+        "editable_by": "admin",
+        "label": "Maker-checker (who may approve a request)",
+        "fields": {
+            "self_approval_allowed": {
+                "label": "The person who asked may approve their own refund, stock change, name correction or death record (off: a different person must approve)",
                 "type": "bool",
             },
         },

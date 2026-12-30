@@ -578,7 +578,7 @@ def decide_death(actor, change, *, approve, reason=""):
     require(actor, Cap.DEATH_APPROVE)
     if change.change_type != "DEATH" or change.status != "PENDING":
         raise ValidationError("This request has already been decided.")
-    if actor.pk == change.requested_by_id:
+    if actor.pk == change.requested_by_id and not rules.self_approval_allowed():
         raise PermissionDenied
     now = timezone.now()
     reason = (reason or "").strip()

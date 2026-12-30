@@ -11,6 +11,8 @@ import uuid
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 
+import rules
+
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Q, Sum
@@ -388,7 +390,7 @@ def decide_adjustment(actor, adj, approve, note=""):
     adj = StockAdjustment.objects.select_for_update().get(pk=adj.pk)
     if adj.status != "PENDING":
         raise PharmacyError("This adjustment has already been decided.")
-    if adj.requested_by_id == actor.pk:
+    if adj.requested_by_id == actor.pk and not rules.self_approval_allowed():
         raise ValidationError("The person who asked for the change cannot approve it.")
     note = (note or "").strip()[:300]
     adj.decided_by = actor

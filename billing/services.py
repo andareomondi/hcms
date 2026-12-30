@@ -349,7 +349,7 @@ def decide_refund(actor, req, approve, note=""):
     req = RefundRequest.objects.select_for_update().get(pk=req.pk)
     if req.status != "PENDING":
         raise BillingError("This refund is not waiting for a decision.")
-    if actor.pk == req.requested_by_id:
+    if actor.pk == req.requested_by_id and not rules.self_approval_allowed():
         raise BillingError("The person who asked for the refund cannot approve it.")
     req.status = "APPROVED" if approve else "REJECTED"
     req.approved_by, req.decided_at, req.decision_note = actor, timezone.now(), (note or "").strip()

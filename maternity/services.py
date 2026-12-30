@@ -8,6 +8,8 @@ belong to the hospital's approved protocols, which are not built into the softwa
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
+import rules
+
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
 from django.utils import timezone
@@ -405,7 +407,7 @@ def decide_name_correction(actor, correction, approve, note=""):
         pk=correction.pk)
     if correction.status != "PENDING":
         raise ValidationError("This correction has already been decided.")
-    if actor.pk == correction.requested_by_id:
+    if actor.pk == correction.requested_by_id and not rules.self_approval_allowed():
         raise ValidationError("The person who asked for the correction cannot approve it.")
     require(actor, Cap.PATIENT_CORRECT)
     if approve:

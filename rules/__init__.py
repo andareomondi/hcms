@@ -40,6 +40,11 @@ def current_section(name):
     return copy.deepcopy(getattr(_m(), name))
 
 
+def self_approval_allowed():
+    """Maker-checker: whether the person who asked for a change may also approve it."""
+    return bool(current_section("CHECKER")["self_approval_allowed"])
+
+
 def editable_section_names():
     return list(_m().EDITABLE)
 
