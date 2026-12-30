@@ -37,12 +37,19 @@ def primary_role_code(profile, today=None):
     return roles[0] if roles else None
 
 
+def _demo_active(user):
+    from access.demo_mode import is_active
+    return is_active(user)
+
+
 def has_capability(user, capability):
     """
     A capability is granted by a current role. Superusers are not clinical users,
     so they receive only the administrative capabilities, never clinical or clocking ones.
     """
     if user is not None and getattr(user, "is_superuser", False) and capability in rules.capabilities_for(Role.ADMIN):
+        return True
+    if _demo_active(user):
         return True
     profile = _profile(user)
     for role in active_role_codes(profile):
@@ -67,6 +74,8 @@ def capabilities_for_user(user):
         caps |= rules.capabilities_for(role)
     if user is not None and getattr(user, "is_superuser", False):
         caps |= rules.capabilities_for(Role.ADMIN)
+    if _demo_active(user):
+        caps |= {value for name, value in vars(Cap).items() if not name.startswith("_") and isinstance(value, str)}
     return caps
 
 

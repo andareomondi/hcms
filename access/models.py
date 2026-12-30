@@ -105,3 +105,22 @@ class BackupCode(models.Model):
     code_hash = models.CharField(max_length=64, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
     used_at = models.DateTimeField(null=True, blank=True)
+
+
+class DemoModeGrant(models.Model):
+    """
+    A time-limited, terminal-only grant that gives one superuser every capability (doctor-level included) for at most
+    48 hours. Created and revoked only by the demo_mode management command. Rows are never deleted.
+    """
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="demo_mode_grants")
+    granted_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    granted_by = models.CharField(max_length=120, help_text="Operating-system user who ran the command.")
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    revoked_by = models.CharField(max_length=120, blank=True)
+
+    class Meta:
+        ordering = ["-granted_at"]
+
+    def __str__(self):
+        return f"Demo mode for {self.user_id} until {self.expires_at:%Y-%m-%d %H:%M}"
