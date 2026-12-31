@@ -169,6 +169,10 @@ EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 # Licence: the vendor's Ed25519 public key (base64). Enforcement is on only when this is set. A production
 # install must set HCMS_LICENCE_PUBLIC_KEY. See docs/licence.md.
 LICENCE_PUBLIC_KEY = os.environ.get("HCMS_LICENCE_PUBLIC_KEY", "")
+# The test suite does not install a licence, so it runs with enforcement off. tests/test_licence.py switches it
+# on for its own checks with override_settings. Without this, a key in .env would lock every test page (HTTP 423).
+if sys.argv[1:2] == ["test"]:
+    LICENCE_PUBLIC_KEY = ""
 DEFAULT_FROM_EMAIL = email_settings()["from_address"] or "hcms@hospital.local"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
