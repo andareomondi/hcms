@@ -20,9 +20,12 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-# Collect static files at build time. The placeholder key is used only for this step and
-# is never stored in the image; real runs must supply DJANGO_SECRET_KEY.
-RUN DJANGO_SECRET_KEY=build-only-not-secret DJANGO_DEBUG=0 python manage.py collectstatic --noinput \
+# Collect static files at build time. The placeholder values (secret key and database settings) are used
+# only for this step and are never stored in the image. Collecting static files does not touch the database.
+# Real runs must supply DJANGO_SECRET_KEY and the DB_* settings from .env.
+RUN DJANGO_SECRET_KEY=build-only-not-secret DJANGO_DEBUG=0 \
+    DB_NAME=build DB_USER=build DB_PASSWORD=build DB_HOST=localhost DB_PORT=5432 \
+    python manage.py collectstatic --noinput \
     && mkdir -p /app/private_media /app/data_backups \
     && chown -R hcms:hcms /app/private_media /app/data_backups
 
