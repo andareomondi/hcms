@@ -50,10 +50,10 @@ class WardManagementTests(WardStayTests):
             w.update_bed(self.admin, self.bed, {"label": "   "})
 
     def test_bed_can_be_taken_out_of_service_and_returned(self):
-        w.set_bed_status(self.admin, self.bed, "OUT_OF_SERVICE", reason="Broken headboard")
+        w.set_bed_status(self.nurse, self.bed, "OUT_OF_SERVICE", reason="Broken headboard")
         self.bed.refresh_from_db()
         self.assertEqual(self.bed.status, "OUT_OF_SERVICE")
-        w.set_bed_status(self.admin, self.bed, "VACANT")
+        w.set_bed_status(self.nurse, self.bed, "VACANT")
         self.bed.refresh_from_db()
         self.assertEqual(self.bed.status, "VACANT")
 
@@ -61,7 +61,7 @@ class WardManagementTests(WardStayTests):
         self.admit()
         self.bed.refresh_from_db()
         with self.assertRaises(ValidationError):
-            w.set_bed_status(self.admin, self.bed, "OUT_OF_SERVICE", reason="Not now")
+            w.set_bed_status(self.nurse, self.bed, "OUT_OF_SERVICE", reason="Not now")
 
     def test_setup_page_offers_the_edit_controls(self):
         client = Client()
