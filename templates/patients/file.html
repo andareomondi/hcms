@@ -27,12 +27,12 @@
 
         <!-- Letterhead -->
         <header class="rounded-xl overflow-hidden border border-teal-800/20 shadow-sm print-section">
-            <div class="bg-gradient-to-r from-teal-900 via-teal-800 to-cyan-800 text-white px-5 py-4 flex justify-between items-end">
+            <div class="bg-gradient-to-r from-brand-deep via-brand-deep to-cyan-800 text-on-brand px-5 py-4 flex justify-between items-end">
                 <div>
-                    <p class="text-[11px] font-semibold uppercase tracking-widest text-teal-200">Hospital Clinical Record</p>
+                    <p class="text-[11px] font-semibold uppercase tracking-widest text-on-brand/80">Hospital Clinical Record</p>
                     <h1 class="text-2xl font-extrabold tracking-tight mt-0.5">{{ profile.last_name }}, {{ profile.first_name }}</h1>
                 </div>
-                <div class="text-right text-xs text-teal-100 space-y-0.5">
+                <div class="text-right text-xs text-on-brand/80 space-y-0.5">
                     <p><span class="text-teal-300">Printed:</span> {{ printed_at|date:"Y-m-d H:i" }}</p>
                     <p><span class="text-teal-300">By:</span> {{ printed_by }}</p>
                 </div>
@@ -146,7 +146,7 @@
                                 <span class="text-teal-300">Visit {{ forloop.counter }}</span> · {{ v.type_label }}
                                 <span class="text-slate-300 font-normal text-xs ml-1">· opened {{ enc.opened_at|date:"Y-m-d H:i" }}</span>
                             </p>
-                            <span class="text-[11px] font-semibold uppercase tracking-wide px-2.5 py-0.5 rounded-full bg-teal-500/20 text-teal-200 border border-teal-400/30">{{ enc.get_status_display }}</span>
+                            <span class="text-[11px] font-semibold uppercase tracking-wide px-2.5 py-0.5 rounded-full bg-teal-500/20 text-white/80 border border-teal-400/30">{{ enc.get_status_display }}</span>
                         </div>
                         <p class="text-xs text-slate-300 mt-1">
                             {% if enc.closed_at %}Closed {{ enc.closed_at|date:"Y-m-d H:i" }} · {% endif %}Opened by {{ enc.opened_by.get_full_name|default:enc.opened_by.email }}

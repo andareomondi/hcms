@@ -7,6 +7,9 @@
 :root {
   color-scheme: light;
   --c-white: 255 255 255;
+  --c-on-brand: 255 255 255;
+  --c-brand: 13 148 136;
+  --c-brand-deep: 17 94 89;
   --c-slate-50: 248 250 252;
   --c-slate-100: 241 245 249;
   --c-slate-200: 226 232 240;
@@ -121,6 +124,9 @@
 .dark {
   color-scheme: dark;
   --c-white: 15 23 42;
+  --c-on-brand: 255 255 255;
+  --c-brand: 13 148 136;
+  --c-brand-deep: 4 47 46;
   --c-slate-50: 2 6 23;
   --c-slate-100: 15 23 42;
   --c-slate-200: 30 41 59;
@@ -236,6 +242,9 @@
   :root, .dark {
     color-scheme: light;
   --c-white: 255 255 255;
+  --c-on-brand: 255 255 255;
+  --c-brand: 13 148 136;
+  --c-brand-deep: 17 94 89;
   --c-slate-50: 248 250 252;
   --c-slate-100: 241 245 249;
   --c-slate-200: 226 232 240;

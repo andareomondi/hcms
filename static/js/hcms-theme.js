@@ -10,16 +10,25 @@
   var STORAGE_KEY = "hcms-theme";
   var dark = window.matchMedia("(prefers-color-scheme: dark)");
 
-  // Colour names used by the templates. Change them in css/theme.css, not here.
-  var colors = { white: "rgb(var(--c-white) / <alpha-value>)" };
+  // Colour names for Tailwind's browser build. Each one points at a variable in css/theme.css.
+  var colors = {
+    white: "rgb(var(--c-white) / <alpha-value>)",
+    "on-brand": "rgb(var(--c-on-brand) / <alpha-value>)",
+    brand: "rgb(var(--c-brand) / <alpha-value>)",
+    "brand-deep": "rgb(var(--c-brand-deep) / <alpha-value>)",
+  };
   FAMILIES.forEach(function (family) {
     colors[family] = {};
     SHADES.forEach(function (shade) {
       colors[family][shade] = "rgb(var(--c-" + family + "-" + shade + ") / <alpha-value>)";
     });
   });
-  window.tailwind = window.tailwind || {};
-  window.tailwind.config = { darkMode: "class", theme: { extend: { colors: colors } } };
+
+  // Tailwind's script replaces window.tailwind when it loads, so this must run AFTER tailwind.js.
+  // base.html calls it straight after the tailwind.js tag.
+  window.hcmsConfigureTailwind = function () {
+    window.tailwind.config = { darkMode: "class", theme: { extend: { colors: colors } } };
+  };
 
   function savedChoice() {
     try { return localStorage.getItem(STORAGE_KEY); } catch (e) { return null; }
